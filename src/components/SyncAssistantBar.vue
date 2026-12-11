@@ -3,9 +3,10 @@ import { computed } from "vue";
 import { useSync } from "@/composables/useSync";
 import { useConflicts } from "@/composables/useConflicts";
 import { useI18n } from "@/composables/useI18n";
+import type { PullMode, PullTarget } from "@/composables/usePull";
 import type { Remedy } from "@/types";
 
-const emit = defineEmits<{ changed: [] }>();
+const emit = defineEmits<{ changed: []; pull: [mode: PullMode, target: Pick<PullTarget, "branch" | "reference">] }>();
 
 const { situation, busy, applyRemedy, dismiss } = useSync();
 const { repoState } = useConflicts();
@@ -39,7 +40,12 @@ function remedyText(r: Remedy) {
 }
 
 async function onRemedy(r: Remedy) {
-  await applyRemedy(r);
+  if (r.id === "pull_rebase" || r.id === "pull_merge") {
+    const active = situation.value;
+    if (active) emit("pull", r.id === "pull_rebase" ? "rebase" : "merge", { branch: active.branch, reference: active.target_ref });
+    return;
+  }
+  await applyRemedy(r.id);
   emit("changed");
 }
 </script>

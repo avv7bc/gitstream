@@ -34,6 +34,8 @@ export interface Situation {
   severity: "info" | "warn" | "danger";
   ahead: number;
   behind: number;
+  branch: string;
+  target_ref: string;
   remedies: Remedy[];
 }
 
@@ -88,6 +90,7 @@ export interface TagSyncStatus {
 
 export interface StashEntry {
   index: number;
+  oid: string;
   message: string;
   date: string;
 }

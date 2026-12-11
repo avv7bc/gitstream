@@ -21,6 +21,7 @@ defineEmits<{
   merge: [];
   rebase: [];
   stash: [];
+  recovery: [];
 }>();
 
 const { files, selectedFile, stageFiles, unstageFiles } = useFiles();
@@ -194,6 +195,12 @@ function closeBranchMenu() {
         </button>
 
         <div v-if="showLocalMenu" class="dropdown-menu" @click.stop>
+          <button class="dropdown-item" @click="$emit('recovery'); closeLocalMenu()">
+            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
+              <path d="M5 8H2V5m.5 2A5.5 5.5 0 1 1 4 12" />
+            </svg>
+            {{ i18n.recovery.title }}
+          </button>
           <button class="dropdown-item" @click="$emit('commit'); closeLocalMenu()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <circle cx="8" cy="8" r="3"/>

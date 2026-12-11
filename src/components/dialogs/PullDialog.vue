@@ -2,62 +2,99 @@
 import { ref, computed, onMounted, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { useBranches } from "@/composables/useBranches";
+import { useFiles } from "@/composables/useFiles";
 import { useRepo } from "@/composables/useRepo";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
-import type { RemoteInfo } from "@/types";
+import { logError } from "@/composables/useProgress";
+import { readPullPreferences, savePullPreferences, type PullMode, type PullRequest, type PullTarget } from "@/composables/usePull";
+import ConflictPreview from "@/components/ConflictPreview.vue";
 
+const props = defineProps<{ initialMode?: PullMode | null; syncTarget?: Pick<PullTarget, "branch" | "reference"> | null }>();
 const emit = defineEmits<{
   close: [];
-  pull: [remote: string, rebase: boolean];
+  pull: [request: PullRequest];
   fetch: [remote: string];
 }>();
 
-const { remotes, branches } = useBranches();
+const { remotes, remoteUrls, branches } = useBranches();
+const { files } = useFiles();
 const { repoPath, repoInfo } = useRepo();
-
-const remoteInfos = ref<RemoteInfo[]>([]);
-const selectedRemote = ref("origin");
-const pullMode = ref<"merge" | "rebase">("merge");
-const showMoreOptions = ref(false);
-
-const currentBranch = computed(() => repoInfo.value?.current_branch ?? "");
-const currentBranchInfo = computed(() => branches.value.find((b) => b.is_current));
-const behindCount = computed(() => currentBranchInfo.value?.behind ?? 0);
-
-const selectedRemoteUrl = computed(
-  () => remoteInfos.value.find((r) => r.name === selectedRemote.value)?.url ?? "",
-);
-
-const dialogRef = ref<HTMLElement | null>(null);
-const { dragStyle, onDragStart } = useDraggable();
 const { i18n } = useI18n();
 
-async function loadRemoteUrls() {
-  if (!repoPath.value) return;
+const target = ref<PullTarget | null>(null);
+const loadingTarget = ref(false);
+const selectedRemote = ref("");
+const pullMode = ref<PullMode>("merge");
+const saveChanges = ref(false);
+const includeUntracked = ref(true);
+const remember = ref(false);
+const dialogRef = ref<HTMLElement | null>(null);
+const { dragStyle, onDragStart } = useDraggable();
+
+const fetchChoices = computed(() => {
+  const values = [...remotes.value];
+  if (target.value && !values.includes(target.value.remote)) values.unshift(target.value.remote);
+  return values;
+});
+const targetMatchesSync = computed(() => !props.syncTarget
+  || (target.value?.branch === props.syncTarget.branch && target.value.reference === props.syncTarget.reference));
+const targetApplies = computed(() => targetMatchesSync.value && target.value?.remote === selectedRemote.value);
+const targetLabel = computed(() => target.value?.reference.replace(/^refs\/(remotes|heads)\//, "") ?? "");
+const behindCount = computed(() => {
+  const current = branches.value.find(branch => branch.is_current);
+  return current?.upstream === targetLabel.value ? current.behind : 0;
+});
+
+watch(repoPath, path => {
+  if (!path) return;
+  const preferences = readPullPreferences(path);
+  pullMode.value = props.initialMode ?? preferences.mode;
+  saveChanges.value = preferences.saveChanges;
+  includeUntracked.value = preferences.includeUntracked;
+  remember.value = false;
+}, { immediate: true });
+
+watch([repoPath, () => repoInfo.value?.current_branch], async ([path], _, onCleanup) => {
+  let current = true;
+  onCleanup(() => { current = false; });
+  target.value = null;
+  if (!path) return;
+  loadingTarget.value = true;
   try {
-    remoteInfos.value = await invoke<RemoteInfo[]>("get_remote_urls", {
-      repoPath: repoPath.value,
-    });
-  } catch {
-    remoteInfos.value = remotes.value.map((name) => ({ name, url: "" }));
+    const next = await invoke<PullTarget | null>("get_pull_target", { repoPath: path });
+    if (current) target.value = next;
+  } catch (error) {
+    if (current) logError(String(error));
+  } finally {
+    if (current) {
+      selectedRemote.value = target.value?.remote ?? (remotes.value.includes("origin") ? "origin" : remotes.value[0] ?? "");
+      loadingTarget.value = false;
+    }
   }
-}
+}, { immediate: true });
 
 function handlePull() {
-  emit("pull", selectedRemote.value, pullMode.value === "rebase");
+  const path = repoPath.value;
+  const destination = target.value;
+  if (!path || !destination || !targetApplies.value || loadingTarget.value) return;
+  if (remember.value) savePullPreferences(path, {
+    mode: pullMode.value,
+    saveChanges: saveChanges.value,
+    includeUntracked: includeUntracked.value,
+  });
+  emit("pull", {
+    target: destination,
+    mode: pullMode.value,
+    stash: saveChanges.value ? { includeUntracked: includeUntracked.value } : undefined,
+  });
 }
 
 function handleFetch() {
-  emit("fetch", selectedRemote.value);
+  if (selectedRemote.value && selectedRemote.value !== ".") emit("fetch", selectedRemote.value);
 }
 
-onMounted(() => {
-  dialogRef.value?.focus();
-  loadRemoteUrls();
-});
-
-watch(repoPath, () => loadRemoteUrls());
+onMounted(() => dialogRef.value?.focus());
 </script>
 
 <template>
@@ -88,18 +125,19 @@ watch(repoPath, () => loadRemoteUrls());
         <div class="fetch-from-row">
           <label class="fetch-from-label" for="pull-remote-select">{{ i18n.dialog.pull.fetchFrom }}</label>
           <select id="pull-remote-select" v-model="selectedRemote" class="form-select fetch-from-select">
-            <option v-for="r in (remoteInfos.length ? remoteInfos.map(x => x.name) : remotes)" :key="r" :value="r">
-              {{ r }}{{ remoteInfos.find(x => x.name === r)?.url ? ` (${remoteInfos.find(x => x.name === r)!.url})` : "" }}
+            <option v-for="r in fetchChoices" :key="r" :value="r">
+              {{ r }}{{ remoteUrls.find(x => x.name === r)?.url ? ` (${remoteUrls.find(x => x.name === r)!.url})` : "" }}
             </option>
           </select>
         </div>
 
-        <label class="more-options-toggle">
-          <input type="checkbox" v-model="showMoreOptions" />
-          <span>{{ i18n.dialog.pull.moreOptions }}</span>
-        </label>
+        <p v-if="targetApplies" class="behind-info">
+          {{ i18n.dialog.pull.upstream }} <strong>{{ targetLabel }}</strong>
+          <span v-if="behindCount"> · {{ i18n.dialog.pull.behind.replace("{count}", String(behindCount)) }}</span>
+        </p>
+        <p v-else-if="!loadingTarget" class="behind-info">{{ targetMatchesSync ? i18n.dialog.pull.noUpstream : i18n.dialog.pull.syncTargetMismatch }}</p>
 
-        <div v-if="showMoreOptions" class="more-options-panel">
+        <div v-if="targetApplies" class="pull-options">
           <div class="form-group">
             <label class="form-label">{{ i18n.dialog.pull.mode }}</label>
             <div class="radio-group">
@@ -111,20 +149,33 @@ watch(repoPath, () => loadRemoteUrls());
                 <input type="radio" v-model="pullMode" value="rebase" />
                 <span>{{ i18n.dialog.pull.rebase }}</span>
               </label>
+              <label class="radio-label">
+                <input type="radio" v-model="pullMode" value="ff-only" />
+                <span>{{ i18n.dialog.pull.fastForwardOnly }}</span>
+              </label>
             </div>
           </div>
+          <p v-if="files.length && !saveChanges" class="behind-info">{{ i18n.dialog.pull.localChanges }}</p>
+          <label class="pull-option">
+            <input type="checkbox" v-model="saveChanges" />
+            <span>{{ i18n.dialog.pull.saveChanges }}</span>
+          </label>
+          <label v-if="saveChanges" class="pull-option nested-option">
+            <input type="checkbox" v-model="includeUntracked" />
+            <span>{{ i18n.dialog.pull.includeUntracked }}</span>
+          </label>
+          <label class="pull-option">
+            <input type="checkbox" v-model="remember" />
+            <span>{{ i18n.dialog.pull.remember }}</span>
+          </label>
+          <ConflictPreview v-if="target" :reference="target.reference" :mode="pullMode" />
         </div>
-
-        <p v-if="selectedRemoteUrl || behindCount > 0" class="behind-info">
-          {{ behindCount }} commits behind
-          <strong>{{ selectedRemote }}/{{ currentBranch }}</strong>
-        </p>
       </div>
 
       <div class="dialog-footer">
         <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.pull.cancel }}</button>
-        <button class="btn btn-primary" @click="handlePull">{{ i18n.dialog.pull.pull }}</button>
-        <button class="btn btn-secondary" @click="handleFetch">{{ i18n.dialog.pull.fetch }}</button>
+        <button class="btn btn-primary" :disabled="!targetApplies || loadingTarget" @click="handlePull">{{ saveChanges ? i18n.dialog.pull.saveAndPull : i18n.dialog.pull.pull }}</button>
+        <button class="btn btn-secondary" :disabled="!selectedRemote || selectedRemote === '.'" @click="handleFetch">{{ i18n.dialog.pull.fetch }}</button>
       </div>
     </div>
   </div>
@@ -184,23 +235,28 @@ watch(repoPath, () => loadRemoteUrls());
   min-width: 0;
 }
 
-.more-options-toggle {
-  display: inline-flex;
+.pull-option {
+  display: flex;
   align-items: center;
   gap: 6px;
+  margin-top: 8px;
   font-size: var(--font-size-sm);
   color: var(--text-secondary);
   cursor: pointer;
   user-select: none;
 }
-.more-options-toggle input {
+.pull-option input {
   accent-color: var(--accent);
 }
 
-.more-options-panel {
+.pull-options {
   margin-top: 12px;
   padding-top: 12px;
   border-top: 1px solid var(--border-subtle);
+}
+
+.nested-option {
+  margin-left: 22px;
 }
 
 .radio-group {

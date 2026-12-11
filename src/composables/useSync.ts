@@ -2,7 +2,7 @@ import { ref, watch } from "vue";
 import { invoke, logError } from "@/composables/useProgress";
 import { useRepo } from "@/composables/useRepo";
 import { useSettings } from "@/composables/useSettings";
-import type { Remedy, Situation } from "@/types";
+import type { RemedyId, Situation } from "@/types";
 
 // Текущая распознанная проблема синхронизации (или null). Module-level —
 // одно состояние на приложение, как у других composable'ов.
@@ -42,21 +42,15 @@ export function useSync() {
 
   // Выполнить выбранное пользователем решение. Деструктивные операции
   // (force-with-lease) запускаются только отсюда — по явному клику.
-  async function applyRemedy(remedy: Remedy) {
+  async function applyRemedy(remedy: Exclude<RemedyId, "pull_rebase" | "pull_merge">) {
     if (!repoPath.value || busy.value) return;
     const remote = currentRemote.value;
     busy.value = true;
     const ts = networkTimeoutSecs.value;
     try {
-      switch (remedy.id) {
+      switch (remedy) {
         case "push_force_lease":
           await invoke("do_push_force_lease", { repoPath: repoPath.value, remote, timeoutSecs: ts });
-          break;
-        case "pull_rebase":
-          await invoke("do_pull", { repoPath: repoPath.value, remote, rebase: true, timeoutSecs: ts });
-          break;
-        case "pull_merge":
-          await invoke("do_pull", { repoPath: repoPath.value, remote, rebase: false, timeoutSecs: ts });
           break;
         case "fetch":
           await invoke("do_fetch", { repoPath: repoPath.value, remote, prune: false, timeoutSecs: ts });

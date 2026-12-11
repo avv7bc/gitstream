@@ -1,10 +1,13 @@
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { invoke, logError } from "@/composables/useProgress";
 import { useRepo } from "@/composables/useRepo";
 import { useSettings } from "@/composables/useSettings";
 import { useSync } from "@/composables/useSync";
+import { showPullOutcome, type PullOutcome, type PullRequest } from "@/composables/usePull";
 
-const isBusy = ref(false);
+const foregroundOperations = ref(0);
+const isBusy = computed(() => foregroundOperations.value > 0);
+const backgroundJobs = new Map<string, Promise<string>>();
 
 // Push отклонён, потому что на remote есть коммиты, которых нет локально.
 export function isRejectedNeedsFetch(e: unknown): boolean {
@@ -14,28 +17,45 @@ export function isRejectedNeedsFetch(e: unknown): boolean {
 export function useRemote() {
   const { repoPath } = useRepo();
   const { networkTimeoutSecs } = useSettings();
-  const { diagnose, dismiss } = useSync();
+  const { diagnose, dismiss, situation } = useSync();
 
   // Ошибки сетевых операций уходят в Git output (красным, с авто-открытием
   // панели) — без модальных окон. Возвращает true при успехе.
-  async function wrapAsync(fn: () => Promise<unknown>): Promise<boolean> {
-    isBusy.value = true;
+  async function wrapAsync(path: string, fn: () => Promise<unknown>): Promise<boolean> {
+    foregroundOperations.value++;
     try {
+      await backgroundJobs.get(path)?.catch(() => undefined);
+      if (repoPath.value !== path) return false;
       await fn();
       return true;
     } catch (e) {
       logError(String(e));
       return false;
     } finally {
-      isBusy.value = false;
+      foregroundOperations.value--;
     }
   }
 
+  function fetchInBackground(path: string, remote: string) {
+    if (isBusy.value || backgroundJobs.has(path)) return;
+    const job = invoke<string>("do_fetch", {
+      repoPath: path,
+      remote,
+      background: true,
+      timeoutSecs: networkTimeoutSecs.value,
+    });
+    backgroundJobs.set(path, job);
+    const clearJob = () => backgroundJobs.delete(path);
+    void job.then(clearJob, clearJob);
+    return job;
+  }
+
   async function fetchRemote(remote: string, prune = false) {
-    if (!repoPath.value) return;
-    await wrapAsync(() =>
+    const path = repoPath.value;
+    if (!path) return false;
+    return wrapAsync(path, () =>
       invoke("do_fetch", {
-        repoPath: repoPath.value!,
+        repoPath: path,
         remote,
         prune,
         timeoutSecs: networkTimeoutSecs.value,
@@ -48,10 +68,11 @@ export function useRemote() {
   // деструктивна для локальных тегов, поэтому вызывается только по явному
   // действию пользователя. Возвращает true при успехе.
   async function syncTags(remote: string): Promise<boolean> {
-    if (!repoPath.value) return false;
-    return await wrapAsync(() =>
+    const path = repoPath.value;
+    if (!path) return false;
+    return wrapAsync(path, () =>
       invoke("do_fetch", {
-        repoPath: repoPath.value!,
+        repoPath: path,
         remote,
         prune: false,
         forceTags: true,
@@ -62,43 +83,51 @@ export function useRemote() {
   }
 
   async function fetchAll(prune = false) {
-    if (!repoPath.value) return;
-    await wrapAsync(() =>
+    const path = repoPath.value;
+    if (!path) return false;
+    return wrapAsync(path, () =>
       invoke("do_fetch_all", {
-        repoPath: repoPath.value!,
+        repoPath: path,
         prune,
         timeoutSecs: networkTimeoutSecs.value,
       })
     );
   }
 
-  async function pull(remote: string, rebase: boolean) {
-    if (!repoPath.value) return;
-    const ok = await wrapAsync(() =>
-      invoke("do_pull", {
-        repoPath: repoPath.value!,
-        remote,
-        rebase,
+  async function pull(request: PullRequest) {
+    const path = repoPath.value;
+    if (!path) return false;
+    return wrapAsync(path, async () => {
+      const outcome = await invoke<PullOutcome>("do_pull", {
+        repoPath: path,
+        ...request,
         timeoutSecs: networkTimeoutSecs.value,
-      })
-    );
-    // Успешный pull устраняет расхождение — гасим ассистента, если он висел
-    // (например после ручного Pull в обход кнопки решения).
-    if (ok) dismiss();
+      });
+      showPullOutcome(path, request.target.branch, outcome);
+      if (repoPath.value === path
+        && situation.value?.target_ref === request.target.reference
+        && situation.value.branch === request.target.branch
+        && ["complete", "restored", "restore_failed", "backup_kept"].includes(outcome.status)) {
+        dismiss();
+      }
+    });
   }
 
   async function push(remote: string, force: boolean) {
-    if (!repoPath.value) return;
-    isBusy.value = true;
+    const path = repoPath.value;
+    if (!path) return;
+    foregroundOperations.value++;
     try {
+      await backgroundJobs.get(path)?.catch(() => undefined);
+      if (repoPath.value !== path) return;
       await invoke("do_push", {
-        repoPath: repoPath.value!,
+        repoPath: path,
         remote,
         force,
         timeoutSecs: networkTimeoutSecs.value,
       });
       // Успешный push устраняет расхождение — гасим прежнюю ситуацию.
-      dismiss();
+      if (repoPath.value === path) dismiss();
     } catch (e) {
       logError(String(e));
       // Автоматический fetch: подтягиваем удалённые коммиты, чтобы причина
@@ -107,7 +136,7 @@ export function useRemote() {
       if (isRejectedNeedsFetch(e)) {
         try {
           await invoke("do_fetch", {
-            repoPath: repoPath.value!,
+            repoPath: path,
             remote,
             prune: false,
             timeoutSecs: networkTimeoutSecs.value,
@@ -117,12 +146,12 @@ export function useRemote() {
         }
         // Распознаём ситуацию и показываем Sync Assistant с решениями
         // вместо немой красной строки в Git output.
-        await diagnose(remote);
+        if (repoPath.value === path) await diagnose(remote);
       }
     } finally {
-      isBusy.value = false;
+      foregroundOperations.value--;
     }
   }
 
-  return { isBusy, fetchRemote, fetchAll, syncTags, pull, push };
+  return { isBusy, fetchInBackground, fetchRemote, fetchAll, syncTags, pull, push };
 }

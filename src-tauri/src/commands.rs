@@ -8,7 +8,7 @@ use tauri::{Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::Command as TokioCommand;
 
-use crate::git::{diagnose, mutation, query, types::*};
+use crate::git::{diagnose, mutation, pull, query, types::*};
 
 #[derive(serde::Serialize, Clone)]
 struct NetworkProgressEvent {
@@ -48,6 +48,17 @@ async fn run_network_git(
     timeout_secs: Option<u64>,
     label: &str,
 ) -> Result<String, String> {
+    run_network_git_with_auth(app, repo_path, args, timeout_secs, label, true).await
+}
+
+async fn run_network_git_with_auth(
+    app: &tauri::AppHandle,
+    repo_path: Option<&Path>,
+    args: &[String],
+    timeout_secs: Option<u64>,
+    label: &str,
+    interactive: bool,
+) -> Result<String, String> {
     let secs = effective_timeout_secs(timeout_secs);
 
     // Вставляем --progress после subcommand чтобы git писал прогресс в pipe.
@@ -76,7 +87,15 @@ async fn run_network_git(
 
     // Указываем git'у/ssh на нас как на askpass: при запросе credentials git
     // запустит этот бинарь, который покажет диалог в GUI (см. askpass.rs).
-    let askpass = app.try_state::<crate::askpass::AskpassState>();
+    let askpass = if interactive {
+        app.try_state::<crate::askpass::AskpassState>()
+    } else {
+        cmd.stdin(Stdio::null());
+        cmd.env("GIT_ASKPASS", "");
+        cmd.env("SSH_ASKPASS_REQUIRE", "never");
+        cmd.env("GCM_INTERACTIVE", "never");
+        None
+    };
     if let Some(state) = &askpass {
         if let Ok(exe) = std::env::current_exe() {
             cmd.env("GIT_ASKPASS", &exe);
@@ -216,8 +235,62 @@ pub fn get_repo_info(repo_path: String) -> Result<RepoInfo, String> {
 }
 
 #[tauri::command]
+pub fn get_recovery_entries(repo_path: String) -> Result<Vec<crate::git::recovery::RecoveryEntry>, String> {
+    crate::git::recovery::list(Path::new(&repo_path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
+pub fn do_undo_operation(
+    repo_path: String,
+    id: String,
+    previous: String,
+    current: Option<String>,
+) -> Result<(), String> {
+    crate::git::recovery::undo(Path::new(&repo_path), &id, &previous, current.as_deref())
+        .map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub fn get_repo_state(repo_path: String) -> Result<String, String> {
     query::repo_state(Path::new(&repo_path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
+pub async fn get_conflict_preview(repo_path: String, reference: String) -> Result<Vec<String>, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::conflicts::preview(Path::new(&repo_path), &reference)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_conflict_document(
+    repo_path: String,
+    file: String,
+) -> Result<crate::git::conflicts::ConflictDocument, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::conflicts::read_conflict(Path::new(&repo_path), &file)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn do_save_conflict_document(
+    repo_path: String,
+    file: String,
+    revision: String,
+    text: String,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::conflicts::save_conflict(Path::new(&repo_path), &file, &revision, &text)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]
@@ -499,6 +572,48 @@ pub fn do_stash_apply(repo_path: String, index: usize) -> Result<(), String> {
 }
 
 #[tauri::command]
+pub async fn do_stash_selected(repo_path: String, files: Vec<String>) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::workflows::stash_selected(Path::new(&repo_path), &files)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn do_open_worktree(
+    repo_path: String,
+    branch: String,
+    destination: Option<PathBuf>,
+) -> Result<Option<PathBuf>, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::workflows::open_worktree(
+            Path::new(&repo_path),
+            &branch,
+            destination.as_deref(),
+        )
+        .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn do_pop_stash_with_index(
+    repo_path: String,
+    index: usize,
+    expected: String,
+) -> Result<bool, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::workflows::pop_stash_with_index(Path::new(&repo_path), index, &expected)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 pub fn do_stash_pop(repo_path: String, index: usize) -> Result<(), String> {
     mutation::stash_pop(Path::new(&repo_path), index).map_err(|e| e.to_string())
 }
@@ -532,19 +647,25 @@ pub async fn do_fetch(
     force_tags: Option<bool>,
     prune_tags: Option<bool>,
     timeout_secs: Option<u64>,
+    background: Option<bool>,
 ) -> Result<String, String> {
-    let args = mutation::fetch_args(
+    let background = background.unwrap_or(false);
+    let mut args = mutation::fetch_args(
         &remote,
         prune.unwrap_or(false),
         force_tags.unwrap_or(false),
         prune_tags.unwrap_or(false),
     );
-    run_network_git(
+    if background {
+        args.insert(1, "--no-write-fetch-head".to_owned());
+    }
+    run_network_git_with_auth(
         &app,
         Some(Path::new(&repo_path)),
         &args,
         timeout_secs,
         "fetch",
+        !background,
     )
     .await
 }
@@ -574,27 +695,51 @@ pub async fn do_fetch_all(
 }
 
 #[tauri::command]
+pub fn get_pull_target(repo_path: String) -> Result<Option<pull::PullTarget>, String> {
+    pull::target(Path::new(&repo_path)).map_err(|error| error.to_string())
+}
+
+#[tauri::command]
 pub async fn do_pull(
     app: tauri::AppHandle,
     repo_path: String,
-    remote: String,
-    rebase: bool,
+    target: pull::PullTarget,
+    mode: pull::PullMode,
+    stash: Option<pull::PullStashOptions>,
     timeout_secs: Option<u64>,
-) -> Result<String, String> {
+) -> Result<pull::PullOutcome, String> {
     let path = PathBuf::from(&repo_path);
-    let branch = query::require_current_branch_name(&path).map_err(|e| e.to_string())?;
-    // Pull = полный fetch remote'а + merge/rebase (как в SmartGit), а не
-    // `git pull <remote> <branch>`: та команда тянет только одну ветку, и
-    // остальные remote-ветки в панели Branches/графе оставались устаревшими
-    // до ручного Fetch (см. mutation::integrate_pulled).
-    let fetch = mutation::fetch_args(&remote, false, false, false);
-    let fetched = run_network_git(&app, Some(&path), &fetch, timeout_secs, "pull").await?;
-    let integrated = tokio::task::spawn_blocking(move || {
-        mutation::integrate_pulled(&path, &remote, &branch, rebase).map_err(|e| e.to_string())
+    pull::confirm_target(&path, &target).map_err(|error| error.to_string())?;
+    // Fetch all refs from the upstream remote so its other branches stay current.
+    let fetched = if target.remote == "." {
+        String::new()
+    } else {
+        let fetch = mutation::fetch_args(&target.remote, false, false, false);
+        run_network_git(&app, Some(&path), &fetch, timeout_secs, "pull").await?
+    };
+    let mut outcome = tokio::task::spawn_blocking(move || {
+        pull::integrate(&path, &target, mode, stash).map_err(|error| error.to_string())
     })
     .await
     .map_err(|e| e.to_string())??;
-    Ok(fetched + &integrated)
+    if matches!(outcome.status, pull::PullStatus::Complete | pull::PullStatus::Restored) {
+        outcome.details.insert_str(0, &fetched);
+    }
+    Ok(outcome)
+}
+
+#[tauri::command]
+pub async fn do_restore_pull_stash(
+    repo_path: String,
+    branch: String,
+    oid: String,
+) -> Result<pull::PullOutcome, String> {
+    tokio::task::spawn_blocking(move || {
+        pull::restore_pending(Path::new(&repo_path), &branch, &oid)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

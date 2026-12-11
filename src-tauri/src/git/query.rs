@@ -168,13 +168,20 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
     // запись (`back/ws_server/`); UI должен показывать каждый файл отдельно.
     let output = run_git(
         repo_path,
-        &["status", "--porcelain=v2", "--untracked-files=all"],
+        &["status", "--porcelain=v2", "-z", "--untracked-files=all"],
     )?;
     let mut files = Vec::new();
-    for line in output.lines() {
+    let mut entries = output.split('\0');
+    while let Some(line) = entries.next() {
         if line.starts_with('1') || line.starts_with('2') {
-            let parts: Vec<&str> = line.splitn(9, ' ').collect();
-            if parts.len() < 9 {
+            let path_index = if line.starts_with('2') {
+                entries.next();
+                9
+            } else {
+                8
+            };
+            let parts: Vec<&str> = line.splitn(path_index + 1, ' ').collect();
+            if parts.len() <= path_index {
                 continue;
             }
             let xy = parts[1];
@@ -184,11 +191,7 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
             }
             let x = bytes[0] as char;
             let y = bytes[1] as char;
-            let path = if line.starts_with('2') {
-                parts[8].split('\t').nth(1).unwrap_or(parts[8]).to_string()
-            } else {
-                parts[8].to_string()
-            };
+            let path = parts[path_index].to_string();
             let (state, staged) = match (x, y) {
                 ('M', '.') => ("modified", "staged"),
                 ('.', 'M') => ("modified", "unstaged"),
@@ -207,13 +210,20 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
                 state: state.to_string(),
                 staged: staged.to_string(),
             });
-        } else if line.starts_with('?') {
-            let path = line[2..].to_string();
+        } else if let Some(path) = line.strip_prefix("? ") {
             files.push(FileStatus {
-                path,
+                path: path.to_string(),
                 state: "untracked".to_string(),
                 staged: "unstaged".to_string(),
             });
+        } else if line.starts_with("u ") {
+            if let Some(path) = line.splitn(11, ' ').nth(10) {
+                files.push(FileStatus {
+                    path: path.to_string(),
+                    state: "conflicted".to_string(),
+                    staged: "unstaged".to_string(),
+                });
+            }
         }
     }
     Ok(files)
@@ -782,7 +792,7 @@ pub fn compute_tag_sync(
 }
 
 pub fn stashes(repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {
-    let output = match run_git(repo_path, &["stash", "list", "--format=%gd%x00%gs%x00%ar"]) {
+    let output = match run_git(repo_path, &["stash", "list", "--format=%gd%x00%gs%x00%ar%x00%H"]) {
         Ok(o) => o,
         Err(_) => return Ok(Vec::new()),
     };
@@ -791,7 +801,7 @@ pub fn stashes(repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {
         if line.is_empty() {
             continue;
         }
-        let parts: Vec<&str> = line.splitn(3, '\0').collect();
+        let parts: Vec<&str> = line.splitn(4, '\0').collect();
         let index_str = parts.first().unwrap_or(&"");
         let index = index_str
             .strip_prefix("stash@{")
@@ -802,6 +812,7 @@ pub fn stashes(repo_path: &Path) -> Result<Vec<StashEntry>, GitError> {
         let date = parts.get(2).unwrap_or(&"").to_string();
         result.push(StashEntry {
             index,
+            oid: parts.get(3).unwrap_or(&"").to_string(),
             message,
             date,
         });

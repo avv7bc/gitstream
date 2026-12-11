@@ -4,6 +4,7 @@ import { useI18n, type Lang } from "@/composables/useI18n";
 
 interface AppSettings {
   network_timeout_secs: number;
+  background_fetch_minutes: number;
   workbench_font_family: string;
   workbench_font_size: number;
   editor_font_family: string;
@@ -26,6 +27,8 @@ function primaryFont(fontFamily: string): string {
 }
 
 const networkTimeoutSecs = ref<number>(DEFAULT_TIMEOUT);
+export const backgroundFetchIntervals = [0, 1, 5, 15, 30, 60];
+const backgroundFetchMinutes = ref(0);
 const workbenchFontFamily = ref<string>(DEFAULT_WB_FONT_FAMILY);
 const workbenchFontSize = ref<number>(DEFAULT_WB_FONT_SIZE);
 const editorFontFamily = ref<string>(DEFAULT_ED_FONT_FAMILY);
@@ -69,6 +72,7 @@ function scheduleSave() {
     invoke("set_settings", {
       settings: {
         network_timeout_secs: networkTimeoutSecs.value,
+        background_fetch_minutes: backgroundFetchMinutes.value,
         workbench_font_family: workbenchFontFamily.value,
         workbench_font_size: workbenchFontSize.value,
         editor_font_family: editorFontFamily.value,
@@ -88,6 +92,9 @@ async function loadSettings() {
   try {
     const s = await invoke<AppSettings>("get_settings");
     networkTimeoutSecs.value = clampTimeout(s.network_timeout_secs);
+    if (backgroundFetchIntervals.includes(s.background_fetch_minutes)) {
+      backgroundFetchMinutes.value = s.background_fetch_minutes;
+    }
     workbenchFontFamily.value = primaryFont(s.workbench_font_family || DEFAULT_WB_FONT_FAMILY);
     workbenchFontSize.value = clampFontSize(s.workbench_font_size, 11, 20, DEFAULT_WB_FONT_SIZE);
     editorFontFamily.value = primaryFont(s.editor_font_family || DEFAULT_ED_FONT_FAMILY);
@@ -125,12 +132,14 @@ watch(editorFontSize, (v) => {
 // Дерево папок / показ всех файлов — простые флаги: сохраняем при изменении.
 watch(filesTreeView, () => scheduleSave());
 watch(filesShowAll, () => scheduleSave());
+watch(backgroundFetchMinutes, () => scheduleSave());
 
 void loadSettings();
 
 export function useSettings() {
   return {
     networkTimeoutSecs,
+    backgroundFetchMinutes,
     workbenchFontFamily,
     workbenchFontSize,
     editorFontFamily,

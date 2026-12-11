@@ -18,7 +18,7 @@ pub enum LineOp {
     Discard,
 }
 
-fn run_git_mut(repo_path: &Path, args: &[&str]) -> Result<String, GitError> {
+pub(super) fn run_git_mut(repo_path: &Path, args: &[&str]) -> Result<String, GitError> {
     // Мутации инициирует человек — пишем их в Git output. Query-команды
     // (query::run_git напрямую) выполняются автоматически и не логируются.
     let result = super::query::run_git(repo_path, args);
@@ -240,6 +240,7 @@ pub fn commit(repo_path: &Path, message: &str, amend: bool) -> Result<String, Gi
     let mut args = vec!["commit", "-m", message];
     if amend {
         args.push("--amend");
+        return super::recovery::run_rewrite(repo_path, "amend", &args);
     }
     run_git_mut(repo_path, &args)
 }
@@ -299,34 +300,35 @@ pub fn checkout_remote(
 
 pub fn merge(repo_path: &Path, branch: &str) -> Result<String, GitError> {
     validate_ref_name(branch)?;
-    run_git_mut(repo_path, &["merge", branch])
+    run_git_mut(repo_path, &["merge", "--no-overwrite-ignore", branch])
 }
 
 /// Перебазировать текущую ветку на `onto`. Конфликты разрешаются через ConflictBar.
 pub fn rebase(repo_path: &Path, onto: &str) -> Result<String, GitError> {
     validate_ref_name(onto)?;
-    run_git_mut(repo_path, &["-c", "core.editor=true", "rebase", onto])
+    let head = super::recovery::object_id(repo_path, "HEAD")?;
+    let incoming = super::recovery::object_id(repo_path, &format!("{onto}^{{commit}}"))?;
+    super::pull::check_rebase_paths(repo_path, super::pull::PullMode::Rebase, &head, &incoming)?;
+    // Undo restores the current branch and cannot rewind other stacked branches.
+    super::recovery::run_rewrite(
+        repo_path,
+        "rebase",
+        &["-c", "core.editor=true", "-c", "rebase.updateRefs=false", "rebase", onto],
+    )
 }
 
 /// Разрешить конфликт в файлах в пользу нашей (`--ours`) версии и пометить resolved.
 pub fn accept_ours(repo_path: &Path, files: &[String]) -> Result<(), GitError> {
-    resolve_side(repo_path, files, "--ours")
+    files
+        .iter()
+        .try_for_each(|file| super::conflicts::resolve_side(repo_path, file, 2))
 }
 
 /// Разрешить конфликт в файлах в пользу их (`--theirs`) версии и пометить resolved.
 pub fn accept_theirs(repo_path: &Path, files: &[String]) -> Result<(), GitError> {
-    resolve_side(repo_path, files, "--theirs")
-}
-
-fn resolve_side(repo_path: &Path, files: &[String], side: &str) -> Result<(), GitError> {
-    let file_refs: Vec<&str> = files.iter().map(|s| s.as_str()).collect();
-    let mut co: Vec<&str> = vec!["checkout", side, "--"];
-    co.extend(&file_refs);
-    run_git_mut(repo_path, &co)?;
-    let mut add: Vec<&str> = vec!["add", "--"];
-    add.extend(&file_refs);
-    run_git_mut(repo_path, &add)?;
-    Ok(())
+    files
+        .iter()
+        .try_for_each(|file| super::conflicts::resolve_side(repo_path, file, 3))
 }
 
 /// Прервать незавершённую операцию по состоянию репозитория.
@@ -350,7 +352,15 @@ pub fn op_continue(repo_path: &Path, state: &str) -> Result<(), GitError> {
         "reverting" => vec!["-c", "core.editor=true", "revert", "--continue"],
         _ => vec!["commit", "--no-edit"],
     };
+    let before = if state == "rebasing" {
+        super::recovery::continuing_rebase(repo_path)
+    } else {
+        None
+    };
     run_git_mut(repo_path, &args)?;
+    if let Some((branch, head)) = before {
+        super::recovery::record_rewrite(repo_path, "rebase", &branch, &head);
+    }
     Ok(())
 }
 
@@ -391,7 +401,7 @@ pub fn reword_commit(repo_path: &Path, oid: &str, new_message: &str) -> Result<S
     let is_head = head.starts_with(oid) || oid.starts_with(head);
 
     if is_head {
-        run_git_mut(repo_path, &["commit", "--amend", "-m", new_message])?;
+        commit(repo_path, new_message, true)?;
         let new_oid = run_git(repo_path, &["rev-parse", "HEAD"])?;
         return Ok(new_oid.trim().to_string());
     }
@@ -399,6 +409,7 @@ pub fn reword_commit(repo_path: &Path, oid: &str, new_message: &str) -> Result<S
     // Resolve the parent oid (unchanged after rebase) so we can find the new commit later.
     let parent_raw = run_git(repo_path, &["rev-parse", &format!("{}^", oid)])?;
     let parent_oid = parent_raw.trim().to_string();
+    super::pull::check_rebase_paths(repo_path, super::pull::PullMode::Rebase, head, &parent_oid)?;
 
     let tmp = std::env::temp_dir();
     let pid = std::process::id();
@@ -428,11 +439,12 @@ pub fn reword_commit(repo_path: &Path, oid: &str, new_message: &str) -> Result<S
     })?;
     make_script_executable(&ed_path)?;
 
+    let before = super::recovery::rewrite_start(repo_path);
     let out = Command::new("git")
         .current_dir(repo_path)
         .env("GIT_SEQUENCE_EDITOR", &seq_path)
         .env("GIT_EDITOR", &ed_path)
-        .args(["rebase", "-i", &format!("{}^", oid)])
+        .args(["-c", "rebase.updateRefs=false", "rebase", "-i", &format!("{}^", oid)])
         .output()
         .map_err(|e| GitError::CommandFailed {
             message: format!("Failed to run git: {}", e),
@@ -446,6 +458,9 @@ pub fn reword_commit(repo_path: &Path, oid: &str, new_message: &str) -> Result<S
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr).to_string();
         return Err(classify_git_error(&stderr));
+    }
+    if let Some((branch, head)) = before {
+        super::recovery::record_rewrite(repo_path, "rebase", &branch, &head);
     }
 
     // Find the rewrapped commit: oldest commit reachable from HEAD but not from parent_oid.
@@ -498,6 +513,7 @@ pub fn stash_save(
     message: Option<&str>,
     include_untracked: bool,
 ) -> Result<(), GitError> {
+    let _guard = super::pull::lock_stashes(repo_path)?;
     let mut args: Vec<&str> = vec!["stash", "push"];
     if include_untracked {
         args.push("--include-untracked");
@@ -513,16 +529,19 @@ pub fn stash_save(
 }
 
 pub fn stash_apply(repo_path: &Path, index: usize) -> Result<(), GitError> {
+    let _guard = super::pull::lock_stashes(repo_path)?;
     run_git_mut(repo_path, &["stash", "apply", &stash_ref(index)])?;
     Ok(())
 }
 
 pub fn stash_pop(repo_path: &Path, index: usize) -> Result<(), GitError> {
+    let _guard = super::pull::lock_stashes(repo_path)?;
     run_git_mut(repo_path, &["stash", "pop", &stash_ref(index)])?;
     Ok(())
 }
 
 pub fn stash_drop(repo_path: &Path, index: usize) -> Result<(), GitError> {
+    let _guard = super::pull::lock_stashes(repo_path)?;
     run_git_mut(repo_path, &["stash", "drop", &stash_ref(index)])?;
     Ok(())
 }
@@ -563,7 +582,11 @@ pub fn rename_branch(repo_path: &Path, old_name: &str, new_name: &str) -> Result
 pub fn delete_branch(repo_path: &Path, branch: &str, force: bool) -> Result<(), GitError> {
     validate_ref_name(branch)?;
     let flag = if force { "-D" } else { "-d" };
-    run_git_mut(repo_path, &["branch", flag, branch])?;
+    let backup = super::recovery::back_up_branch(repo_path, branch)?;
+    if let Err(error) = run_git_mut(repo_path, &["branch", flag, branch]) {
+        let _ = run_git_mut(repo_path, &["update-ref", "-d", &backup]);
+        return Err(error);
+    }
     Ok(())
 }
 
@@ -720,40 +743,6 @@ pub fn set_branch_upstream(
         }
     }
     Ok(())
-}
-
-/// Вторая фаза pull: влить (или перебазировать) текущую ветку `branch` в
-/// свежезафетченную `<remote>/<branch>`. Первая фаза — полный
-/// `fetch --tags <remote>` (см. `commands::do_pull`).
-///
-/// Раньше pull делался одной командой `git pull <remote> <branch>`, но она
-/// тянет с remote только указанную ветку: остальные remote-ветки
-/// (`origin/feature` и т.п.) не обновляются, новые не появляются, и панель
-/// Branches/граф остаются устаревшими до ручного Fetch. SmartGit делает
-/// Pull = Fetch всего remote + merge/rebase — повторяем это поведение.
-pub fn integrate_pulled(
-    repo_path: &Path,
-    remote: &str,
-    branch: &str,
-    rebase: bool,
-) -> Result<String, GitError> {
-    let target = format!("{}/{}", remote, branch);
-    let full_ref = format!("refs/remotes/{}", target);
-    if super::query::run_git(repo_path, &["rev-parse", "--verify", "--quiet", &full_ref]).is_err()
-    {
-        return Err(GitError::CommandFailed {
-            message: format!("Remote branch '{}' not found", target),
-            hint: Some(format!(
-                "Branch '{}' does not exist on remote '{}'. Push it first or set an upstream",
-                branch, remote
-            )),
-        });
-    }
-    if rebase {
-        self::rebase(repo_path, &target)
-    } else {
-        merge(repo_path, &target)
-    }
 }
 
 // force ⇒ `--force-with-lease`, а не `--force`: лизинг откажет, если на remote
@@ -1419,86 +1408,6 @@ mod init_tests {
         init(&dir).unwrap();
         assert!(add_remote(&dir, "-x", "https://example.com/a.git").is_err());
         assert!(add_remote(&dir, "origin", "--upload-pack=evil").is_err());
-        fs::remove_dir_all(&dir).ok();
-    }
-}
-
-#[cfg(test)]
-mod pull_tests {
-    use super::*;
-    use std::fs;
-    use std::process::Command;
-
-    fn git(dir: &Path, args: &[&str]) -> String {
-        let out = Command::new("git")
-            .current_dir(dir)
-            .args(args)
-            .output()
-            .unwrap();
-        assert!(
-            out.status.success(),
-            "git {:?} failed: {}",
-            args,
-            String::from_utf8_lossy(&out.stderr)
-        );
-        String::from_utf8_lossy(&out.stdout).trim().to_string()
-    }
-
-    fn temp_repo() -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!(
-            "gitstream_pull_test_{}_{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .unwrap()
-                .as_nanos()
-        ));
-        fs::create_dir_all(&dir).unwrap();
-        git(&dir, &["init", "-q", "-b", "main"]);
-        git(&dir, &["config", "user.email", "t@t.t"]);
-        git(&dir, &["config", "user.name", "t"]);
-        git(&dir, &["commit", "-q", "--allow-empty", "-m", "c1"]);
-        dir
-    }
-
-    #[test]
-    fn missing_remote_branch_is_reported() {
-        let dir = temp_repo();
-        let err = integrate_pulled(&dir, "origin", "main", false).unwrap_err();
-        assert!(err.to_string().contains("origin/main"), "{}", err);
-        fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn merges_fetched_remote_branch() {
-        let dir = temp_repo();
-        // Имитируем результат fetch: remote-tracking ref указывает на коммит,
-        // которого ещё нет в локальной ветке.
-        git(&dir, &["checkout", "-q", "-b", "tmp"]);
-        git(&dir, &["commit", "-q", "--allow-empty", "-m", "c2"]);
-        let c2 = git(&dir, &["rev-parse", "HEAD"]);
-        git(&dir, &["checkout", "-q", "main"]);
-        git(&dir, &["update-ref", "refs/remotes/origin/main", &c2]);
-
-        integrate_pulled(&dir, "origin", "main", false).unwrap();
-        assert_eq!(git(&dir, &["rev-parse", "HEAD"]), c2);
-        fs::remove_dir_all(&dir).ok();
-    }
-
-    #[test]
-    fn rebases_onto_fetched_remote_branch() {
-        let dir = temp_repo();
-        git(&dir, &["checkout", "-q", "-b", "tmp"]);
-        git(&dir, &["commit", "-q", "--allow-empty", "-m", "remote"]);
-        let remote_tip = git(&dir, &["rev-parse", "HEAD"]);
-        git(&dir, &["checkout", "-q", "main"]);
-        git(&dir, &["update-ref", "refs/remotes/origin/main", &remote_tip]);
-        git(&dir, &["commit", "-q", "--allow-empty", "-m", "local"]);
-
-        integrate_pulled(&dir, "origin", "main", true).unwrap();
-        // Локальный коммит переигран поверх remote-вершины: линейная история.
-        assert_eq!(git(&dir, &["rev-parse", "HEAD~1"]), remote_tip);
-        assert_eq!(git(&dir, &["log", "-1", "--format=%s"]), "local");
         fs::remove_dir_all(&dir).ok();
     }
 }

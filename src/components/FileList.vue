@@ -13,7 +13,7 @@ import { useSettings } from "@/composables/useSettings";
 import type { FileDiff, FileStatus } from "@/types";
 import { highlight } from "@/utils/highlight";
 
-const emit = defineEmits<{ commit: [] }>();
+const emit = defineEmits<{ commit: []; stashCreated: [] }>();
 
 const { i18n } = useI18n();
 const { files, allPaths, selectedFile, selectedPaths, refresh, stageFiles, unstageFiles, discardFiles, removeFiles, deleteFiles } = useFiles();
@@ -123,6 +123,10 @@ const canStage = computed(() =>
 const canUnstage = computed(() =>
   ctxFiles.value.some((f) => f.staged === "staged" || f.staged === "partial"),
 );
+const canStashSelected = computed(() =>
+  ctxFiles.value.length > 0 && !files.value.some((f) => f.state === "conflicted"),
+);
+const stashingSelected = ref(false);
 
 function onFileContextMenu(e: MouseEvent, path: string) {
   e.preventDefault();
@@ -136,6 +140,26 @@ function onFileContextMenu(e: MouseEvent, path: string) {
 
 function closeCtxMenu() {
   ctxMenu.value = null;
+}
+
+async function stashSelected() {
+  const path = repoPath.value;
+  const selected = ctxFiles.value.map((file) => file.path);
+  closeCtxMenu();
+  if (!path || !canStashSelected.value || stashingSelected.value) return;
+  stashingSelected.value = true;
+  try {
+    await invoke("do_stash_selected", { repoPath: path, files: selected });
+    if (repoPath.value === path) {
+      selectedPaths.value = selectedPaths.value.filter((file) => !selected.includes(file));
+      anchorPath.value = null;
+    }
+  } catch (error) {
+    logError(String(error));
+  } finally {
+    if (repoPath.value === path) emit("stashCreated");
+    stashingSelected.value = false;
+  }
 }
 
 function ctxLabel(verb: string): string {
@@ -841,6 +865,9 @@ function compareCommitFile(path: string) {
         </button>
         <button class="ctx-item" :disabled="!canUnstage" @click="ctxRun('unstage')">
           <span class="ctx-label">{{ ctxLabel('Unstage') }}</span>
+        </button>
+        <button class="ctx-item" :disabled="!canStashSelected || stashingSelected" @click="stashSelected">
+          <span class="ctx-label">{{ i18n.files.stashSelected }}</span>
         </button>
         <div class="ctx-separator" />
         <button class="ctx-item" @click="ctxRun('commit')">

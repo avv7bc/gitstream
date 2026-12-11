@@ -33,6 +33,8 @@ pub struct Situation {
     pub severity: String,
     pub ahead: u32,
     pub behind: u32,
+    pub branch: String,
+    pub target_ref: String,
     pub remedies: Vec<Remedy>,
 }
 
@@ -48,7 +50,7 @@ fn git_line(repo: &Path, args: &[&str]) -> Option<String> {
 /// Возвращает None, если расхождения нет (behind == 0) или remote-tracking
 /// ветка не существует — тогда показывать ассистента не нужно.
 pub fn diagnose_sync(repo: &Path, remote: &str, branch: &str) -> Option<Situation> {
-    let remote_ref = format!("{}/{}", remote, branch);
+    let remote_ref = format!("refs/remotes/{remote}/{branch}");
 
     // Remote-tracking ref обязан резолвиться (--quiet → пустой stdout + код 1,
     // если ref'а нет, тогда git_line вернёт None).
@@ -112,6 +114,8 @@ pub fn diagnose_sync(repo: &Path, remote: &str, branch: &str) -> Option<Situatio
         severity: "warn".into(),
         ahead,
         behind,
+        branch: branch.to_owned(),
+        target_ref: remote_ref,
         remedies,
     })
 }
@@ -199,6 +203,8 @@ mod tests {
         run(&dir, &["commit", "-qm", "local work"]);
         let s = diagnose_sync(&dir, "origin", "main").expect("ожидалась ситуация");
         assert_eq!(s.id, "diverged");
+        assert_eq!(s.target_ref, "refs/remotes/origin/main");
+        assert_eq!(s.branch, "main");
         assert!(s.remedies.iter().any(|r| r.id == "pull_rebase" && r.recommended));
         assert!(s.ahead >= 1 && s.behind >= 1);
         fs::remove_dir_all(&dir).ok();

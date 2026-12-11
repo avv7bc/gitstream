@@ -9,6 +9,7 @@ const props = defineProps<{
   danger?: boolean;
   checkboxLabel?: string;
   items?: string[];
+  confirmDisabled?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -36,6 +37,7 @@ function onEnterKey(e: KeyboardEvent) {
 }
 
 function onConfirm() {
+  if (props.confirmDisabled) return;
   emit("confirm", props.checkboxLabel ? checked.value : false);
 }
 </script>
@@ -52,6 +54,7 @@ function onConfirm() {
 
       <div class="dialog-body">
         <p class="confirm-message">{{ message }}</p>
+        <slot />
         <ul v-if="items && items.length" class="confirm-list">
           <li v-for="item in items" :key="item">{{ item }}</li>
         </ul>
@@ -66,6 +69,7 @@ function onConfirm() {
         <button
           class="btn"
           :class="danger ? 'btn-danger' : 'btn-primary'"
+          :disabled="confirmDisabled"
           @click="onConfirm"
         >
           {{ confirmLabel || i18n.dialog.confirm.ok }}

@@ -14,6 +14,11 @@ import RenameNodeDialog from "@/components/dialogs/RenameNodeDialog.vue";
 const { i18n } = useI18n();
 const { networkTimeoutSecs } = useSettings();
 
+defineProps<{
+  backgroundFetchErrors: Set<string>;
+  incomingCommits: number;
+}>();
+
 const emit = defineEmits<{
   // Добавлен новый существующий репозиторий — App откроет его и сделает pull.
   "repo-added": [path: string];
@@ -524,8 +529,23 @@ function triggerDeleteNode() {
   }
 }
 
+async function registerAndOpenWorktree(path: string) {
+  const active = repoPath.value;
+  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+  try {
+    const id = await addRepoToTree(path, name, null);
+    if (repoPath.value === active) {
+      selectedId.value = id;
+      await openRepo(path);
+    }
+  } catch (error) {
+    logError(String(error));
+  }
+}
+
 defineExpose({
   selectedId,
+  registerAndOpenWorktree,
   triggerAddRepository,
   triggerCloneRepository,
   triggerAddGroup,
@@ -648,6 +668,8 @@ defineExpose({
                   />
                 </svg>
               </span>
+              <span v-if="(child as RepoNode).path === repoPath && incomingCommits" class="repo-incoming" :title="i18n.settings.incomingCommits">↓{{ incomingCommits }}</span>
+              <span v-if="backgroundFetchErrors.has((child as RepoNode).path)" class="repo-fetch-error" :title="i18n.settings.backgroundFetchFailed">!</span>
               <span v-if="(child as RepoNode).hasChanges" class="changes-dot" />
             </div>
           </template>
@@ -696,6 +718,8 @@ defineExpose({
               />
             </svg>
           </span>
+          <span v-if="node.path === repoPath && incomingCommits" class="repo-incoming" :title="i18n.settings.incomingCommits">↓{{ incomingCommits }}</span>
+          <span v-if="backgroundFetchErrors.has(node.path)" class="repo-fetch-error" :title="i18n.settings.backgroundFetchFailed">!</span>
           <span v-if="node.hasChanges" class="changes-dot" />
         </div>
       </template>
@@ -875,6 +899,18 @@ defineExpose({
   color: var(--text-muted);
   font-size: var(--font-size-xs);
   flex-shrink: 0;
+}
+
+.repo-incoming,
+.repo-fetch-error {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  flex-shrink: 0;
+}
+
+.repo-fetch-error {
+  color: var(--error, #d76262);
+  font-weight: 700;
 }
 
 .changes-dot {

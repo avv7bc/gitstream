@@ -1,10 +1,13 @@
 <script setup lang="ts">
-import { ref, computed } from "vue";
+import { ref, computed, watch } from "vue";
 import { useBranches } from "@/composables/useBranches";
 import { useRemote, isRejectedNeedsFetch } from "@/composables/useRemote";
-import { logError } from "@/composables/useProgress";
+import { invoke, logError } from "@/composables/useProgress";
+import { useRepo } from "@/composables/useRepo";
+import { message, open } from "@tauri-apps/plugin-dialog";
 import { highlight } from "@/utils/highlight";
 import ConfirmDialog from "@/components/dialogs/ConfirmDialog.vue";
+import ConflictPreview from "@/components/ConflictPreview.vue";
 import RenameBranchDialog from "@/components/dialogs/RenameBranchDialog.vue";
 import StashSaveDialog from "@/components/dialogs/StashSaveDialog.vue";
 import CreateBranchDialog from "@/components/dialogs/CreateBranchDialog.vue";
@@ -27,7 +30,9 @@ const emit = defineEmits<{
   branchesChanged: [];
   tagsChanged: [];
   createTag: [];
+  worktreeCreated: [path: string];
 }>();
+const { repoPath, repoInfo } = useRepo();
 
 async function handleLocalDblClick(branch: { name: string; is_current: boolean }) {
   if (branch.is_current) return;
@@ -111,31 +116,39 @@ function triggerCheckoutRemote() {
   emit("checkoutRemote", b.name);
 }
 
+const integration = ref<{ branch: string; reference: string; mode: "merge" | "rebase" } | null>(null);
+const integrationPending = ref(false);
+const integrationBusy = ref(false);
+const integrationOpen = computed(() => integration.value !== null);
+
+function closeIntegration() {
+  integration.value = null;
+}
+
+watch([repoPath, () => repoInfo.value?.current_branch], closeIntegration);
+
+function openIntegration(branch: BranchInfo | null, mode: "merge" | "rebase") {
+  if (!branch || branch.is_current || integrationBusy.value) return;
+  const namespace = branch.is_remote ? "refs/remotes/" : "refs/heads/";
+  integrationPending.value = true;
+  integration.value = { branch: branch.name, reference: namespace + branch.name, mode };
+}
+
+function selectedIntegrationBranch() {
+  const remote = selectedRemoteBranches.value[0];
+  const local = selectedLocalBranches.value.find((b) => !b.is_current);
+  return remote ?? local ?? null;
+}
+
 function triggerMerge() {
-  const remote = selectedRemoteBranches.value[0];
-  const local = selectedLocalBranches.value.find((b) => !b.is_current);
-  const b = remote ?? local;
-  if (!b) return;
-  targetBranch.value = b;
-  showMergeConfirm.value = true;
+  openIntegration(selectedIntegrationBranch(), "merge");
 }
 
-async function triggerRebase() {
-  const remote = selectedRemoteBranches.value[0];
-  const local = selectedLocalBranches.value.find((b) => !b.is_current);
-  const b = remote ?? local;
-  if (!b) return;
-  if (!window.confirm(`Rebase current branch onto '${b.name}'?`)) return;
-  try {
-    await rebaseOnto(b.name);
-  } catch (e) {
-    logError(`Rebase failed (resolve conflicts below if any): ${e}`);
-  } finally {
-    emit("branchesChanged");
-  }
+function triggerRebase() {
+  openIntegration(selectedIntegrationBranch(), "rebase");
 }
 
-defineExpose({ openCreateBranch, triggerCheckoutRemote, triggerMerge, triggerRebase });
+defineExpose({ openCreateBranch, triggerCheckoutRemote, triggerMerge, triggerRebase, integrationOpen, closeIntegration });
 
 async function confirmCreateBranch(payload: {
   name: string;
@@ -183,13 +196,39 @@ function resolveRemoteFor(branch: BranchInfo): string {
 }
 
 // --- Actions ---
-const showMergeConfirm = ref(false);
 const showDeleteConfirm = ref(false);
 const showForceDeleteConfirm = ref(false);
 const showRenameDialog = ref(false);
 const targetBranch = ref<BranchInfo | null>(null);
 const targetBranches = ref<BranchInfo[]>([]);
 const notMergedBranches = ref<BranchInfo[]>([]);
+
+const openingWorktree = ref(false);
+async function handleOpenWorktreeCtx() {
+  const branch = ctxBranch.value;
+  const path = repoPath.value;
+  closeCtxMenu();
+  if (!path || !branch || branch.is_current || openingWorktree.value) return;
+  openingWorktree.value = true;
+  try {
+    const args = { repoPath: path, branch: branch.name };
+    let worktree = await invoke<string | null>("do_open_worktree", args);
+    if (!worktree && repoPath.value === path) {
+      const destination = await open({
+        directory: true,
+        multiple: false,
+        title: i18n.value.branches.worktreeFolder,
+      });
+      if (!destination || repoPath.value !== path) return;
+      worktree = await invoke<string | null>("do_open_worktree", { ...args, destination });
+    }
+    if (worktree && repoPath.value === path) emit("worktreeCreated", worktree);
+  } catch (error) {
+    logError(String(error));
+  } finally {
+    openingWorktree.value = false;
+  }
+}
 
 async function handleCheckoutCtx() {
   const b = ctxBranch.value;
@@ -204,23 +243,26 @@ async function handleCheckoutCtx() {
 }
 
 function handleMergeCtx() {
-  targetBranch.value = ctxBranch.value;
+  const branch = ctxBranch.value;
   closeCtxMenu();
-  showMergeConfirm.value = true;
+  openIntegration(branch, "merge");
 }
 
-async function confirmMerge() {
-  const b = targetBranch.value;
-  showMergeConfirm.value = false;
-  if (!b) return;
+async function confirmIntegration() {
+  const current = integration.value;
+  const path = repoPath.value;
+  if (!current || !path || integrationPending.value || integrationBusy.value) return;
+  closeIntegration();
+  integrationBusy.value = true;
   try {
-    await mergeBranch(b.name);
+    if (current.mode === "merge") await mergeBranch(current.reference);
+    else await rebaseOnto(current.reference);
   } catch (e) {
-    logError(`Merge failed (resolve conflicts below if any): ${e}`);
+    logError(String(e));
   } finally {
-    emit("branchesChanged");
+    integrationBusy.value = false;
+    if (repoPath.value === path) emit("branchesChanged");
   }
-  targetBranch.value = null;
 }
 
 async function handlePushCtx() {
@@ -241,18 +283,10 @@ async function handlePushCtx() {
   }
 }
 
-async function handleRebaseCtx() {
-  const b = ctxBranch.value;
+function handleRebaseCtx() {
+  const branch = ctxBranch.value;
   closeCtxMenu();
-  if (!b || b.is_current) return;
-  if (!window.confirm(`Rebase current branch onto '${b.name}'?`)) return;
-  try {
-    await rebaseOnto(b.name);
-  } catch (e) {
-    logError(`Rebase failed (resolve conflicts below if any): ${e}`);
-  } finally {
-    emit("branchesChanged");
-  }
+  openIntegration(branch, "rebase");
 }
 
 function handleRenameCtx() {
@@ -589,25 +623,15 @@ function handleCheckoutRemoteCtx() {
 }
 
 function handleMergeRemoteCtx() {
-  const b = remoteCtxBranch.value;
+  const branch = remoteCtxBranch.value;
   closeRemoteCtxMenu();
-  if (!b) return;
-  targetBranch.value = b;
-  showMergeConfirm.value = true;
+  openIntegration(branch, "merge");
 }
 
-async function handleRebaseRemoteCtx() {
-  const b = remoteCtxBranch.value;
+function handleRebaseRemoteCtx() {
+  const branch = remoteCtxBranch.value;
   closeRemoteCtxMenu();
-  if (!b) return;
-  if (!window.confirm(`Rebase current branch onto '${b.name}'?`)) return;
-  try {
-    await rebaseOnto(b.name);
-  } catch (e) {
-    logError(`Rebase failed (resolve conflicts below if any): ${e}`);
-  } finally {
-    emit("branchesChanged");
-  }
+  openIntegration(branch, "rebase");
 }
 
 function handleDeleteRemoteCtx() {
@@ -676,6 +700,27 @@ async function handleStashPopCtx() {
     emit("branchesChanged");
   } catch (e) {
     logError(`Pop stash failed: ${e}`);
+  }
+}
+
+async function handlePopWithIndex() {
+  const stash = ctxStash.value;
+  const path = repoPath.value;
+  closeStashCtxMenu();
+  if (!stash || !path) return;
+  try {
+    const stashRemoved = await invoke<boolean>("do_pop_stash_with_index", {
+      repoPath: path,
+      index: stash.index,
+      expected: stash.oid,
+    });
+    if (!stashRemoved && repoPath.value === path) {
+      await message(i18n.value.branches.stashRestoredAndKept);
+    }
+  } catch (error) {
+    logError(String(error));
+  } finally {
+    if (repoPath.value === path) emit("branchesChanged");
   }
 }
 
@@ -1067,6 +1112,11 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
           :disabled="ctxBranch?.is_current || multiBranch"
           @click="handleCheckoutCtx"
         >{{ i18n.branches.checkout }}</button>
+        <button
+          class="ctx-item"
+          :disabled="ctxBranch?.is_current || multiBranch || openingWorktree"
+          @click="handleOpenWorktreeCtx"
+        >{{ i18n.branches.openWorktree }}</button>
         <div class="ctx-separator" />
         <button
           class="ctx-item"
@@ -1113,12 +1163,19 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
       />
 
       <ConfirmDialog
-        v-if="showMergeConfirm && targetBranch"
-        :message="`Merge branch '${targetBranch.name}' into the current branch?`"
-        confirm-label="Merge"
-        @close="showMergeConfirm = false; targetBranch = null"
-        @confirm="confirmMerge"
-      />
+        v-if="integration"
+        :message="(integration.mode === 'merge' ? i18n.conflict.mergePrompt : i18n.conflict.rebasePrompt).replace('{branch}', integration.branch)"
+        :confirm-label="integration.mode === 'merge' ? i18n.branches.merge : i18n.branches.rebaseOnto"
+        :confirm-disabled="integrationPending"
+        @close="closeIntegration"
+        @confirm="confirmIntegration"
+      >
+        <ConflictPreview
+          :reference="integration.reference"
+          :mode="integration.mode"
+          @pending="integrationPending = $event"
+        />
+      </ConfirmDialog>
 
       <ConfirmDialog
         v-if="showDeleteConfirm && targetBranches.length"
@@ -1307,6 +1364,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
       >
         <button class="ctx-item" @click="handleStashApplyCtx">{{ i18n.branches.apply }}</button>
         <button class="ctx-item" @click="handleStashPopCtx">{{ i18n.branches.pop }}</button>
+        <button class="ctx-item" @click="handlePopWithIndex">{{ i18n.branches.popWithIndex }}</button>
         <div class="ctx-separator" />
         <button class="ctx-item ctx-danger" @click="handleStashDropCtx">{{ i18n.branches.drop }}</button>
       </div>

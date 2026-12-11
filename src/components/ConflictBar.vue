@@ -1,17 +1,29 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useConflicts } from "@/composables/useConflicts";
 import { logError } from "@/composables/useProgress";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
+import { useRepo } from "@/composables/useRepo";
+import ConflictEditorDialog from "@/components/dialogs/ConflictEditorDialog.vue";
 
 const emit = defineEmits<{ changed: [] }>();
 
 const { repoState, acceptOurs, acceptTheirs, abort, cont } = useConflicts();
 const { files } = useFiles();
 const { i18n } = useI18n();
+const { repoPath } = useRepo();
 
 const busy = ref(false);
+const editing = ref<string | null>(null);
+watch(repoPath, () => { editing.value = null; });
+const editorOpen = computed(() => editing.value !== null);
+
+function closeEditor() {
+  editing.value = null;
+}
+
+defineExpose({ editorOpen, closeEditor });
 
 const conflicted = computed(() =>
   files.value.filter((f) => f.state === "conflicted").map((f) => f.path),
@@ -19,11 +31,11 @@ const conflicted = computed(() =>
 
 const label = computed(() => {
   switch (repoState.value) {
-    case "merging": return "Merge in progress";
-    case "rebasing": return "Rebase in progress";
-    case "cherry-picking": return "Cherry-pick in progress";
-    case "reverting": return "Revert in progress";
-    default: return "";
+    case "merging": return i18n.value.conflict.merging;
+    case "rebasing": return i18n.value.conflict.rebasing;
+    case "cherry-picking": return i18n.value.conflict.cherryPicking;
+    case "reverting": return i18n.value.conflict.reverting;
+    default: return i18n.value.conflict.unmerged;
   }
 });
 
@@ -44,17 +56,22 @@ const resolveOurs = (p: string) => run(() => acceptOurs([p]));
 const resolveTheirs = (p: string) => run(() => acceptTheirs([p]));
 const onAbort = () => run(abort);
 const onContinue = () => run(cont);
+
+function onSaved() {
+  editing.value = null;
+  emit("changed");
+}
 </script>
 
 <template>
-  <div v-if="repoState !== 'clean'" class="conflict-bar">
+  <div v-if="repoState !== 'clean' || conflicted.length" class="conflict-bar">
     <div class="conflict-head">
       <span class="conflict-state">{{ label }}</span>
       <span v-if="conflicted.length" class="conflict-count">
-        {{ conflicted.length }} conflicted file(s)
+        {{ i18n.conflict.files }}: {{ conflicted.length }}
       </span>
       <span v-else class="conflict-ok">{{ i18n.conflict.noConflicts }}</span>
-      <div class="conflict-actions">
+      <div v-if="repoState !== 'clean'" class="conflict-actions">
         <button class="cb-btn" :disabled="busy" @click="onAbort">{{ i18n.conflict.abort }}</button>
         <button
           class="cb-btn primary"
@@ -67,12 +84,23 @@ const onContinue = () => run(cont);
       <div v-for="path in conflicted" :key="path" class="conflict-file">
         <span class="cf-path" :title="path">{{ path }}</span>
         <span class="cf-btns">
+          <button class="cb-btn primary" :disabled="busy" @click="editing = path">{{ i18n.conflict.editor }}</button>
           <button class="cb-btn" :disabled="busy" @click="resolveOurs(path)">{{ i18n.conflict.useOurs }}</button>
           <button class="cb-btn" :disabled="busy" @click="resolveTheirs(path)">{{ i18n.conflict.useTheirs }}</button>
         </span>
       </div>
     </div>
   </div>
+  <Teleport to="body">
+    <ConflictEditorDialog
+      v-if="repoPath && editing"
+      :repo-path="repoPath"
+      :path="editing"
+      :rebasing="repoState === 'rebasing'"
+      @close="closeEditor"
+      @saved="onSaved"
+    />
+  </Teleport>
 </template>
 
 <style scoped>

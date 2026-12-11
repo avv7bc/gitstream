@@ -33,6 +33,8 @@ fn default_language() -> String {
 pub struct AppSettings {
     #[serde(default = "default_network_timeout_secs")]
     pub network_timeout_secs: u64,
+    #[serde(default)]
+    pub background_fetch_minutes: u64,
     #[serde(default = "default_workbench_font_family")]
     pub workbench_font_family: String,
     #[serde(default = "default_workbench_font_size")]
@@ -53,6 +55,7 @@ impl Default for AppSettings {
     fn default() -> Self {
         AppSettings {
             network_timeout_secs: DEFAULT_NETWORK_TIMEOUT_SECS,
+            background_fetch_minutes: 0,
             workbench_font_family: DEFAULT_WORKBENCH_FONT_FAMILY.to_string(),
             workbench_font_size: DEFAULT_WORKBENCH_FONT_SIZE,
             editor_font_family: DEFAULT_EDITOR_FONT_FAMILY.to_string(),
@@ -133,6 +136,7 @@ mod tests {
         let s = read_settings_at(&p);
         assert_eq!(s, AppSettings::default());
         assert_eq!(s.network_timeout_secs, 10);
+        assert_eq!(s.background_fetch_minutes, 0);
         assert!(p.exists(), "file should be created with defaults");
         fs::remove_file(&p).ok();
     }
@@ -142,6 +146,7 @@ mod tests {
         let p = temp_path();
         let s = AppSettings {
             network_timeout_secs: 42,
+            background_fetch_minutes: 5,
             workbench_font_family: DEFAULT_WORKBENCH_FONT_FAMILY.to_string(),
             workbench_font_size: DEFAULT_WORKBENCH_FONT_SIZE,
             editor_font_family: DEFAULT_EDITOR_FONT_FAMILY.to_string(),
@@ -194,6 +199,7 @@ mod tests {
         let p = temp_path();
         let s = AppSettings {
             network_timeout_secs: 10,
+            background_fetch_minutes: 0,
             workbench_font_family: "Segoe UI, sans-serif".to_string(),
             workbench_font_size: 14,
             editor_font_family: "Fira Code, monospace".to_string(),

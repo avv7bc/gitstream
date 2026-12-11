@@ -10,6 +10,7 @@ import SideBySideDiffView from "./components/SideBySideDiffView.vue";
 import StatusBar from "./components/StatusBar.vue";
 import ConflictBar from "./components/ConflictBar.vue";
 import SyncAssistantBar from "./components/SyncAssistantBar.vue";
+import PullNotice from "./components/PullNotice.vue";
 import CommitDialog from "./components/dialogs/CommitDialog.vue";
 import PushDialog from "./components/dialogs/PushDialog.vue";
 import PullDialog from "./components/dialogs/PullDialog.vue";
@@ -29,6 +30,7 @@ import RewordDialog from "./components/dialogs/RewordDialog.vue";
 import FileCompareDialog from "./components/dialogs/FileCompareDialog.vue";
 import AddTagDialog from "./components/dialogs/AddTagDialog.vue";
 import StashSaveDialog from "./components/dialogs/StashSaveDialog.vue";
+import RecoveryDialog from "./components/dialogs/RecoveryDialog.vue";
 import UpdateBanner from "./components/UpdateBanner.vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useUpdate } from "@/composables/useUpdate";
@@ -40,6 +42,8 @@ import { useBranches } from "@/composables/useBranches";
 import { useLog } from "@/composables/useLog";
 import { useDiff } from "@/composables/useDiff";
 import { useRemote } from "@/composables/useRemote";
+import { useSettings } from "@/composables/useSettings";
+import type { PullMode, PullRequest, PullTarget } from "@/composables/usePull";
 import { useConflicts } from "@/composables/useConflicts";
 import { toggleLog, logError } from "@/composables/useProgress";
 
@@ -48,7 +52,7 @@ const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } =
 const { refresh: refreshBranches, createTag, stashSave, branches, remotes } = useBranches();
 const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit } = useLog();
 const { clearDiff } = useDiff();
-const { pull, push, fetchRemote, fetchAll } = useRemote();
+const { pull, push, fetchRemote, fetchAll, fetchInBackground } = useRemote();
 const { target: compareTarget, close: closeFileCompare } = useFileCompare();
 const { refresh: refreshConflicts } = useConflicts();
 const { updateInfo, checkForUpdate } = useUpdate();
@@ -94,10 +98,7 @@ onRepoOpened(async (isCurrent) => {
   selectedFile.value = null;
   clearDiff();
   await refreshAll();
-  // Авто-fetch на новом активном репозитории: подтягиваем удалённые коммиты,
-  // чтобы граф сразу показывал «входящие» (приглушённые) коммиты и актуальный
-  // behind-счётчик. Неблокирующе (без await) и тихо: ошибки сети уходят в Git
-  // output внутри fetchRemote, интерфейс не ждёт сеть.
+  // Не задерживаем открытие репозитория ответом удалённого сервера.
   if (isCurrent()) void autoFetchOnOpen();
 });
 
@@ -111,42 +112,42 @@ function pickDefaultRemote(): string | null {
   return upRemote ?? (list.includes("origin") ? "origin" : list[0]);
 }
 
-// Репозитории, для которых авто-fetch уже выполнялся в этом запуске программы.
-// Set живёт всё время жизни корневого компонента = всю сессию приложения,
-// поэтому повторное переключение на тот же репо fetch уже не запускает.
+const { backgroundFetchMinutes } = useSettings();
 const autoFetchedRepos = new Set<string>();
+const backgroundFetchErrors = ref(new Set<string>());
 
 async function autoFetchOnOpen() {
   const path = repoPath.value;
-  if (!path) return;
-  // Авто-fetch — один раз на репозиторий за сессию. Помечаем до сетевого
-  // вызова: защищает и от повторов при возврате к репо, и от гонки двух
-  // быстрых переключений на один путь. Ручной Fetch при этом доступен всегда.
-  if (autoFetchedRepos.has(path)) return;
-  const remote = pickDefaultRemote();
-  if (!remote) return;
-  autoFetchedRepos.add(path);
-  await fetchRemote(remote);
-  // Репозиторий могли переключить, пока шёл сетевой fetch — обновляем граф
-  // только если активный репозиторий не сменился.
-  if (repoPath.value === path) await refreshAll();
+  if (path && !autoFetchedRepos.has(path)) await runBackgroundFetch(path);
 }
 
-// Добавили новый (существующий) репозиторий в список → открываем его и сразу
-// подтягиваем изменения с remote. pull уже включает fetch, поэтому помечаем
-// репо как «авто-fetch выполнен», чтобы onRepoOpened не дублировал сеть.
-async function handleRepoAdded(path: string) {
-  autoFetchedRepos.add(path);
-  if (!await openRepo(path)) return;
+async function runBackgroundFetch(path: string) {
   const remote = pickDefaultRemote();
-  if (!remote) return; // нет remote'ов — тянуть неоткуда
-  document.body.style.cursor = "wait";
+  const pending = remote && fetchInBackground(path, remote);
+  if (!pending) return;
+  autoFetchedRepos.add(path);
   try {
-    await pull(remote, false);
-    if (repoPath.value === path) await refreshAll();
-  } finally {
-    document.body.style.cursor = "";
+    await pending;
+    backgroundFetchErrors.value.delete(path);
+  } catch {
+    backgroundFetchErrors.value.add(path);
+    return;
   }
+  if (repoPath.value === path) await refreshAll().catch(() => undefined);
+}
+
+watch([repoPath, backgroundFetchMinutes], ([path, minutes], _, onCleanup) => {
+  if (!path || !minutes) return;
+  const timer = setInterval(() => {
+    if (repoPath.value === path) void runBackgroundFetch(path);
+  }, minutes * 60_000);
+  onCleanup(() => clearInterval(timer));
+});
+
+const incomingCommits = computed(() => branches.value.find((b) => b.is_current)?.behind ?? 0);
+
+async function handleRepoAdded(path: string) {
+  await openRepo(path);
 }
 
 watch(repoPath, (val) => {
@@ -165,8 +166,11 @@ const { open: fileHistoryOpen, close: closeFileHistory } = useFileHistory();
 const { open: blameOpen, close: closeBlame } = useBlame();
 const showCommitDialog = ref(false);
 const showStashSaveDialog = ref(false);
+const showRecoveryDialog = ref(false);
 const showPushDialog = ref(false);
 const showPullDialog = ref(false);
+const pullSyncTarget = ref<Pick<PullTarget, "branch" | "reference"> | null>(null);
+const pullInitialMode = ref<PullMode | null>(null);
 const showCheckoutDialog = ref(false);
 const checkoutRemoteTarget = ref<string | null>(null);
 const showConfirmDialog = ref(false);
@@ -248,28 +252,32 @@ async function handleStashSave(payload: { message: string | null; includeUntrack
   }
 }
 
-function handlePullRequest(remote: string, rebase: boolean) {
+function openPullDialog(mode: PullMode | null = null, target: typeof pullSyncTarget.value = null) {
+  pullInitialMode.value = mode;
+  pullSyncTarget.value = target;
+  showPullDialog.value = true;
+}
+
+async function handlePullRequest(request: PullRequest) {
+  const path = repoPath.value;
   showPullDialog.value = false;
-  requestAnimationFrame(() => {
-    requestAnimationFrame(async () => {
-      document.body.style.cursor = "wait";
-      try {
-        await pull(remote, rebase);
-        await refreshAll();
-      } finally {
-        document.body.style.cursor = "";
-      }
-    });
-  });
+  if (await pull(request) && path && request.target.remote === pickDefaultRemote()) {
+    backgroundFetchErrors.value.delete(path);
+  }
+  if (repoPath.value === path) await refreshAll();
 }
 function handleFetchRequest(remote: string) {
+  const path = repoPath.value;
   showPullDialog.value = false;
   requestAnimationFrame(() => {
     requestAnimationFrame(async () => {
+      if (!path || repoPath.value !== path) return;
       document.body.style.cursor = "wait";
       try {
-        await fetchRemote(remote);
-        await refreshAll();
+        if (await fetchRemote(remote) && remote === pickDefaultRemote()) {
+          backgroundFetchErrors.value.delete(path);
+        }
+        if (repoPath.value === path) await refreshAll();
       } finally {
         document.body.style.cursor = "";
       }
@@ -283,12 +291,14 @@ function handleToolbarFetch() {
   handleFetchRequest(remote);
 }
 function handleFetchAllRequest(prune: boolean) {
+  const path = repoPath.value;
   requestAnimationFrame(() => {
     requestAnimationFrame(async () => {
+      if (!path || repoPath.value !== path) return;
       document.body.style.cursor = "wait";
       try {
-        await fetchAll(prune);
-        await refreshAll();
+        if (await fetchAll(prune)) backgroundFetchErrors.value.delete(path);
+        if (repoPath.value === path) await refreshAll();
       } finally {
         document.body.style.cursor = "";
       }
@@ -315,6 +325,7 @@ const confirmMessage = ref("");
 // --- Template ref for RepositoriesPanel ---
 const repositoriesPanelRef = ref<InstanceType<typeof RepositoriesPanel> | null>(null);
 const branchPanelRef = ref<InstanceType<typeof BranchPanel> | null>(null);
+const conflictBarRef = ref<InstanceType<typeof ConflictBar> | null>(null);
 
 function handleAddRepository() {
   repositoriesPanelRef.value?.triggerAddRepository();
@@ -330,8 +341,11 @@ function handleCloneRepository() {
 
 // --- Modal registry + open-order stack: Esc closes the topmost (last opened) ---
 const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[] = [
+  { key: "integration", isOpen: () => !!branchPanelRef.value?.integrationOpen, close: () => branchPanelRef.value?.closeIntegration() },
+  { key: "conflictEditor", isOpen: () => !!conflictBarRef.value?.editorOpen, close: () => conflictBarRef.value?.closeEditor() },
   { key: "commit", isOpen: () => showCommitDialog.value, close: () => { showCommitDialog.value = false; refreshAll(); } },
   { key: "stashSave", isOpen: () => showStashSaveDialog.value, close: () => { showStashSaveDialog.value = false; } },
+  { key: "recovery", isOpen: () => showRecoveryDialog.value, close: () => { showRecoveryDialog.value = false; } },
   { key: "push", isOpen: () => showPushDialog.value, close: () => { showPushDialog.value = false; } },
   { key: "pull", isOpen: () => showPullDialog.value, close: () => { showPullDialog.value = false; } },
   { key: "checkout", isOpen: () => showCheckoutDialog.value, close: () => { showCheckoutDialog.value = false; } },
@@ -391,7 +405,7 @@ function onEscapeCapture(e: KeyboardEvent) {
 function onKeydown(e: KeyboardEvent) {
   if (e.altKey && e.key === "PageDown") {
     e.preventDefault();
-    if (repoPath.value) showPullDialog.value = true;
+    if (repoPath.value) openPullDialog();
   }
   if (e.altKey && e.key === "PageUp") {
     e.preventDefault();
@@ -573,7 +587,7 @@ function onMouseUp() {
     <AppToolbar
       @commit="showCommitDialog = true"
       @push="handlePushRequest('origin', false)"
-      @pull="showPullDialog = true"
+      @pull="openPullDialog()"
       @fetch="handleToolbarFetch"
       @fetch-all="handleFetchAllRequest"
       @checkout="showCheckoutDialog = true"
@@ -584,10 +598,12 @@ function onMouseUp() {
       @add-group="handleAddGroup"
       @discard="showDiscardDialog = true"
       @stash="showStashSaveDialog = true"
+      @recovery="showRecoveryDialog = !!repoPath"
     />
 
-    <ConflictBar @changed="refreshAll()" />
-    <SyncAssistantBar @changed="refreshAll()" />
+    <ConflictBar ref="conflictBarRef" @changed="refreshAll()" />
+    <SyncAssistantBar @changed="refreshAll()" @pull="openPullDialog" />
+    <PullNotice @changed="refreshAll()" />
 
     <!-- Main body -->
     <div class="app-body">
@@ -597,7 +613,7 @@ function onMouseUp() {
           class="repos-section"
           :style="reposHeight ? { flex: 'none', height: reposHeight + 'px' } : {}"
         >
-          <RepositoriesPanel ref="repositoriesPanelRef" @repo-added="handleRepoAdded" />
+          <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
         </div>
         <div class="resize-handle-h" @mousedown="onMouseDown($event, 'repos')" />
         <div class="branches-section">
@@ -608,6 +624,7 @@ function onMouseUp() {
             @branches-changed="refreshAll()"
             @tags-changed="refreshAll()"
             @create-tag="openAddTag(null)"
+            @worktree-created="repositoriesPanelRef?.registerAndOpenWorktree($event)"
           />
         </div>
       </aside>
@@ -644,7 +661,7 @@ function onMouseUp() {
             </div>
             <div class="resize-handle-h" @mousedown="onMouseDown($event, 'right-row')" />
             <div class="files-pane">
-              <FileList @commit="showCommitDialog = true" />
+              <FileList @commit="showCommitDialog = true" @stash-created="refreshAll()" />
             </div>
           </div>
         </div>
@@ -666,7 +683,7 @@ function onMouseUp() {
     <!-- Dialogs -->
     <CommitDialog v-if="showCommitDialog" @close="showCommitDialog = false; refreshAll()" />
     <PushDialog v-if="showPushDialog" @close="showPushDialog = false" @push="handlePushRequest" />
-    <PullDialog v-if="showPullDialog" @close="showPullDialog = false" @pull="handlePullRequest" @fetch="handleFetchRequest" />
+    <PullDialog v-if="showPullDialog" :initial-mode="pullInitialMode" :sync-target="pullSyncTarget" @close="showPullDialog = false" @pull="handlePullRequest" @fetch="handleFetchRequest" />
     <CheckoutDialog v-if="showCheckoutDialog" @close="showCheckoutDialog = false" @checked-out="onBranchCheckedOut()" />
     <CheckoutRemoteDialog
       v-if="checkoutRemoteTarget"
@@ -681,6 +698,7 @@ function onMouseUp() {
     />
     <DiscardDialog v-if="showDiscardDialog" @close="showDiscardDialog = false; refreshAll()" />
     <StashSaveDialog v-if="showStashSaveDialog" @close="showStashSaveDialog = false" @confirm="handleStashSave" />
+    <RecoveryDialog v-if="showRecoveryDialog && repoPath" :key="repoPath" :repo-path="repoPath" @close="showRecoveryDialog = false" @changed="onBranchCheckedOut" />
     <SettingsDialog v-if="showSettingsDialog" @close="showSettingsDialog = false" />
     <StatsDialog v-if="showStatsDialog" @close="showStatsDialog = false" />
     <AddTagDialog

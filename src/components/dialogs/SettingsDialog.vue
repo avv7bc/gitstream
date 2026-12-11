@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { useTheme } from "@/composables/useTheme";
-import { useSettings } from "@/composables/useSettings";
+import { backgroundFetchIntervals, useSettings } from "@/composables/useSettings";
 import { useI18n } from "@/composables/useI18n";
 import { invoke } from "@/composables/useProgress";
 
@@ -123,7 +123,7 @@ onUnmounted(() => {
 });
 
 const { mode } = useTheme();
-const { networkTimeoutSecs, workbenchFontFamily, workbenchFontSize, editorFontFamily, editorFontSize, scheduleSave } = useSettings();
+const { networkTimeoutSecs, backgroundFetchMinutes, workbenchFontFamily, workbenchFontSize, editorFontFamily, editorFontSize, scheduleSave } = useSettings();
 const { i18n, locale, setLocale } = useI18n();
 
 const systemFonts = ref<string[]>([]);
@@ -205,6 +205,12 @@ const settingItems = computed((): SettingItem[] => [
     category: "network",
     label: i18n.value.settings.netTimeoutLabel,
     description: i18n.value.settings.netTimeoutDesc,
+  },
+  {
+    id: "background-fetch",
+    category: "network",
+    label: i18n.value.settings.backgroundFetch,
+    description: i18n.value.settings.backgroundFetchDescription,
   },
 ]);
 
@@ -352,6 +358,13 @@ watch(locale, () => scheduleSave());
             <div v-if="s.id === 'network-timeout'" class="vs-setting-control">
               <select v-model.number="networkTimeoutSecs" class="vs-select">
                 <option v-for="t in timeoutOptions" :key="t" :value="t">{{ t }} {{ i18n.settings.sec }}</option>
+              </select>
+            </div>
+            <div v-if="s.id === 'background-fetch'" class="vs-setting-control">
+              <select v-model.number="backgroundFetchMinutes" class="vs-select" :aria-label="s.label">
+                <option v-for="minutes in backgroundFetchIntervals" :key="minutes" :value="minutes">
+                  {{ minutes ? `${minutes} ${i18n.settings.minutes}` : i18n.settings.fetchOnOpen }}
+                </option>
               </select>
             </div>
           </div>

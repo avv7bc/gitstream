@@ -74,6 +74,7 @@ pub struct RemoteInfo {
 #[derive(Serialize, Clone, Debug)]
 pub struct StashEntry {
     pub index: usize,
+    pub oid: String,
     pub message: String,
     pub date: String,
 }

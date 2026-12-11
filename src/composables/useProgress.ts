@@ -8,7 +8,8 @@ const MAX_LOG_LINES = 200;
 type Args = Record<string, unknown> | undefined;
 
 function remoteOf(args: Args): string {
-  const r = args?.remote;
+  const target = args?.target as { remote?: unknown } | undefined;
+  const r = args?.remote ?? target?.remote;
   return typeof r === "string" && r ? r : "";
 }
 
