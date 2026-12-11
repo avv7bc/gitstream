@@ -32,7 +32,7 @@ const _ru = {
     localBranches: "Local Branches",
     remoteBranches: "Remote Branches",
     remotes: "Remotes",
-    author: "Автор",
+    creator: "Создатель",
     tags: "Tags",
     stashes: "Stashes",
     filter: "Filter...",

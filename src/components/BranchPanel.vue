@@ -15,11 +15,9 @@ import type { BranchInfo, TagInfo, StashEntry, RemoteInfo, TagSyncState } from "
 import { useI18n } from "@/composables/useI18n";
 const { i18n } = useI18n();
 
-// Текст подсказки для ветки: имя + автор tip-коммита (ближайшее, что Git даёт
-// о «создателе» ветки).
 function branchTooltip(branch: BranchInfo): string {
   const lines = [branch.name];
-  if (branch.author) lines.push(`${i18n.value.branches.author}: ${branch.author}`);
+  if (branch.author) lines.push(`${i18n.value.branches.creator}: ${branch.author}`);
   return lines.join("\n");
 }
 

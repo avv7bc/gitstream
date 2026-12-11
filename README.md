@@ -94,7 +94,7 @@ A desktop Git GUI focused on everyday Git workflows — commits, branches, push/
 - Toolbar with **Repository▾**, **Local▾**, **Branch▾** dropdown menus and color-coded Pull/Fetch (greenish) / Push (reddish) buttons in the center
 - **Git output** window — timestamped log of executed git commands and their errors
 - **Settings**, **Stats**, and **File Compare** (diff any two revisions of a file) dialogs
-- Branch author tooltip (VSCode-style) on hover
+- Branch creator tooltip when the local Git reflog records the creation
 - Binary-file and image preview in the diff panel
 - **Multiple light and dark themes** — System (follows the OS), Dark+ (VSCode), Light, Material / Material Light, SmartGit, Catppuccin Mocha / Latte, Solarized Light, GitHub Dark / Light, Dracula, Sublime (Monokai Pro)
 - Draggable modal dialogs

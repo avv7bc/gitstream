@@ -535,6 +535,45 @@ fn parse_ref_labels(raw: &str, remotes: &[String]) -> Vec<RefLabel> {
         .collect()
 }
 
+fn local_branch_creators(repo_path: &Path) -> HashMap<String, String> {
+    let output = run_git(
+        repo_path,
+        &[
+            "log",
+            "-g",
+            "--no-show-signature",
+            "--format=%gD%x00%gn%x00%gs",
+            "--glob=refs/heads",
+            "--",
+        ],
+    )
+    .unwrap_or_default();
+
+    let mut creators = HashMap::new();
+    for line in output.lines() {
+        let mut fields = line.splitn(3, '\0');
+        let (Some(selector), Some(name), Some(action)) =
+            (fields.next(), fields.next(), fields.next())
+        else {
+            continue;
+        };
+        let Some((reference, _)) = selector.split_once("@{") else {
+            continue;
+        };
+        // A copy inherits the source reflog. Its copy event supersedes the
+        // older creation event, while a rename preserves the creator.
+        if action.starts_with("branch: Created from ")
+            || action.starts_with("Branch: copied ")
+            || action.starts_with("commit (initial):")
+        {
+            creators
+                .entry(reference.to_string())
+                .or_insert_with(|| name.to_string());
+        }
+    }
+    creators
+}
+
 pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
     // %(refname) — полный путь (refs/heads/... vs refs/remotes/...) для
     // надёжной классификации local/remote (имя со слешем вроде `feature/auth`
@@ -544,10 +583,7 @@ pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
     // настоящую ветку и засоряют список (а %(refname:short) у них к тому
     // же возвращает просто `origin`, что коллизит с реальной локальной
     // веткой по имени `origin`).
-    // %(authorname) — автор коммита, на который указывает ветка. Git не хранит
-    // «кто создал ветку», поэтому автора tip-коммита используем как ближайшее
-    // приближение (так же показывают SmartGit/GitKraken).
-    let format = "%(refname)%00%(refname:short)%00%(symref)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(HEAD)%00%(authorname)";
+    let format = "%(refname)%00%(refname:short)%00%(symref)%00%(upstream:short)%00%(upstream:track,nobracket)%00%(HEAD)";
     // LC_ALL=C: `%(upstream:track)` git локализует ("впереди 1" в ru) —
     // парсер ahead/behind понимает только английский, иначе индикатор
     // незапушенных коммитов всегда показывает 0.
@@ -565,13 +601,14 @@ pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
         return Err(classify_git_error(&String::from_utf8_lossy(&output.stderr)));
     }
     let output = String::from_utf8_lossy(&output.stdout).to_string();
+    let mut creators = local_branch_creators(repo_path);
     let mut result = Vec::new();
     for line in output.lines() {
         if line.is_empty() {
             continue;
         }
-        let parts: Vec<&str> = line.splitn(7, '\0').collect();
-        if parts.len() < 7 {
+        let parts: Vec<&str> = line.splitn(6, '\0').collect();
+        if parts.len() < 6 {
             continue;
         }
         let full_ref = parts[0];
@@ -602,11 +639,7 @@ pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
         };
         let (ahead, behind) = parse_track(parts[4]);
         let is_current = parts[5].trim() == "*";
-        let author = if parts[6].is_empty() {
-            None
-        } else {
-            Some(parts[6].to_string())
-        };
+        let author = creators.remove(full_ref).filter(|name| !name.is_empty());
         result.push(BranchInfo {
             name,
             is_remote,
@@ -1461,6 +1494,54 @@ mod log_remote_refs_tests {
         git(dir, &["add", "."]);
         git(dir, &["commit", "-qm", msg]);
         git(dir, &["rev-parse", "HEAD"])
+    }
+
+    #[test]
+    fn branch_creators_come_from_local_creation_events() {
+        let dir = init_repo("branch_creators");
+        git(&dir, &["config", "core.logAllRefUpdates", "true"]);
+        git(&dir, &["config", "user.name", "Initial committer"]);
+        git(
+            &dir,
+            &["commit", "-qm", "", "--allow-empty", "--allow-empty-message"],
+        );
+
+        git(&dir, &["config", "user.name", "Создатель ветки"]);
+        git(&dir, &["checkout", "-qb", "feature/original"]);
+        git(&dir, &["config", "user.name", "Latest author"]);
+        let tip = commit(&dir, "b.txt", "feature");
+
+        git(&dir, &["config", "user.name", "Branch copier"]);
+        git(&dir, &["branch", "-c", "feature/original", "copied"]);
+        git(&dir, &["config", "user.name", "Branch renamer"]);
+        git(&dir, &["branch", "-m", "copied", "renamed"]);
+        git(&dir, &["branch", "expired"]);
+        git(&dir, &["reflog", "expire", "--expire=all", "refs/heads/expired"]);
+        git(&dir, &["checkout", "-q", "expired"]);
+        commit(&dir, "c.txt", "after expiration");
+        git(
+            &dir,
+            &[
+                "update-ref",
+                "-m",
+                "fetch origin: storing head",
+                "refs/remotes/origin/feature/original",
+                &tip,
+            ],
+        );
+
+        let actual: HashMap<_, _> = branches(&dir)
+            .unwrap()
+            .into_iter()
+            .map(|branch| (branch.name, branch.author))
+            .collect();
+        let _ = fs::remove_dir_all(&dir);
+
+        assert_eq!(actual["feature/original"].as_deref(), Some("Создатель ветки"));
+        assert_eq!(actual["renamed"].as_deref(), Some("Branch copier"));
+        assert_eq!(actual["main"].as_deref(), Some("Initial committer"));
+        assert_eq!(actual["expired"], None);
+        assert_eq!(actual["origin/feature/original"], None);
     }
 
     // Remote-ветка без локального аналога (не upstream ни одной локальной

@@ -27,7 +27,7 @@ export const en: Translations = {
     localBranches: "Local Branches",
     remoteBranches: "Remote Branches",
     remotes: "Remotes",
-    author: "Author",
+    creator: "Creator",
     tags: "Tags",
     stashes: "Stashes",
     filter: "Filter...",
