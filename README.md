@@ -1,6 +1,8 @@
 # GitStream
 
-A desktop Git GUI focused on everyday Git workflows — commits, branches, push/pull, diff review — without blocking the UI or unnecessary complexity.
+A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individual lines, and sync branches from a graphical commit history.
+
+[Download an installer](https://github.com/avv7bc/gitstream/releases/latest) · [Build from source](#getting-started)
 
 ![GitStream](docs/screenshot.png)
 
@@ -37,16 +39,18 @@ A desktop Git GUI focused on everyday Git workflows — commits, branches, push/
 - Local and remote branch list with ahead/behind indicators
 - Checkout, rename, delete branches (including batch delete)
 - Checkout a remote branch as a new local branch — upstream tracking set automatically
+- **Open in Separate Worktree…** from a local branch's context menu to work on that branch in another folder while keeping your current working copy
 - Tags and stash entries in the left panel
 - Create, delete, and push tags; batch delete/push selected tags
-- Stash save (with message and `--include-untracked`), apply, pop, drop
+- Create, apply, pop, and drop stashes. **Stash Selected Files** saves only the chosen paths. **Pop and Restore Staging** restores staged and unstaged changes.
 
 ### Remote operations
-- **Pull** — merge or rebase, with remote selection; upstream configured automatically
-- **Push** — always sets upstream on first push; force push only via `--force-with-lease`, guarded by a backup ref (`refs/gitstream/backup/<branch>`) so it can be undone — no silent destructive actions
-- **Fetch** — fetch without integrating, as a split button next to Pull/Push: **Fetch** (default remote), **Fetch all** (`git fetch --all`), and **Fetch all (prune)**; per-remote Fetch / Fetch --prune from the Remotes section, plus a one-click Fetch all in its header
-- **Sync Assistant** — when a push is rejected (non-fast-forward) it diagnoses the situation and offers safe one-click remedies: a rewritten-commit case (same tree, different SHA — amend/rebase) → force-with-lease; a genuine divergence → pull --rebase / merge
-- **Auto-fetch on repository switch** — fetches once per repo per session so the graph immediately shows incoming (dimmed) commits and an accurate behind count, without blocking the UI
+- **Pull** updates the current branch from its configured upstream with Merge, Rebase, or Fast-forward only. The dialog shows the target and can remember options per repository.
+- **Stash and Pull** temporarily saves local work, then restores staged and unstaged changes after Pull. Including untracked files is optional. If restoring stops on a conflict, the backup remains in Stashes.
+- **Push** sets upstream tracking. The Sync Assistant's force-push action uses `--force-with-lease` and saves the previous remote tip under `refs/gitstream/backup/`.
+- **Fetch** updates remote-tracking refs. The toolbar supports Fetch, Fetch all, and Fetch all (prune). The Remotes section also supports fetching one remote.
+- **Sync Assistant** diagnoses non-fast-forward push rejections. It can offer a guarded force push for rewritten commits or open the Pull dialog with Merge or Rebase selected.
+- **Background Fetch** runs on first open per session by default. In **Settings → Network**, choose a recurring interval to refresh incoming commit counts while the repository is open. Incoming commits and failed background fetches appear beside the repository.
 - **Remote management** — add / edit URL / rename / remove remotes (Remotes section in the Branches panel)
 - **Set upstream** — pick the tracking branch for a local branch (or unset it)
 - Per-repository network activity indicator — a spinner with a direction arrow (up = push, down = pull / fetch) next to the repository name in the Repositories tree; remote name and timeout countdown in the tooltip
@@ -59,13 +63,14 @@ A desktop Git GUI focused on everyday Git workflows — commits, branches, push/
 - Network timeout pauses while a credential dialog is open; cancelling a prompt is reported cleanly, not as a crash
 
 ### Merge / Rebase / Conflict resolution
-- Merge branch, rebase branch onto branch
-- Continue / Abort controls (ConflictBar) for merge, rebase, cherry-pick, revert
-- Accept ours / Accept theirs per file
+- **Conflict preview** before Merge or Rebase lists potential conflicts between committed branch tips. For a remote branch it uses the last fetched state.
+- **Conflict editor** lets you choose either side, combine both sides, or edit the result for each text conflict block before staging.
+- Continue or abort a Merge, Rebase, Cherry-pick, or Revert. Accept either side for a whole conflicted file.
 
 ### Log operations
 - Reset (soft / mixed / hard), Revert, Cherry-pick from the commit graph context menu
 - Squash multiple commits, Reword commit message
+- **Local → Recover Local Operations…** restores a deleted local branch or undoes a supported Amend or Rebase on the current branch.
 
 ### Repository manager
 - Treeview of open repositories with folder grouping
@@ -83,6 +88,8 @@ A desktop Git GUI focused on everyday Git workflows — commits, branches, push/
 - **Ctrl+M** — merge branch
 - **Ctrl+D** — rebase branch
 - **Ctrl+G** — checkout the selected remote branch
+- **Alt+Page Down** — open Pull
+- **Alt+Page Up** — open Push
 - **F7** — create branch
 - **Shift+F7** — create tag
 - **Ctrl+A** — select all files in the file panel
@@ -100,7 +107,7 @@ A desktop Git GUI focused on everyday Git workflows — commits, branches, push/
 - Draggable modal dialogs
 - Resizable panels
 - Status bar: current branch, ahead/behind, operation progress
-- Auto-update with an in-app banner
+- In-app update notification with a link to the release downloads
 - i18n: Russian / English
 
 ## Tech stack
@@ -111,28 +118,19 @@ A desktop Git GUI focused on everyday Git workflows — commits, branches, push/
 
 ## Download
 
-Latest release with binaries for all platforms: **v1.1.6** (previous: [v1.1.4](https://github.com/avv7bc/gitstream/releases/tag/v1.1.4))
+Open **Assets** on the latest published release to choose an installer for your platform. [Latest release](https://github.com/avv7bc/gitstream/releases/latest) · [All releases](https://github.com/avv7bc/gitstream/releases)
 
-| Platform | Package | Link |
-|----------|---------|------|
-| Linux | `.deb` (Debian / Ubuntu) | [GitStream_1.1.6_amd64.deb](https://github.com/avv7bc/gitstream/releases/download/v1.1.6/GitStream_1.1.6_amd64.deb) |
-| Linux | `.rpm` (Fedora / RHEL) | [GitStream-1.1.6-1.x86_64.rpm](https://github.com/avv7bc/gitstream/releases/download/v1.1.6/GitStream-1.1.6-1.x86_64.rpm) |
-| Linux | `.AppImage` | [GitStream_1.1.6_amd64.AppImage](https://github.com/avv7bc/gitstream/releases/download/v1.1.6/GitStream_1.1.6_amd64.AppImage) |
-| macOS | `.dmg` (Apple Silicon) | [GitStream_1.1.6_aarch64.dmg](https://github.com/avv7bc/gitstream/releases/download/v1.1.6/GitStream_1.1.6_aarch64.dmg) |
-| Windows | `.exe` installer | [GitStream_1.1.6_x64-setup.exe](https://github.com/avv7bc/gitstream/releases/download/v1.1.6/GitStream_1.1.6_x64-setup.exe) |
-| Windows | `.msi` | [GitStream_1.1.6_x64_en-US.msi](https://github.com/avv7bc/gitstream/releases/download/v1.1.6/GitStream_1.1.6_x64_en-US.msi) |
+| Platform | Installer formats |
+|----------|-------------------|
+| Linux | `.deb`, `.rpm`, `.AppImage` |
+| macOS | `.dmg` |
+| Windows | `.msi`, `.exe` |
 
-All releases: [github.com/avv7bc/gitstream/releases](https://github.com/avv7bc/gitstream/releases)
+The features above describe the `v1.2.0` source. To build that version, check out the tag before installing dependencies. [v1.2.0 source](https://github.com/avv7bc/gitstream/tree/v1.2.0)
 
-### macOS: "GitStream is damaged and can't be opened"
+### macOS first launch
 
-The macOS build is **not signed with an Apple Developer ID and not notarized**, so after downloading the `.dmg` via a browser, Gatekeeper marks the app as "damaged" (the `com.apple.quarantine` attribute). This is expected — the app is fine. To run it, copy `GitStream.app` to `/Applications` and strip the quarantine attribute:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/GitStream.app
-```
-
-Then open the app normally.
+If macOS reports that it cannot verify the developer of a build you downloaded from GitHub Releases, see Apple's instructions for opening a trusted app. [Apple Support](https://support.apple.com/en-us/102445)
 
 ## Getting started
 
@@ -141,10 +139,7 @@ Then open the app normally.
 - **Git** — must be in `PATH` (GitStream calls `git` directly)
 - **Node.js** 20+ and **npm**
 - **Rust toolchain** — install via [rustup.rs](https://rustup.rs/)
-- **Tauri system dependencies** — see the [official prerequisites guide](https://tauri.app/start/prerequisites/):
-  - **Linux:** `webkit2gtk`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `librsvg2-dev`, `build-essential`
-  - **macOS:** Xcode Command Line Tools
-  - **Windows:** Microsoft Visual Studio C++ Build Tools + WebView2
+- **Tauri system dependencies** for your platform. [Tauri 2 prerequisites](https://v2.tauri.app/start/prerequisites/)
 
 ### Quick start (automatic)
 
@@ -160,9 +155,9 @@ Supports apt, dnf, pacman, zypper, and macOS. Asks for confirmation before each 
 ### Manual setup
 
 ```bash
-git clone <repo-url> gitstream
+git clone https://github.com/avv7bc/gitstream.git
 cd gitstream
-npm install
+npm ci
 ```
 
 ### Development mode
@@ -172,6 +167,8 @@ Starts the Vite dev server and Tauri with hot reload:
 ```bash
 npm run tauri dev
 ```
+
+On Linux, `npm run tauri:dev` starts the app with the WebKit DMA-BUF renderer disabled.
 
 The first run is slow — Rust compiles all dependencies. Subsequent runs are fast.
 
@@ -183,7 +180,8 @@ Builds an optimized bundle and a native installer for the current platform:
 npm run tauri build
 ```
 
-Output:
+Installers are written under `src-tauri/target/release/bundle/`.
+
 - **Linux:** `src-tauri/target/release/bundle/{deb,rpm,appimage}/`
 - **macOS:** `src-tauri/target/release/bundle/{dmg,macos}/`
 - **Windows:** `src-tauri/target/release/bundle/{msi,nsis}/`
