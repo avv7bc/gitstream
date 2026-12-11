@@ -121,6 +121,7 @@ export const en: Translations = {
     delete: "Delete",
   },
   conflict: {
+    reopen: "Open conflict resolution",
     merging: "Merge in progress",
     rebasing: "Rebase in progress",
     cherryPicking: "Cherry-pick in progress",
@@ -200,7 +201,10 @@ export const en: Translations = {
     },
   },
   update: {
+    available: "GitStream update available",
+    changelog: "What’s new",
     download: "Download",
+    dismiss: "Dismiss",
   },
   diff: {
     oldVersion: "Old Version",

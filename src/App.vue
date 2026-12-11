@@ -8,9 +8,9 @@ import CommitDetails from "./components/CommitDetails.vue";
 import FileList from "./components/FileList.vue";
 import SideBySideDiffView from "./components/SideBySideDiffView.vue";
 import StatusBar from "./components/StatusBar.vue";
-import ConflictBar from "./components/ConflictBar.vue";
-import SyncAssistantBar from "./components/SyncAssistantBar.vue";
-import PullNotice from "./components/PullNotice.vue";
+import ConflictDialog from "./components/dialogs/ConflictDialog.vue";
+import SyncAssistantDialog from "./components/dialogs/SyncAssistantDialog.vue";
+import PullNoticeDialog from "./components/dialogs/PullNoticeDialog.vue";
 import CommitDialog from "./components/dialogs/CommitDialog.vue";
 import PushDialog from "./components/dialogs/PushDialog.vue";
 import PullDialog from "./components/dialogs/PullDialog.vue";
@@ -31,7 +31,7 @@ import FileCompareDialog from "./components/dialogs/FileCompareDialog.vue";
 import AddTagDialog from "./components/dialogs/AddTagDialog.vue";
 import StashSaveDialog from "./components/dialogs/StashSaveDialog.vue";
 import RecoveryDialog from "./components/dialogs/RecoveryDialog.vue";
-import UpdateBanner from "./components/UpdateBanner.vue";
+import UpdateDialog from "./components/dialogs/UpdateDialog.vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useUpdate } from "@/composables/useUpdate";
 import type { CommitInfo } from "@/types";
@@ -43,8 +43,11 @@ import { useLog } from "@/composables/useLog";
 import { useDiff } from "@/composables/useDiff";
 import { useRemote } from "@/composables/useRemote";
 import { useSettings } from "@/composables/useSettings";
-import type { PullMode, PullRequest, PullTarget } from "@/composables/usePull";
+import { usePullNotice, type PullMode, type PullRequest, type PullTarget } from "@/composables/usePull";
 import { useConflicts } from "@/composables/useConflicts";
+import { useAuth } from "./composables/useAuth";
+import { useI18n } from "./composables/useI18n";
+import { useSync } from "./composables/useSync";
 import { toggleLog, logError } from "@/composables/useProgress";
 
 const { repoPath, openRepo, onRepoOpened, restoreLastRepo } = useRepo();
@@ -54,7 +57,11 @@ const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommi
 const { clearDiff } = useDiff();
 const { pull, push, fetchRemote, fetchAll, fetchInBackground } = useRemote();
 const { target: compareTarget, close: closeFileCompare } = useFileCompare();
-const { refresh: refreshConflicts } = useConflicts();
+const { refresh: refreshConflicts, repoState } = useConflicts();
+const { current: authPrompt } = useAuth();
+const { i18n } = useI18n();
+const { notice: pullNotice, isRestoring, dismiss: dismissPullNotice } = usePullNotice();
+const { situation, busy: syncBusy, dismiss: dismissSync } = useSync();
 const { updateInfo, checkForUpdate } = useUpdate();
 
 const selectedFileStatus = computed(() =>
@@ -258,13 +265,20 @@ function openPullDialog(mode: PullMode | null = null, target: typeof pullSyncTar
   showPullDialog.value = true;
 }
 
+const pullInFlight = ref(false);
+
 async function handlePullRequest(request: PullRequest) {
   const path = repoPath.value;
   showPullDialog.value = false;
-  if (await pull(request) && path && request.target.remote === pickDefaultRemote()) {
-    backgroundFetchErrors.value.delete(path);
+  pullInFlight.value = true;
+  try {
+    if (await pull(request) && path && request.target.remote === pickDefaultRemote()) {
+      backgroundFetchErrors.value.delete(path);
+    }
+    if (repoPath.value === path) await refreshAll();
+  } finally {
+    pullInFlight.value = false;
   }
-  if (repoPath.value === path) await refreshAll();
 }
 function handleFetchRequest(remote: string) {
   const path = repoPath.value;
@@ -325,7 +339,11 @@ const confirmMessage = ref("");
 // --- Template ref for RepositoriesPanel ---
 const repositoriesPanelRef = ref<InstanceType<typeof RepositoriesPanel> | null>(null);
 const branchPanelRef = ref<InstanceType<typeof BranchPanel> | null>(null);
-const conflictBarRef = ref<InstanceType<typeof ConflictBar> | null>(null);
+const conflictDialogRef = ref<InstanceType<typeof ConflictDialog> | null>(null);
+const conflictedFiles = computed(() => files.value.filter(file => file.state === "conflicted").map(file => file.path));
+const hasConflict = computed(() => !!repoPath.value && (repoState.value !== "clean" || conflictedFiles.value.length > 0));
+const conflictDismissed = ref(false);
+watch([repoPath, repoState, hasConflict], () => { conflictDismissed.value = false; });
 
 function handleAddRepository() {
   repositoriesPanelRef.value?.triggerAddRepository();
@@ -342,7 +360,7 @@ function handleCloneRepository() {
 // --- Modal registry + open-order stack: Esc closes the topmost (last opened) ---
 const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[] = [
   { key: "integration", isOpen: () => !!branchPanelRef.value?.integrationOpen, close: () => branchPanelRef.value?.closeIntegration() },
-  { key: "conflictEditor", isOpen: () => !!conflictBarRef.value?.editorOpen, close: () => conflictBarRef.value?.closeEditor() },
+  { key: "conflictEditor", isOpen: () => !!conflictDialogRef.value?.editorOpen, close: () => conflictDialogRef.value?.closeEditor() },
   { key: "commit", isOpen: () => showCommitDialog.value, close: () => { showCommitDialog.value = false; refreshAll(); } },
   { key: "stashSave", isOpen: () => showStashSaveDialog.value, close: () => { showStashSaveDialog.value = false; } },
   { key: "recovery", isOpen: () => showRecoveryDialog.value, close: () => { showRecoveryDialog.value = false; } },
@@ -362,6 +380,31 @@ const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[]
   { key: "blame", isOpen: () => blameOpen.value, close: () => { closeBlame(); } },
 ];
 
+const activeNotice = computed(() => {
+  if (authPrompt.value || modalRegistry.some(modal => modal.isOpen())) return null;
+  if (hasConflict.value && !conflictDismissed.value) return "conflict";
+  if (pullNotice.value) return "pull";
+  if (situation.value && !hasConflict.value && !pullInFlight.value) return "sync";
+  return updateInfo.value ? "update" : null;
+});
+
+function dismissNotice() {
+  switch (activeNotice.value) {
+    case "conflict":
+      if (!conflictDialogRef.value?.busy) conflictDismissed.value = true;
+      break;
+    case "pull":
+      if (!isRestoring.value) dismissPullNotice();
+      break;
+    case "sync":
+      if (!syncBusy.value) dismissSync();
+      break;
+    case "update":
+      updateInfo.value = null;
+      break;
+  }
+}
+
 const modalOpenOrder = ref<string[]>([]);
 watch(
   () => modalRegistry.map((m) => m.isOpen()),
@@ -377,6 +420,10 @@ watch(
 // Закрывает верхнюю (последнюю открытую) модалку. Возвращает true, если что-то закрыли.
 // Используется и Esc, и перехватом закрытия окна (Alt+F4 / крестик).
 function closeTopModal(): boolean {
+  if (activeNotice.value) {
+    dismissNotice();
+    return true;
+  }
   // Compute open modals directly — never rely on the tracked stack for the bail-out,
   // otherwise a stale stack would skip the close and let every dialog close at once.
   const open = modalRegistry.filter((m) => m.isOpen());
@@ -393,16 +440,14 @@ function closeTopModal(): boolean {
 
 // Capture phase: runs before per-dialog handlers so the topmost modal swallows Esc.
 function onEscapeCapture(e: KeyboardEvent) {
-  if (e.key !== "Escape") return;
-  const open = modalRegistry.filter((m) => m.isOpen());
-  if (open.length === 0) return;
+  if (e.key !== "Escape" || authPrompt.value || !closeTopModal()) return;
   // Swallow the event so no other (per-dialog / window) handler closes a second window.
   e.preventDefault();
   e.stopImmediatePropagation();
-  closeTopModal();
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (activeNotice.value) return;
   if (e.altKey && e.key === "PageDown") {
     e.preventDefault();
     if (repoPath.value) openPullDialog();
@@ -601,10 +646,6 @@ function onMouseUp() {
       @recovery="showRecoveryDialog = !!repoPath"
     />
 
-    <ConflictBar ref="conflictBarRef" @changed="refreshAll()" />
-    <SyncAssistantBar @changed="refreshAll()" @pull="openPullDialog" />
-    <PullNotice @changed="refreshAll()" />
-
     <!-- Main body -->
     <div class="app-body">
       <!-- LEFT SIDEBAR -->
@@ -678,7 +719,11 @@ function onMouseUp() {
     </div>
 
     <!-- Status Bar -->
-    <StatusBar />
+    <StatusBar>
+      <button v-if="hasConflict && conflictDismissed" class="conflict-reopen" @click="conflictDismissed = false">
+        {{ i18n.conflict.reopen }}
+      </button>
+    </StatusBar>
 
     <!-- Dialogs -->
     <CommitDialog v-if="showCommitDialog" @close="showCommitDialog = false; refreshAll()" />
@@ -726,8 +771,17 @@ function onMouseUp() {
     <FileHistoryDialog v-if="fileHistoryOpen" />
     <BlameDialog v-if="blameOpen" />
     <CredentialDialog />
-    <UpdateBanner
-      v-if="updateInfo"
+    <ConflictDialog
+      ref="conflictDialogRef"
+      :open="activeNotice === 'conflict'"
+      :conflicted="conflictedFiles"
+      @changed="refreshAll()"
+      @close="dismissNotice"
+    />
+    <PullNoticeDialog v-if="activeNotice === 'pull'" @changed="refreshAll()" />
+    <SyncAssistantDialog v-if="activeNotice === 'sync'" @changed="refreshAll()" @pull="openPullDialog" />
+    <UpdateDialog
+      v-if="activeNotice === 'update' && updateInfo"
       :info="updateInfo"
       @dismiss="updateInfo = null"
     />
@@ -735,6 +789,15 @@ function onMouseUp() {
 </template>
 
 <style scoped>
+.conflict-reopen {
+  padding: 0 8px;
+  height: 100%;
+  color: var(--statusbar-fg);
+}
+.conflict-reopen:hover {
+  background: var(--statusbar-hover);
+}
+
 .app-layout {
   display: flex;
   flex-direction: column;

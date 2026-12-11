@@ -126,6 +126,7 @@ const _ru = {
     delete: "Delete",
   },
   conflict: {
+    reopen: "Открыть разрешение конфликтов",
     merging: "Идёт слияние",
     rebasing: "Идёт перебазирование",
     cherryPicking: "Идёт перенос коммита",
@@ -205,7 +206,10 @@ const _ru = {
     },
   },
   update: {
-    download: "Download",
+    available: "Доступно обновление GitStream",
+    changelog: "Что нового",
+    download: "Скачать",
+    dismiss: "Закрыть",
   },
   diff: {
     oldVersion: "Old Version",
