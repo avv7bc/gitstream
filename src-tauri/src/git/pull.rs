@@ -393,12 +393,26 @@ pub fn integrate(
             saved,
         ));
     }
+    // Merge the resolved SHA, but use the standard ref-based subject that
+    // commitlint recognizes as a merge commit.
+    let merge_message = match expected.reference.strip_prefix("refs/remotes/") {
+        Some(branch) => format!("Merge remote-tracking branch '{branch}'"),
+        None => {
+            let branch = expected
+                .reference
+                .strip_prefix("refs/heads/")
+                .unwrap_or(&expected.reference);
+            format!("Merge branch '{branch}'")
+        }
+    };
     let args: &[&str] = match mode {
         PullMode::Merge => &[
             "merge",
             "--no-autostash",
             "--no-overwrite-ignore",
             "--no-edit",
+            "-m",
+            &merge_message,
             incoming,
         ],
         PullMode::FfOnly => &[
@@ -520,6 +534,41 @@ mod tests {
         fn drop(&mut self) {
             let _ = fs::remove_dir_all(&self.0);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn divergent_pull_uses_a_merge_subject_accepted_by_commit_hook() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let repo = Repo::new();
+        fs::write(repo.0.join("local.txt"), "local\n").unwrap();
+        repo.git(&["commit", "-qam", "local"]);
+        let head = repo.git(&["rev-parse", "HEAD"]);
+        let incoming = repo.git(&["rev-parse", "origin/review"]);
+        repo.git(&["config", "core.hooksPath", ".git/hooks"]);
+        fs::create_dir_all(repo.0.join(".git/hooks")).unwrap();
+        let hook = repo.0.join(".git/hooks/commit-msg");
+        fs::write(
+            &hook,
+            "#!/bin/sh\nhead -n 1 \"$1\" | grep -Fx \"Merge remote-tracking branch 'origin/review'\"\n",
+        )
+        .unwrap();
+        fs::set_permissions(hook, fs::Permissions::from_mode(0o755)).unwrap();
+
+        let target = target(&repo.0).unwrap().unwrap();
+        let outcome = integrate(&repo.0, &target, PullMode::Merge, None).unwrap();
+
+        assert_eq!(outcome.status, PullStatus::Complete, "{outcome:?}");
+        assert_eq!(
+            repo.git(&["show", "-s", "--format=%P"]),
+            format!("{head} {incoming}")
+        );
+        assert_eq!(
+            fs::read_to_string(repo.0.join("overlap.txt")).unwrap(),
+            "upstream\n"
+        );
+        assert_eq!(query::repo_state(&repo.0).unwrap(), "clean");
     }
 
     #[test]
