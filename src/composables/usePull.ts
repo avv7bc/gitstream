@@ -1,5 +1,6 @@
 import { computed, reactive } from "vue";
-import { invoke, logError } from "@/composables/useProgress";
+import { invoke, logError, logNotice } from "@/composables/useProgress";
+import { useI18n } from "@/composables/useI18n";
 import { useRepo } from "@/composables/useRepo";
 
 export type PullMode = "merge" | "rebase" | "ff-only";
@@ -58,6 +59,13 @@ const restoring = reactive(new Set<string>());
 
 export function showPullOutcome(repo: string, branch: string, outcome: PullOutcome) {
   notices.set(repo, { ...outcome, branch });
+  const t = useI18n().i18n.value.pullNotice;
+  const failed = ["blocked", "restore_failed", "retry_failed"].includes(outcome.status);
+  const showDetails = failed || outcome.status === "stash_pending";
+  logNotice(t[outcome.status], [
+    outcome.stash_oid ? `${t.backup} ${outcome.stash_oid.slice(0, 12)}` : null,
+    showDetails ? outcome.details : null,
+  ], failed);
 }
 
 export function usePullNotice() {

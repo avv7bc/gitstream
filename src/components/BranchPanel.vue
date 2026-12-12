@@ -4,7 +4,8 @@ import { useBranches } from "@/composables/useBranches";
 import { useRemote, isRejectedNeedsFetch } from "@/composables/useRemote";
 import { invoke, logError } from "@/composables/useProgress";
 import { useRepo } from "@/composables/useRepo";
-import { message, open } from "@tauri-apps/plugin-dialog";
+import { open } from "@tauri-apps/plugin-dialog";
+import { showToast } from "@/composables/useToast";
 import { highlight } from "@/utils/highlight";
 import ConfirmDialog from "@/components/dialogs/ConfirmDialog.vue";
 import ConflictPreview from "@/components/ConflictPreview.vue";
@@ -715,7 +716,7 @@ async function handlePopWithIndex() {
       expected: stash.oid,
     });
     if (!stashRemoved && repoPath.value === path) {
-      await message(i18n.value.branches.stashRestoredAndKept);
+      showToast({ title: i18n.value.toolbar.stash, text: i18n.value.branches.stashRestoredAndKept });
     }
   } catch (error) {
     logError(String(error));

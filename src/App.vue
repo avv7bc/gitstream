@@ -8,9 +8,12 @@ import CommitDetails from "./components/CommitDetails.vue";
 import FileList from "./components/FileList.vue";
 import SideBySideDiffView from "./components/SideBySideDiffView.vue";
 import StatusBar from "./components/StatusBar.vue";
-import ConflictDialog from "./components/dialogs/ConflictDialog.vue";
-import SyncAssistantDialog from "./components/dialogs/SyncAssistantDialog.vue";
-import PullNoticeDialog from "./components/dialogs/PullNoticeDialog.vue";
+import ConflictToast from "./components/toasts/ConflictToast.vue";
+import SyncToast from "./components/toasts/SyncToast.vue";
+import PullToast from "./components/toasts/PullToast.vue";
+import UpdateToast from "./components/toasts/UpdateToast.vue";
+import ToastCard from "./components/toasts/ToastCard.vue";
+import { useToasts } from "@/composables/useToast";
 import CommitDialog from "./components/dialogs/CommitDialog.vue";
 import PushDialog from "./components/dialogs/PushDialog.vue";
 import PullDialog from "./components/dialogs/PullDialog.vue";
@@ -31,7 +34,6 @@ import FileCompareDialog from "./components/dialogs/FileCompareDialog.vue";
 import AddTagDialog from "./components/dialogs/AddTagDialog.vue";
 import StashSaveDialog from "./components/dialogs/StashSaveDialog.vue";
 import RecoveryDialog from "./components/dialogs/RecoveryDialog.vue";
-import UpdateDialog from "./components/dialogs/UpdateDialog.vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useUpdate } from "@/composables/useUpdate";
 import type { CommitInfo } from "@/types";
@@ -48,7 +50,7 @@ import { useConflicts } from "@/composables/useConflicts";
 import { useAuth } from "./composables/useAuth";
 import { useI18n } from "./composables/useI18n";
 import { useSync } from "./composables/useSync";
-import { toggleLog, logError } from "@/composables/useProgress";
+import { toggleLog, logError, logNotice } from "@/composables/useProgress";
 
 const { repoPath, openRepo, onRepoOpened, restoreLastRepo } = useRepo();
 const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
@@ -60,8 +62,9 @@ const { target: compareTarget, close: closeFileCompare } = useFileCompare();
 const { refresh: refreshConflicts, repoState } = useConflicts();
 const { current: authPrompt } = useAuth();
 const { i18n } = useI18n();
-const { notice: pullNotice, isRestoring, dismiss: dismissPullNotice } = usePullNotice();
-const { situation, busy: syncBusy, dismiss: dismissSync } = useSync();
+const { notice: pullNotice } = usePullNotice();
+const { situation } = useSync();
+const { toasts, dismissToast } = useToasts();
 const { updateInfo, checkForUpdate } = useUpdate();
 
 const selectedFileStatus = computed(() =>
@@ -339,11 +342,26 @@ const confirmMessage = ref("");
 // --- Template ref for RepositoriesPanel ---
 const repositoriesPanelRef = ref<InstanceType<typeof RepositoriesPanel> | null>(null);
 const branchPanelRef = ref<InstanceType<typeof BranchPanel> | null>(null);
-const conflictDialogRef = ref<InstanceType<typeof ConflictDialog> | null>(null);
+const conflictToastRef = ref<InstanceType<typeof ConflictToast> | null>(null);
 const conflictedFiles = computed(() => files.value.filter(file => file.state === "conflicted").map(file => file.path));
 const hasConflict = computed(() => !!repoPath.value && (repoState.value !== "clean" || conflictedFiles.value.length > 0));
 const conflictDismissed = ref(false);
 watch([repoPath, repoState, hasConflict], () => { conflictDismissed.value = false; });
+
+// Появление/смена состояния конфликта дублируется в Git output (как и все уведомления).
+const conflictLogLabels: Record<string, () => string> = {
+  merging: () => i18n.value.conflict.merging,
+  rebasing: () => i18n.value.conflict.rebasing,
+  "cherry-picking": () => i18n.value.conflict.cherryPicking,
+  reverting: () => i18n.value.conflict.reverting,
+};
+watch([repoPath, repoState, () => conflictedFiles.value.length], ([path, state, count], [prevPath, prevState, prevCount]) => {
+  if (!hasConflict.value || path !== prevPath) return; // переключение репозитория — не новое событие
+  // Логируем смену операции и переходы «есть конфликты» ↔ «всё разрешено», а не каждый файл.
+  if (state === prevState && (count > 0) === (prevCount > 0)) return;
+  const label = (conflictLogLabels[state] ?? (() => i18n.value.conflict.unmerged))();
+  logNotice(label, [count ? `${i18n.value.conflict.files}: ${count}` : i18n.value.conflict.noConflicts], count > 0);
+});
 
 function handleAddRepository() {
   repositoriesPanelRef.value?.triggerAddRepository();
@@ -360,7 +378,7 @@ function handleCloneRepository() {
 // --- Modal registry + open-order stack: Esc closes the topmost (last opened) ---
 const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[] = [
   { key: "integration", isOpen: () => !!branchPanelRef.value?.integrationOpen, close: () => branchPanelRef.value?.closeIntegration() },
-  { key: "conflictEditor", isOpen: () => !!conflictDialogRef.value?.editorOpen, close: () => conflictDialogRef.value?.closeEditor() },
+  { key: "conflictEditor", isOpen: () => !!conflictToastRef.value?.editorOpen, close: () => conflictToastRef.value?.closeEditor() },
   { key: "commit", isOpen: () => showCommitDialog.value, close: () => { showCommitDialog.value = false; refreshAll(); } },
   { key: "stashSave", isOpen: () => showStashSaveDialog.value, close: () => { showStashSaveDialog.value = false; } },
   { key: "recovery", isOpen: () => showRecoveryDialog.value, close: () => { showRecoveryDialog.value = false; } },
@@ -380,30 +398,9 @@ const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[]
   { key: "blame", isOpen: () => blameOpen.value, close: () => { closeBlame(); } },
 ];
 
-const activeNotice = computed(() => {
-  if (authPrompt.value || modalRegistry.some(modal => modal.isOpen())) return null;
-  if (hasConflict.value && !conflictDismissed.value) return "conflict";
-  if (pullNotice.value) return "pull";
-  if (situation.value && !hasConflict.value && !pullInFlight.value) return "sync";
-  return updateInfo.value ? "update" : null;
-});
-
-function dismissNotice() {
-  switch (activeNotice.value) {
-    case "conflict":
-      if (!conflictDialogRef.value?.busy) conflictDismissed.value = true;
-      break;
-    case "pull":
-      if (!isRestoring.value) dismissPullNotice();
-      break;
-    case "sync":
-      if (!syncBusy.value) dismissSync();
-      break;
-    case "update":
-      updateInfo.value = null;
-      break;
-  }
-}
+// Уведомления — немодальные тосты в правом нижнем углу; показываются одновременно.
+const showConflictToast = computed(() => hasConflict.value && !conflictDismissed.value);
+const showSyncToast = computed(() => !!situation.value && !hasConflict.value && !pullInFlight.value);
 
 const modalOpenOrder = ref<string[]>([]);
 watch(
@@ -420,10 +417,6 @@ watch(
 // Закрывает верхнюю (последнюю открытую) модалку. Возвращает true, если что-то закрыли.
 // Используется и Esc, и перехватом закрытия окна (Alt+F4 / крестик).
 function closeTopModal(): boolean {
-  if (activeNotice.value) {
-    dismissNotice();
-    return true;
-  }
   // Compute open modals directly — never rely on the tracked stack for the bail-out,
   // otherwise a stale stack would skip the close and let every dialog close at once.
   const open = modalRegistry.filter((m) => m.isOpen());
@@ -447,7 +440,6 @@ function onEscapeCapture(e: KeyboardEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (activeNotice.value) return;
   if (e.altKey && e.key === "PageDown") {
     e.preventDefault();
     if (repoPath.value) openPullDialog();
@@ -771,20 +763,31 @@ function onMouseUp() {
     <FileHistoryDialog v-if="fileHistoryOpen" />
     <BlameDialog v-if="blameOpen" />
     <CredentialDialog />
-    <ConflictDialog
-      ref="conflictDialogRef"
-      :open="activeNotice === 'conflict'"
-      :conflicted="conflictedFiles"
-      @changed="refreshAll()"
-      @close="dismissNotice"
-    />
-    <PullNoticeDialog v-if="activeNotice === 'pull'" @changed="refreshAll()" />
-    <SyncAssistantDialog v-if="activeNotice === 'sync'" @changed="refreshAll()" @pull="openPullDialog" />
-    <UpdateDialog
-      v-if="activeNotice === 'update' && updateInfo"
-      :info="updateInfo"
-      @dismiss="updateInfo = null"
-    />
+
+    <!-- Notifications: stack in the bottom-right corner -->
+    <TransitionGroup tag="div" name="toast" class="toast-stack" aria-live="polite">
+      <ConflictToast
+        v-if="showConflictToast"
+        key="conflict"
+        ref="conflictToastRef"
+        :conflicted="conflictedFiles"
+        @changed="refreshAll()"
+        @close="conflictDismissed = true"
+      />
+      <PullToast v-if="pullNotice" key="pull" @changed="refreshAll()" />
+      <SyncToast v-if="showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
+      <UpdateToast v-if="updateInfo" key="update" :info="updateInfo" @dismiss="updateInfo = null" />
+      <ToastCard
+        v-for="toast in toasts"
+        :key="toast.id"
+        :title="toast.title"
+        :kind="toast.kind"
+        :timeout="toast.timeout"
+        @close="dismissToast(toast.id)"
+      >
+        <p v-if="toast.text">{{ toast.text }}</p>
+      </ToastCard>
+    </TransitionGroup>
   </div>
 </template>
 

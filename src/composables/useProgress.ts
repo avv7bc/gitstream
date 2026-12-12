@@ -120,6 +120,17 @@ export function logError(message: string, detail?: string[]) {
   logOpen.value = true;
 }
 
+// Продублировать уведомление (тост) в Git output: заголовок с таймстампом +
+// строки деталей. Панель не открывается — сообщение и так видно в тосте.
+export function logNotice(title: string, detail: (string | null | undefined)[] = [], isError = false) {
+  const items: LogLine[] = [{ text: `${timestamp()} ${title}`, isError }];
+  for (const d of detail) {
+    if (!d) continue;
+    for (const line of d.split("\n")) if (line.trim()) items.push({ text: line, isError });
+  }
+  pushLines(items);
+}
+
 export function toggleLog() {
   logOpen.value = !logOpen.value;
 }

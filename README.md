@@ -107,6 +107,7 @@ A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individu
 - Draggable modal dialogs
 - Resizable panels
 - Status bar: current branch, ahead/behind, operation progress
+- Non-blocking toast notifications in the bottom-right corner (pull results, sync problems, conflicts, updates), each mirrored in Git output
 - In-app update notification with a link to the release downloads
 - i18n: Russian / English
 

@@ -200,6 +200,9 @@ export const en: Translations = {
       },
     },
   },
+  toast: {
+    close: "Close",
+  },
   update: {
     available: "GitStream update available",
     changelog: "What’s new",

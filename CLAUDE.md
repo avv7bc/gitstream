@@ -51,10 +51,9 @@ src/                          # Vue.js frontend
 │   ├── DiffPanel.vue         # Unified diff
 │   ├── SideBySideDiffView.vue # Side-by-side diff + выбор строк
 │   ├── DiffLinesPair.vue     # Пара строк (старая/новая) для side-by-side
-│   ├── ConflictBar.vue       # Управление merge/rebase/cherry-pick/revert
 │   ├── StatusBar.vue         # Строка состояния
 │   ├── RefIcon.vue           # Иконки веток/тегов/HEAD
-│   ├── UpdateBanner.vue      # Баннер доступного обновления
+│   ├── toasts/               # Уведомления-тосты (правый нижний угол): ToastCard, Conflict/Pull/Sync/UpdateToast
 │   └── dialogs/              # Модальные диалоги (см. ниже)
 ├── composables/              # State management
 │   ├── useRepo.ts            # Текущий репозиторий
@@ -131,13 +130,13 @@ src-tauri/src/                # Rust backend
 - Commit (с amend), Reword (HEAD — amend; не-HEAD — rebase -i со сценарным редактором)
 - Squash нескольких коммитов в один
 - Push / Pull / Fetch (с диалогами выбора remote, таймаут сетевых операций); Fetch --prune. Pull = полный `fetch --tags <remote>` + локальный merge/rebase на `<remote>/<branch>` (`integrate_pulled`), чтобы все remote-ветки обновлялись, а не только подтягиваемая (как в SmartGit). Индикатор сетевой операции — крутилка со стрелкой направления (↑ push / ↓ pull, fetch) справа на узле репозитория в панели Repositories (`repoNetworkOps` в `useProgress.ts`); remote и обратный отсчёт — в тултипе; операция привязана к репозиторию по `repoPath`
-- **Sync Assistant** — при отклонённом push (non-fast-forward) распознаёт ситуацию и предлагает безопасные решения в один клик (`diagnose.rs` → `Situation`/`Remedy`, `SyncAssistantBar.vue`, `useSync.ts`): спец-кейс «переписанный коммит» (одинаковое дерево, разный SHA — amend/rebase) → force-with-lease; настоящее расхождение → pull --rebase / merge. Force-push только через `--force-with-lease` + backup-ref `refs/gitstream/backup/<branch>` для отката; никаких тихих деструктивных действий
+- **Sync Assistant** — при отклонённом push (non-fast-forward) распознаёт ситуацию и предлагает безопасные решения в один клик (`diagnose.rs` → `Situation`/`Remedy`, `SyncToast.vue`, `useSync.ts`): спец-кейс «переписанный коммит» (одинаковое дерево, разный SHA — amend/rebase) → force-with-lease; настоящее расхождение → pull --rebase / merge. Force-push только через `--force-with-lease` + backup-ref `refs/gitstream/backup/<branch>` для отката; никаких тихих деструктивных действий
 - **Аутентификация** — перехват запроса credentials через askpass-мост (self-exec helper): HTTPS login/token, SSH passphrase, host-key confirm; `CredentialDialog` в GUI; чекбокс «Запомнить» включает git credential helper; таймаут сети на паузе, пока открыт диалог; отмена → `AuthCancelled`
 - **Управление remote** — add / edit-url / rename / remove (секция Remotes в BranchPanel + контекстное меню)
 - **Set upstream** — выбор tracking-ветки для локальной ветки (или снятие трекинга)
 - Checkout branch (локальная + remote-ветка с созданием локальной)
 - Merge ветки
-- Rebase ветки на ветку (с continue/abort через ConflictBar)
+- Rebase ветки на ветку (с continue/abort через ConflictToast)
 - Ветки: create (от HEAD / коммита / другой ветки), rename, delete (с force), batch delete выделенных локальных веток
 - Теги: create (lightweight/annotated), delete, push tag, batch delete / push выделенных тегов
 - Stash: save (с сообщением, `--include-untracked`), apply, pop, drop
@@ -204,7 +203,8 @@ src-tauri/src/                # Rust backend
 - **Tauri IPC** — `#[tauri::command]` endpoints (query + mutation)
 - **Git CLI** — парсинг `--porcelain=v2` (status), `--format` с NUL-разделителями (log, branches, tags), unified diff
 - **Composables** — реактивное состояние через Vue ref(), автообновление после мутаций
-- **ConflictBar** — реагирует на состояние репозитория (merge/rebase/cherry-pick/revert), accept ours/theirs, continue/abort
+- **Уведомления** — немодальные тосты в правом нижнем углу (стиль Telegram, `toasts/`, `useToast.ts` → `showToast`); каждое сообщение дублируется в Git output (`logNotice`); успешные скрываются сами
+- **ConflictToast** — реагирует на состояние репозитория (merge/rebase/cherry-pick/revert), accept ours/theirs, continue/abort
 - **Обработка ошибок** — classify_git_error: auth, network, conflict, hint-подсказки
 - **Сетевые операции** — async + spawn_blocking, настраиваемый таймаут (см. memory)
 - **Аутентификация (askpass-мост)** — GitStream выставляет себя как `GIT_ASKPASS`/`SSH_ASKPASS`; git запускает этот же бинарь, тот по TCP+nonce запрашивает значение у GUI (`askpass.rs`); таймаут расходуется только когда нет открытого prompt'а; персистентность — через `credential.helper`

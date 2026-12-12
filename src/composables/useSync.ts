@@ -1,5 +1,6 @@
 import { ref, watch } from "vue";
-import { invoke, logError } from "@/composables/useProgress";
+import { invoke, logError, logNotice } from "@/composables/useProgress";
+import { useI18n } from "@/composables/useI18n";
 import { useRepo } from "@/composables/useRepo";
 import { useSettings } from "@/composables/useSettings";
 import type { RemedyId, Situation } from "@/types";
@@ -18,6 +19,14 @@ const currentRemote = ref<string>("");
 watch(useRepo().repoPath, () => {
   situation.value = null;
   currentRemote.value = "";
+});
+
+// Каждая новая распознанная ситуация дублируется в Git output.
+watch(situation, (s, prev) => {
+  if (!s || (prev && prev.id === s.id && prev.branch === s.branch)) return;
+  const t = useI18n().i18n.value.sync.situations[s.id];
+  const detail = t?.detail.replace("{ahead}", String(s.ahead)).replace("{behind}", String(s.behind));
+  logNotice(`${t ? t.title : s.id} (${s.branch})`, [detail]);
 });
 
 export function useSync() {

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { invoke } from "@tauri-apps/api/core";
-import NoticeDialog from "./NoticeDialog.vue";
+import ToastCard from "./ToastCard.vue";
 import type { UpdateInfo } from "@/types";
 import { useI18n } from "@/composables/useI18n";
 
@@ -24,11 +24,11 @@ async function download() {
 </script>
 
 <template>
-  <NoticeDialog :title="i18n.update.available + ' (v' + info.version + ')'" @close="emit('dismiss')">
+  <ToastCard :title="i18n.update.available" icon="download" :close-label="i18n.update.dismiss" @close="emit('dismiss')">
+    <p>v{{ info.version }}</p>
     <template #actions>
-      <button class="btn btn-secondary" @click="openUrl(info.release_url)">{{ i18n.update.changelog }}</button>
-      <button class="btn btn-primary" @click="download">{{ i18n.update.download }}</button>
-      <button class="btn btn-secondary" @click="emit('dismiss')">{{ i18n.update.dismiss }}</button>
+      <button class="toast-btn" @click="download">{{ i18n.update.download }}</button>
+      <button class="toast-btn muted" @click="openUrl(info.release_url)">{{ i18n.update.changelog }}</button>
     </template>
-  </NoticeDialog>
+  </ToastCard>
 </template>

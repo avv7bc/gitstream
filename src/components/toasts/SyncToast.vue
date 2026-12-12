@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import { useSync } from "@/composables/useSync";
-import NoticeDialog from "./NoticeDialog.vue";
+import ToastCard from "./ToastCard.vue";
 import { useI18n } from "@/composables/useI18n";
 import type { PullMode, PullTarget } from "@/composables/usePull";
 import type { Remedy } from "@/types";
@@ -45,19 +45,18 @@ async function onRemedy(r: Remedy) {
 </script>
 
 <template>
-  <NoticeDialog v-if="situation" :title="title" :busy="busy" @close="dismiss">
-    <p>{{ detail }}</p>
+  <ToastCard v-if="situation" :title="title" kind="warning" :busy="busy" :close-label="i18n.sync.dismiss" @close="dismiss">
+    <p v-if="detail">{{ detail }}</p>
     <template #actions>
       <button
         v-for="r in situation.remedies"
         :key="r.id"
-        class="btn"
-        :class="r.danger === 'danger' ? 'btn-danger' : r.recommended ? 'btn-primary' : 'btn-secondary'"
+        class="toast-btn"
+        :class="{ danger: r.danger === 'danger', muted: !r.recommended && r.danger !== 'danger' }"
         :disabled="busy"
         :title="remedyText(r).detail"
         @click="onRemedy(r)"
       >{{ remedyText(r).label }}</button>
-      <button class="btn btn-secondary" :disabled="busy" @click="dismiss">{{ i18n.sync.dismiss }}</button>
     </template>
-  </NoticeDialog>
+  </ToastCard>
 </template>

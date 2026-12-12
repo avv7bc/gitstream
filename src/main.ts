@@ -4,6 +4,7 @@ import { tooltip } from "./directives/tooltip";
 import { logError } from "./composables/useProgress";
 import "./styles/main.css";
 import "./styles/dialogs.css";
+import "./styles/toasts.css";
 
 // Страховочная сеть: любая необработанная ошибка (в т.ч. отклонённый промис
 // git-операции без локального catch) попадает в Git output, а не исчезает в

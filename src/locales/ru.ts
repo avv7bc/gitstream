@@ -205,6 +205,9 @@ const _ru = {
       },
     },
   },
+  toast: {
+    close: "Закрыть",
+  },
   update: {
     available: "Доступно обновление GitStream",
     changelog: "Что нового",
