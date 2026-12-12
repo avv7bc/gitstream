@@ -6,10 +6,12 @@
 //! закрепить. Поэтому при запуске из AppImage сами пишем ярлык в
 //! `~/.local/share/applications` и иконки в `~/.local/share/icons/hicolor`.
 //!
-//! Имя ярлыка и `StartupWMClass` совпадают с классом окна (`gitstream.Gitstream`
-//! в WM_CLASS — его выставляет GTK из имени бинаря). `Exec` указывает на
-//! текущий путь AppImage (`$APPIMAGE`), поэтому после переноса файла или
-//! скачивания новой версии ярлык обновляется при следующем запуске.
+//! Ярлык повторяет тот, что ставит deb/rpm-пакет: `GitStream.desktop` и
+//! `StartupWMClass=gitstream` (instance-часть WM_CLASS `gitstream.Gitstream`,
+//! её панели проверяют первой). Тогда значок, закреплённый ещё при deb-версии,
+//! продолжает работать, а окно не появляется на панели вторым значком.
+//! `Exec` указывает на текущий путь AppImage (`$APPIMAGE`), поэтому после
+//! переноса файла или скачивания новой версии ярлык обновляется.
 
 #[cfg(target_os = "linux")]
 pub fn integrate_appimage() {
@@ -49,6 +51,14 @@ fn data_home() -> Option<std::path::PathBuf> {
         .or_else(|| std::env::var_os("HOME").map(|h| std::path::Path::new(&h).join(".local/share")))
 }
 
+/// Имя ярлыка — как у deb/rpm-пакета (id приложения для панелей).
+#[cfg(target_os = "linux")]
+const DESKTOP_FILE: &str = "GitStream.desktop";
+/// Ярлык, который писали версии 1.3.0–1.3.1; удаляется, иначе дубль в меню.
+#[cfg(target_os = "linux")]
+const LEGACY_DESKTOP_FILE: &str = "gitstream.desktop";
+const MARKER: &str = "X-GitStream-AppImage=true";
+
 #[cfg(target_os = "linux")]
 const ICONS: &[(&str, &[u8])] = &[
     ("32x32", include_bytes!("../icons/32x32.png")),
@@ -67,8 +77,11 @@ fn write_files(data_home: &std::path::Path, appimage: &std::path::Path) -> std::
 
     let desktop = desktop_entry(appimage);
     let applications = data_home.join("applications");
-    let entry_changed =
-        write_if_changed(&applications.join("gitstream.desktop"), desktop.as_bytes())?;
+    let mut entry_changed = write_if_changed(&applications.join(DESKTOP_FILE), desktop.as_bytes())?;
+    let legacy = applications.join(LEGACY_DESKTOP_FILE);
+    if std::fs::read_to_string(&legacy).is_ok_and(|text| text.contains(MARKER)) {
+        entry_changed |= std::fs::remove_file(&legacy).is_ok();
+    }
 
     // Best effort: устаревший icon-theme.cache или база ярлыков иначе могут
     // скрывать новые файлы до перелогина.
@@ -99,9 +112,9 @@ fn desktop_entry(appimage: &std::path::Path) -> String {
          Icon=gitstream\n\
          Terminal=false\n\
          Categories=Development;RevisionControl;\n\
-         StartupWMClass=Gitstream\n\
+         StartupWMClass=gitstream\n\
          StartupNotify=true\n\
-         X-GitStream-AppImage=true\n",
+         {MARKER}\n",
         exec_quote(&appimage.to_string_lossy()),
         appimage.to_string_lossy(),
     )
@@ -159,7 +172,7 @@ mod tests {
             "/home/u/appimage/GitStream_1.2.5_amd64.AppImage",
         ));
         assert!(entry.contains("Exec=\"/home/u/appimage/GitStream_1.2.5_amd64.AppImage\" %U\n"));
-        assert!(entry.contains("StartupWMClass=Gitstream\n"));
+        assert!(entry.contains("StartupWMClass=gitstream\n"));
         assert!(entry.contains("Icon=gitstream\n"));
     }
 
@@ -167,9 +180,13 @@ mod tests {
     #[test]
     fn writes_entry_and_icons_and_updates_moved_path() {
         let dir = std::env::temp_dir().join(format!("gitstream-desktop-{}", std::process::id()));
+        let legacy = dir.join("applications/gitstream.desktop");
+        std::fs::create_dir_all(legacy.parent().unwrap()).unwrap();
+        std::fs::write(&legacy, format!("[Desktop Entry]\n{MARKER}\n")).unwrap();
         write_files(&dir, std::path::Path::new("/old/GitStream.AppImage")).unwrap();
         write_files(&dir, std::path::Path::new("/new/GitStream.AppImage")).unwrap();
-        let entry = std::fs::read_to_string(dir.join("applications/gitstream.desktop")).unwrap();
+        assert!(!legacy.exists(), "legacy entry from 1.3.0 is removed");
+        let entry = std::fs::read_to_string(dir.join("applications/GitStream.desktop")).unwrap();
         assert!(entry.contains("Exec=\"/new/GitStream.AppImage\" %U"));
         assert!(dir
             .join("icons/hicolor/512x512/apps/gitstream.png")

@@ -170,7 +170,7 @@ src-tauri/src/                # Rust backend
 - Stats — статистика репозитория
 - i18n (русский / английский)
 - **Автообновление** (`updater.rs`, `useUpdate.ts`, `UpdateToast.vue`) — проверка GitHub Releases при старте и каждые 6 ч, фоновая загрузка с проверкой SHA-256 (`digest` из API). AppImage: новый файл рядом со старым, ярлык перенаправляется, старый удаляется, «Перезапустить» (без пароля). deb/rpm: «Установить» → `pkexec apt-get/dnf/zypper/rpm`, затем перезапуск. Прочие платформы — уведомление со ссылкой. Заголовок окна `GitStream v{version}`
-- **AppImage-интеграция** (`desktop_entry.rs`) — при запуске из AppImage пишет `~/.local/share/applications/gitstream.desktop` (`StartupWMClass=Gitstream`) и иконки hicolor
+- **AppImage-интеграция** (`desktop_entry.rs`) — при запуске из AppImage пишет `~/.local/share/applications/GitStream.desktop` — то же имя и `StartupWMClass=gitstream`, что у deb/rpm (закреплённый значок из deb-эпохи продолжает работать, без дублей на панели); ярлык `gitstream.desktop` от 1.3.0–1.3.1 удаляет; иконки hicolor
 - **Окружение дочерних процессов** (`shell_env.rs`) — PATH login-shell при старте (хуки с node/nvm из меню); все внешние программы запускать через `shell_env::command`/`tokio_command` — они вычищают переменные AppImage (`LD_LIBRARY_PATH`, `PYTHONHOME`, `APPDIR`…)
 
 ### Repositories (treeview)
