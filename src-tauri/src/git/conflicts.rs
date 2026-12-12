@@ -3,7 +3,6 @@ use std::fs;
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 use serde::Serialize;
 
@@ -24,7 +23,7 @@ pub fn preview(repo: &Path, reference: &str) -> Result<Vec<String>, GitError> {
         return Err(failure("A full branch reference is required"));
     }
     run_git(repo, &["check-ref-format", reference])?;
-    let drivers = Command::new("git")
+    let drivers = crate::shell_env::command("git")
         .arg("-C")
         .arg(repo)
         .args([
@@ -44,7 +43,7 @@ pub fn preview(repo: &Path, reference: &str) -> Result<Vec<String>, GitError> {
         }
         _ => return Err(failure(String::from_utf8_lossy(&drivers.stderr).trim())),
     }
-    let output = Command::new("git")
+    let output = crate::shell_env::command("git")
         .arg("-C")
         .arg(repo)
         .args([
@@ -173,7 +172,7 @@ fn base_text(repo: &Path, index: &str) -> Option<String> {
     if size.trim().parse::<usize>().ok()? > MAX_EDIT_BYTES {
         return None;
     }
-    let output = Command::new("git")
+    let output = crate::shell_env::command("git")
         .arg("-C")
         .arg(repo)
         .args(["cat-file", "blob", base.oid])

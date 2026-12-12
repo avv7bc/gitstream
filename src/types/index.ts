@@ -191,7 +191,11 @@ export interface RepoStats {
   by_day: DayEntry[];
 }
 
+/** Как установлен GitStream — определяет способ автообновления. */
+export type InstallKind = "appimage" | "deb" | "rpm" | "manual";
+
 export interface UpdateInfo {
   version: string;
   release_url: string;
+  install_kind: InstallKind;
 }

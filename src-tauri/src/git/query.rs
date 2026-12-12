@@ -1,6 +1,5 @@
 use std::collections::{HashMap, HashSet};
 use std::path::Path;
-use std::process::Command;
 
 use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 
@@ -14,7 +13,7 @@ pub fn run_git(repo_path: &Path, args: &[&str]) -> Result<String, GitError> {
     // Query-команды выполняются автоматически при обновлении/выборе — в Git
     // output их не пишем (иначе поток фоновых событий). Логируются только
     // мутации (run_git_mut) и сетевые операции (run_network_git).
-    let output = Command::new("git")
+    let output = crate::shell_env::command("git")
         .args(["-c", "core.quotePath=false", "-C"])
         .arg(repo_path)
         .args(args)
@@ -35,7 +34,7 @@ pub fn run_git(repo_path: &Path, args: &[&str]) -> Result<String, GitError> {
 /// Запускает git, возвращая stdout независимо от кода возврата.
 /// Нужно для `diff --no-index`, который при наличии различий выходит с кодом 1.
 fn run_git_lenient(repo_path: &Path, args: &[&str]) -> String {
-    Command::new("git")
+    crate::shell_env::command("git")
         .args(["-c", "core.quotePath=false", "-C"])
         .arg(repo_path)
         .args(args)
@@ -47,7 +46,7 @@ fn run_git_lenient(repo_path: &Path, args: &[&str]) -> String {
 /// Запускает git, возвращая «сырые» байты stdout без потерь UTF-8.
 /// Нужно для бинарных blob'ов (`git show <rev>:<path>`).
 fn run_git_bytes(repo_path: &Path, args: &[&str]) -> Result<Vec<u8>, GitError> {
-    let output = Command::new("git")
+    let output = crate::shell_env::command("git")
         .args(["-c", "core.quotePath=false", "-C"])
         .arg(repo_path)
         .args(args)
@@ -597,7 +596,7 @@ pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
     // LC_ALL=C: `%(upstream:track)` git локализует ("впереди 1" в ru) —
     // парсер ahead/behind понимает только английский, иначе индикатор
     // незапушенных коммитов всегда показывает 0.
-    let output = Command::new("git")
+    let output = crate::shell_env::command("git")
         .env("LC_ALL", "C")
         .args(["-c", "core.quotePath=false", "-C"])
         .arg(repo_path)
@@ -1434,6 +1433,7 @@ mod ref_label_tests {
 #[cfg(test)]
 mod diff_untracked_tests {
     use super::*;
+    use std::process::Command;
     use std::fs;
 
     fn git(dir: &Path, args: &[&str]) {
@@ -1472,6 +1472,7 @@ mod diff_untracked_tests {
 #[cfg(test)]
 mod log_remote_refs_tests {
     use super::*;
+    use std::process::Command;
     use std::fs;
 
     fn git(dir: &Path, args: &[&str]) -> String {
@@ -1617,6 +1618,7 @@ mod log_remote_refs_tests {
 #[cfg(test)]
 mod status_untracked_tests {
     use super::*;
+    use std::process::Command;
     use std::fs;
 
     fn git(dir: &Path, args: &[&str]) {
@@ -1720,6 +1722,7 @@ mod status_untracked_tests {
 #[cfg(test)]
 mod diff_commit_tests {
     use super::*;
+    use std::process::Command;
     use std::fs;
 
     fn git(dir: &Path, args: &[&str]) {
@@ -1926,6 +1929,7 @@ mod diff_commit_tests {
 #[cfg(test)]
 mod edge_case_tests {
     use super::*;
+    use std::process::Command;
     use std::fs;
 
     fn git(dir: &Path, args: &[&str]) {

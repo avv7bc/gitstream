@@ -65,7 +65,7 @@ const { i18n } = useI18n();
 const { notice: pullNotice } = usePullNotice();
 const { situation } = useSync();
 const { toasts, dismissToast } = useToasts();
-const { updateInfo, checkForUpdate } = useUpdate();
+const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
 
 const selectedFileStatus = computed(() =>
   files.value.find((f) => f.path === selectedFile.value) ?? null,
@@ -523,7 +523,7 @@ onMounted(async () => {
   window.addEventListener("contextmenu", onContextMenu);
   restoreLastRepo();
   pollTimer = setTimeout(pollTick, 1000);
-  checkForUpdate();
+  startUpdateChecks();
   unlistenCloseRequested = await getCurrentWindow().onCloseRequested((event) => {
     if (closeTopModal()) event.preventDefault();
   });
@@ -776,7 +776,7 @@ function onMouseUp() {
       />
       <PullToast v-if="pullNotice" key="pull" @changed="refreshAll()" />
       <SyncToast v-if="showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
-      <UpdateToast v-if="updateInfo" key="update" :info="updateInfo" @dismiss="updateInfo = null" />
+      <UpdateToast v-if="updateInfo && updateStage !== 'downloading' && !updateDismissed" key="update" :info="updateInfo" @dismiss="updateDismissed = true" />
       <ToastCard
         v-for="toast in toasts"
         :key="toast.id"

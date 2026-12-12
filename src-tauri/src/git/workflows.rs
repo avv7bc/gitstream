@@ -2,7 +2,6 @@ use std::collections::BTreeSet;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
 
 use super::error::{classify_git_error, GitError};
 use super::mutation::run_git_mut;
@@ -72,7 +71,7 @@ pub fn open_worktree(
 }
 
 fn git_with_index(repo: &Path, index: &Path, args: &[&str]) -> Result<String, GitError> {
-    let output = Command::new("git")
+    let output = crate::shell_env::command("git")
         .args(["-c", "core.quotePath=false", "-C"])
         .arg(repo)
         .env("GIT_INDEX_FILE", index)

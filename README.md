@@ -108,7 +108,9 @@ A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individu
 - Resizable panels
 - Status bar: current branch, ahead/behind, operation progress
 - Non-blocking toast notifications in the bottom-right corner (pull results, sync problems, conflicts, updates), each mirrored in Git output
-- In-app update notification with a link to the release downloads
+- **Automatic updates** — new releases are checked at startup and every 6 hours and downloaded in the background with SHA-256 verification. AppImage swaps itself in place (no password) and starts the new version on restart; `.deb` / `.rpm` offer one-click install via the system password prompt (`pkexec`). Other platforms get a notification with a link to the release
+- AppImage desktop integration: menu entry and icon are created automatically, so the window can be pinned to the taskbar
+- Git, hooks and other external programs run with your login-shell `PATH` (nvm, volta, `~/.local/bin`), even when GitStream is started from the desktop menu
 - i18n: Russian / English
 
 ## Tech stack
@@ -126,6 +128,19 @@ Open **Assets** on the latest published release to choose an installer for your 
 | Linux | `.deb`, `.rpm`, `.AppImage` |
 | macOS | `.dmg` |
 | Windows | `.msi`, `.exe` |
+
+### Linux: AppImage (recommended)
+
+AppImage updates itself without an administrator password. Put the file in a folder you own and run it once — GitStream adds itself to the application menu:
+
+```bash
+mkdir -p ~/appimage
+mv ~/Downloads/GitStream_*_amd64.AppImage ~/appimage/
+chmod +x ~/appimage/GitStream_*_amd64.AppImage
+~/appimage/GitStream_*_amd64.AppImage
+```
+
+On Ubuntu 24.04+ install FUSE 2 if the AppImage does not start: `sudo apt install libfuse2t64`.
 
 The features above describe the `v1.2.0` source. To build that version, check out the tag before installing dependencies. [v1.2.0 source](https://github.com/avv7bc/gitstream/tree/v1.2.0)
 

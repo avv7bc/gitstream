@@ -6,7 +6,6 @@ use std::sync::atomic::Ordering;
 
 use tauri::{Emitter, Manager};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
-use tokio::process::Command as TokioCommand;
 
 use crate::git::{diagnose, mutation, pull, query, types::*};
 
@@ -28,7 +27,7 @@ pub(crate) fn effective_timeout_secs(timeout_secs: Option<u64>) -> u64 {
         .unwrap_or(DEFAULT_NETWORK_TIMEOUT_SECS)
 }
 
-fn version_gt(latest: &str, current: &str) -> bool {
+pub(crate) fn version_gt(latest: &str, current: &str) -> bool {
     let parse = |s: &str| -> Vec<u32> {
         s.trim_start_matches('v')
             .splitn(4, '.')
@@ -73,7 +72,7 @@ async fn run_network_git_with_auth(
         git_args.insert(1, "--progress".into());
     }
 
-    let mut cmd = TokioCommand::new("git");
+    let mut cmd = crate::shell_env::tokio_command("git");
     // core.quotePath=false: иначе git экранирует не-ASCII пути (кириллицу)
     // в вывод pull/clone октальными кодами вида \320\273 — см. query::run_git.
     cmd.args(["-c", "core.quotePath=false"]);
@@ -994,50 +993,31 @@ pub fn check_repo_path(path: String) -> Result<RepoPathCheck, String> {
 }
 
 #[tauri::command]
-pub async fn check_for_update(app: tauri::AppHandle) -> Result<Option<UpdateInfo>, String> {
-    let client = reqwest::Client::builder()
-        .timeout(std::time::Duration::from_secs(5))
-        .user_agent("gitstream-app")
-        .build()
-        .map_err(|e| e.to_string())?;
-
-    let resp = match client
-        .get("https://api.github.com/repos/avv7bc/gitstream/releases/latest")
-        .send()
-        .await
-    {
-        Ok(r) => r,
-        Err(_) => return Ok(None),
-    };
-
-    if !resp.status().is_success() {
-        return Ok(None);
-    }
-
-    let json: serde_json::Value = match resp.json().await {
-        Ok(j) => j,
-        Err(_) => return Ok(None),
-    };
-
-    let tag_name = match json["tag_name"].as_str() {
-        Some(t) => t.to_string(),
-        None => return Ok(None),
-    };
-
-    let html_url = match json["html_url"].as_str().filter(|s| !s.is_empty()) {
-        Some(u) => u.to_string(),
-        None => return Ok(None),
-    };
+pub async fn check_for_update(
+    app: tauri::AppHandle,
+) -> Result<Option<crate::updater::UpdateInfo>, String> {
     let current = app.package_info().version.to_string();
+    crate::updater::check(&current).await
+}
 
-    if version_gt(&tag_name, &current) {
-        Ok(Some(UpdateInfo {
-            version: tag_name.trim_start_matches('v').to_string(),
-            release_url: html_url,
-        }))
-    } else {
-        Ok(None)
-    }
+/// Фоновая загрузка найденного обновления (AppImage сразу встаёт на место).
+#[tauri::command]
+pub async fn download_update() -> Result<(), String> {
+    crate::updater::download().await
+}
+
+/// Установка скачанного deb/rpm (pkexec спросит пароль).
+#[tauri::command]
+pub async fn install_update() -> Result<(), String> {
+    crate::updater::install().await
+}
+
+/// Запуск новой версии и выход из текущей.
+#[tauri::command]
+pub fn restart_to_update(app: tauri::AppHandle) -> Result<(), String> {
+    crate::updater::spawn_new_version()?;
+    app.exit(0);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1050,7 +1030,7 @@ pub fn open_url(url: String) -> Result<(), String> {
 
 #[tauri::command]
 pub fn list_system_fonts() -> Vec<String> {
-    let Ok(output) = std::process::Command::new("fc-list")
+    let Ok(output) = crate::shell_env::command("fc-list")
         .args([":", "family"])
         .output()
     else {
@@ -1070,11 +1050,11 @@ pub fn list_system_fonts() -> Vec<String> {
 
 fn open_in_browser(url: &str) -> std::io::Result<()> {
     #[cfg(target_os = "linux")]
-    std::process::Command::new("xdg-open").arg(url).spawn()?;
+    crate::shell_env::command("xdg-open").arg(url).spawn()?;
     #[cfg(target_os = "macos")]
-    std::process::Command::new("open").arg(url).spawn()?;
+    crate::shell_env::command("open").arg(url).spawn()?;
     #[cfg(target_os = "windows")]
-    std::process::Command::new("cmd")
+    crate::shell_env::command("cmd")
         .args(["/c", "start", "", url])
         .spawn()?;
     Ok(())

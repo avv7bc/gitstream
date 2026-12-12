@@ -1,6 +1,6 @@
 use std::io::Write;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use super::error::{classify_git_error, GitError};
 
@@ -108,7 +108,7 @@ fn apply_patch(repo_path: &Path, patch: &str, reverse: bool, cached: bool) -> Re
     }
     args.push("-");
 
-    let mut child = Command::new("git")
+    let mut child = crate::shell_env::command("git")
         .arg("-C")
         .arg(repo_path)
         .args(&args)
@@ -440,7 +440,7 @@ pub fn reword_commit(repo_path: &Path, oid: &str, new_message: &str) -> Result<S
     make_script_executable(&ed_path)?;
 
     let before = super::recovery::rewrite_start(repo_path);
-    let out = Command::new("git")
+    let out = crate::shell_env::command("git")
         .current_dir(repo_path)
         .env("GIT_SEQUENCE_EDITOR", &seq_path)
         .env("GIT_EDITOR", &ed_path)
@@ -671,7 +671,7 @@ pub fn add_remote(repo_path: &Path, name: &str, url: &str) -> Result<(), GitErro
 /// вызывает helper'у `store`/`approve` после успеха).
 pub fn ensure_credential_helper() -> Result<(), GitError> {
     let run = |args: &[&str]| {
-        Command::new("git")
+        crate::shell_env::command("git")
             .args(args)
             .output()
             .map_err(|e| GitError::CommandFailed {

@@ -3,9 +3,11 @@
 mod app_log;
 mod askpass;
 mod commands;
+mod desktop_entry;
 mod git;
 mod settings;
 mod shell_env;
+mod updater;
 
 fn main() {
     // Если нас запустил git как GIT_ASKPASS/SSH_ASKPASS — обрабатываем запрос и
@@ -17,6 +19,10 @@ fn main() {
     // Git-хуки (husky/lefthook → node) должны видеть тот же PATH, что и в
     // терминале, даже если приложение запущено из меню.
     shell_env::inherit_login_path();
+
+    // AppImage сам не создаёт ярлык: без него панель не показывает иконку
+    // и не даёт закрепить окно.
+    desktop_entry::integrate_appimage();
 
     #[cfg(target_os = "linux")]
     {
@@ -129,6 +135,9 @@ fn main() {
             commands::do_clone,
             commands::get_repo_stats,
             commands::check_for_update,
+            commands::download_update,
+            commands::install_update,
+            commands::restart_to_update,
             commands::open_url,
             commands::list_system_fonts,
         ])
