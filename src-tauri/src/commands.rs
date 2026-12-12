@@ -868,8 +868,37 @@ pub fn do_rename_branch(
 }
 
 #[tauri::command]
-pub fn do_delete_branch(repo_path: String, branch: String, force: bool) -> Result<(), String> {
-    mutation::delete_branch(Path::new(&repo_path), &branch, force).map_err(|e| e.to_string())
+pub async fn get_branch_worktree_deletion(
+    repo_path: String,
+    branch: String,
+) -> Result<Option<crate::git::workflows::BranchWorktreeDeletion>, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::workflows::branch_worktree_deletion(Path::new(&repo_path), &branch)
+            .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
+pub async fn do_delete_branch(
+    repo_path: String,
+    branch: String,
+    force: bool,
+    worktree: Option<crate::git::workflows::BranchWorktreeDeletion>,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        let repo = Path::new(&repo_path);
+        match worktree {
+            Some(confirmed) => {
+                crate::git::workflows::delete_branch_with_worktree(repo, &branch, &confirmed)
+            }
+            None => mutation::delete_branch(repo, &branch, force),
+        }
+        .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

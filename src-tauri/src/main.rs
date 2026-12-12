@@ -123,6 +123,7 @@ fn main() {
             commands::do_merge,
             commands::do_rename_branch,
             commands::do_delete_branch,
+            commands::get_branch_worktree_deletion,
             commands::do_create_tag,
             commands::do_delete_tag,
             commands::do_push_tag,

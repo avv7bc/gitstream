@@ -543,9 +543,19 @@ async function registerAndOpenWorktree(path: string) {
   }
 }
 
+function unregisterWorktree(path: string) {
+  const entry = findAllRepos(tree.value).find((repo) => repo.path === path);
+  if (!entry) return;
+  removeNode(tree.value, entry.id);
+  if (selectedId.value === entry.id) selectedId.value = "";
+  if (repoPath.value === path) closeRepo();
+  saveTree();
+}
+
 defineExpose({
   selectedId,
   registerAndOpenWorktree,
+  unregisterWorktree,
   triggerAddRepository,
   triggerCloneRepository,
   triggerAddGroup,

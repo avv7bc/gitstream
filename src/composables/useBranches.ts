@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { invoke } from "@/composables/useProgress";
-import type { BranchInfo, TagInfo, StashEntry, RemoteInfo, TagSyncStatus } from "@/types";
+import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, RemoteInfo, TagSyncStatus } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 import { useSettings } from "@/composables/useSettings";
 
@@ -114,9 +114,10 @@ export function useBranches() {
     await invoke("do_rename_branch", { repoPath: repoPath.value, oldName, newName });
   }
 
-  async function deleteBranch(branch: string, force: boolean) {
-    if (!repoPath.value) return;
-    await invoke("do_delete_branch", { repoPath: repoPath.value, branch, force });
+  async function deleteBranch(
+    path: string, branch: string, force: boolean, worktree: BranchWorktreeDeletion | null,
+  ) {
+    await invoke("do_delete_branch", { repoPath: path, branch, force, worktree });
   }
 
   async function deleteRemoteBranch(remote: string, branch: string) {

@@ -6,6 +6,7 @@ import { useI18n } from "@/composables/useI18n";
 const props = defineProps<{
   message: string;
   confirmLabel?: string;
+  cancelLabel?: string;
   danger?: boolean;
   checkboxLabel?: string;
   items?: string[];
@@ -65,7 +66,9 @@ function onConfirm() {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.confirm.cancel }}</button>
+        <button v-if="cancelLabel !== ''" class="btn btn-secondary" @click="$emit('close')">
+          {{ cancelLabel ?? i18n.dialog.confirm.cancel }}
+        </button>
         <button
           class="btn"
           :class="danger ? 'btn-danger' : 'btn-primary'"

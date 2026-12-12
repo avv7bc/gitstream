@@ -18,6 +18,29 @@ fn io_failure(error: io::Error) -> GitError {
     fail(error.to_string())
 }
 
+struct WorktreeRecord<'a> {
+    path: &'a str,
+    branch: Option<&'a str>,
+    head: Option<&'a str>,
+}
+
+fn worktree_records(output: &str) -> impl Iterator<Item = WorktreeRecord<'_>> {
+    output.split("\0\0").filter_map(|record| {
+        let mut fields = record.split('\0');
+        let path = fields.next()?.strip_prefix("worktree ")?;
+        let mut branch = None;
+        let mut head = None;
+        for field in fields {
+            if let Some(name) = field.strip_prefix("branch ") {
+                branch = Some(name);
+            } else if let Some(oid) = field.strip_prefix("HEAD ") {
+                head = Some(oid);
+            }
+        }
+        Some(WorktreeRecord { path, branch, head })
+    })
+}
+
 pub fn open_worktree(
     repo: &Path,
     branch: &str,
@@ -28,13 +51,9 @@ pub fn open_worktree(
     run_git(repo, &["show-ref", "--verify", "--quiet", &reference])?;
 
     let worktrees = run_git(repo, &["worktree", "list", "--porcelain", "-z"])?;
-    let mut worktree = None;
-    for field in worktrees.split('\0') {
-        if let Some(path) = field.strip_prefix("worktree ") {
-            worktree = Some(Path::new(path));
-        } else if field.strip_prefix("branch ") == Some(reference.as_str()) {
-            let path = worktree.ok_or_else(|| fail("Missing path in git worktree list"))?;
-            let path = fs::canonicalize(path).map_err(io_failure)?;
+    for worktree in worktree_records(&worktrees) {
+        if worktree.branch == Some(reference.as_str()) {
+            let path = fs::canonicalize(worktree.path).map_err(io_failure)?;
             if path == source {
                 return Err(fail("This branch is already open in the current worktree"));
             }
@@ -68,6 +87,129 @@ pub fn open_worktree(
         &["worktree", "add", "--no-guess-remote", "--", path, branch],
     )?;
     Ok(Some(destination))
+}
+
+#[derive(Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct BranchWorktreeDeletion {
+    path: String,
+    head: String,
+    files: Vec<String>,
+    unmerged: bool,
+}
+
+pub fn branch_worktree_deletion(
+    repo: &Path,
+    branch: &str,
+) -> Result<Option<BranchWorktreeDeletion>, GitError> {
+    let reference = format!("refs/heads/{branch}");
+    let worktrees = run_git(repo, &["worktree", "list", "--porcelain", "-z"])?;
+    let mut records = worktree_records(&worktrees);
+    let primary = records
+        .next()
+        .ok_or_else(|| fail("Missing primary worktree"))?;
+    if primary.branch == Some(reference.as_str()) {
+        return Err(fail(format!(
+            "Cannot delete the primary worktree at {}",
+            primary.path
+        )));
+    }
+    let mut matching = records.filter(|worktree| worktree.branch == Some(reference.as_str()));
+    let Some(WorktreeRecord { path, head, .. }) = matching.next() else {
+        return Ok(None);
+    };
+    if matching.next().is_some() {
+        return Err(fail(
+            "The branch is checked out in more than one linked worktree",
+        ));
+    }
+
+    let target = fs::canonicalize(path)
+        .map_err(|error| fail(format!("Cannot open worktree at {path}: {error}")))?;
+    let source = worktree_root(repo)?;
+    if source.starts_with(&target) {
+        return Err(fail(format!(
+            "Cannot delete the worktree at {path} from this repository"
+        )));
+    }
+    if worktree_records(&worktrees).any(|worktree| {
+        fs::canonicalize(worktree.path)
+            .is_ok_and(|other| other != target && other.starts_with(&target))
+    }) {
+        return Err(fail(format!(
+            "Worktree at {path} contains another registered worktree"
+        )));
+    }
+    let common_dir = ["rev-parse", "--path-format=absolute", "--git-common-dir"];
+    if worktree_root(&target)? != target
+        || run_git(&source, &common_dir)? != run_git(&target, &common_dir)?
+        || run_git(&target, &["symbolic-ref", "HEAD"])?.trim_end() != reference
+    {
+        return Err(fail(format!(
+            "Worktree at {path} no longer belongs to the branch"
+        )));
+    }
+
+    let status = run_git(
+        &target,
+        &[
+            "--no-optional-locks",
+            "status",
+            "--porcelain=v1",
+            "-z",
+            "--no-renames",
+            "--untracked-files=all",
+            "--ignored=matching",
+            "--ignore-submodules=none",
+        ],
+    )?;
+    let files = status
+        .split('\0')
+        .filter_map(|entry| entry.get(3..).map(str::to_owned))
+        .collect();
+    let upstream = run_git(repo, &["for-each-ref", "--format=%(upstream)", &reference])?;
+    let base = run_git(repo, &["rev-parse", "--verify", "--quiet", upstream.trim()])
+        .map(|oid| oid.trim_end().to_owned())
+        .unwrap_or_else(|_| "HEAD".into());
+    let merged = run_git(
+        repo,
+        &[
+            "for-each-ref",
+            &format!("--merged={base}"),
+            "--format=%(refname)",
+            &reference,
+        ],
+    )?;
+    Ok(Some(BranchWorktreeDeletion {
+        path: path.into(),
+        head: head.ok_or_else(|| fail("Missing worktree HEAD"))?.into(),
+        files,
+        unmerged: !merged.lines().any(|name| name == reference),
+    }))
+}
+
+pub fn delete_branch_with_worktree(
+    repo: &Path,
+    branch: &str,
+    confirmed: &BranchWorktreeDeletion,
+) -> Result<(), GitError> {
+    // Recheck the checkout and paths so a stale confirmation cannot remove a different worktree.
+    if branch_worktree_deletion(repo, branch)?.as_ref() != Some(confirmed) {
+        return Err(fail(
+            "The worktree changed. Review the branch deletion again.",
+        ));
+    }
+    let mut args = vec!["worktree", "remove"];
+    if !confirmed.files.is_empty() {
+        args.push("--force");
+    }
+    args.extend(["--", &confirmed.path]);
+    run_git_mut(repo, &args)?;
+    super::mutation::delete_branch(repo, branch, confirmed.unmerged).map_err(|error| {
+        fail(format!(
+            "Worktree removed at {}. Branch deletion failed: {error}",
+            confirmed.path
+        ))
+    })
 }
 
 fn git_with_index(repo: &Path, index: &Path, args: &[&str]) -> Result<String, GitError> {
@@ -583,5 +725,84 @@ mod tests {
         assert_eq!(fs::read_to_string(path.join("file")).unwrap(), "base\n");
         assert!(open_worktree(&repo.0, "main", None).is_err());
         assert!(open_worktree(&repo.0, "missing", Some(Path::new("/"))).is_err());
+    }
+
+    #[test]
+    fn deletes_confirmed_dirty_worktree_and_merged_branch() {
+        let repo = Repo::new("delete_dirty_worktree");
+        repo.write("file", "base\n");
+        repo.write(".gitignore", "ignored/\n");
+        repo.commit();
+        let path = repo.0.join("linked tree");
+        repo.git(&["worktree", "add", "-b", "topic", path.to_str().unwrap()]);
+        fs::write(path.join("file"), "local change\n").unwrap();
+        fs::write(path.join("new file"), "untracked\n").unwrap();
+        fs::create_dir(path.join("ignored")).unwrap();
+        fs::write(path.join("ignored/cache"), "ignored\n").unwrap();
+
+        assert!(super::super::mutation::delete_branch(&repo.0, "topic", false).is_err());
+        let confirmed = branch_worktree_deletion(&repo.0, "topic").unwrap().unwrap();
+        assert_eq!(confirmed.files, ["file", "new file", "ignored/"]);
+        assert!(!confirmed.unmerged);
+        assert!(path.exists());
+        delete_branch_with_worktree(&repo.0, "topic", &confirmed).unwrap();
+        assert!(!path.exists());
+        assert!(repo.git(&["branch", "--list", "topic"]).is_empty());
+        assert_eq!(repo.read("file"), "base\n");
+        assert_eq!(
+            repo.git(&[
+                "for-each-ref",
+                "--count=1",
+                "--format=%(objectname)",
+                "refs/gitstream/deleted-branches"
+            ])
+            .trim(),
+            confirmed.head
+        );
+    }
+
+    #[test]
+    fn leaves_branch_and_worktree_on_changed_preview_or_remove_failure() {
+        let repo = Repo::new("refuse_worktree_delete");
+        repo.write("file", "base\n");
+        repo.commit();
+        let path = repo.0.join("linked tree");
+        let path_arg = path.to_str().unwrap();
+        repo.git(&["worktree", "add", "-b", "topic", path_arg]);
+
+        let clean = branch_worktree_deletion(&repo.0, "topic").unwrap().unwrap();
+        assert!(clean.files.is_empty());
+        fs::write(path.join("file"), "local change\n").unwrap();
+        assert!(delete_branch_with_worktree(&repo.0, "topic", &clean).is_err());
+        assert!(branch_worktree_deletion(&repo.0, "main").is_err());
+        assert!(branch_worktree_deletion(&path, "topic").is_err());
+
+        let dirty = branch_worktree_deletion(&repo.0, "topic").unwrap().unwrap();
+        repo.git(&["worktree", "lock", path_arg]);
+        let error = delete_branch_with_worktree(&repo.0, "topic", &dirty).unwrap_err();
+        assert!(error.to_string().contains("locked"), "{error}");
+        assert_eq!(
+            fs::read_to_string(path.join("file")).unwrap(),
+            "local change\n"
+        );
+        assert!(!repo.git(&["branch", "--list", "topic"]).is_empty());
+        repo.git(&["worktree", "unlock", path_arg]);
+    }
+
+    #[test]
+    fn warns_about_unmerged_worktree_branch_before_deleting() {
+        let repo = Repo::new("delete_unmerged_worktree");
+        repo.write("file", "base\n");
+        repo.commit();
+        let path = repo.0.join("linked tree");
+        repo.git(&["worktree", "add", "-b", "topic", path.to_str().unwrap()]);
+        run_git(&path, &["commit", "--allow-empty", "-qm", "topic only"]).unwrap();
+
+        let confirmed = branch_worktree_deletion(&repo.0, "topic").unwrap().unwrap();
+        assert!(confirmed.unmerged);
+        assert!(confirmed.files.is_empty());
+        delete_branch_with_worktree(&repo.0, "topic", &confirmed).unwrap();
+        assert!(!path.exists());
+        assert!(repo.git(&["branch", "--list", "topic"]).is_empty());
     }
 }

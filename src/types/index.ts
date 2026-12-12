@@ -65,6 +65,13 @@ export interface GraphLine {
   style: "straight" | "merge-left" | "merge-right" | "fork" | "tip";
 }
 
+export interface BranchWorktreeDeletion {
+  path: string;
+  head: string;
+  files: string[];
+  unmerged: boolean;
+}
+
 export interface BranchInfo {
   name: string;
   is_remote: boolean;

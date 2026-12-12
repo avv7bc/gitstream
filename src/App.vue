@@ -658,6 +658,7 @@ function onMouseUp() {
             @tags-changed="refreshAll()"
             @create-tag="openAddTag(null)"
             @worktree-created="repositoriesPanelRef?.registerAndOpenWorktree($event)"
+            @worktree-removed="repositoriesPanelRef?.unregisterWorktree($event)"
           />
         </div>
       </aside>

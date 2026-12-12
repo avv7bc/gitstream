@@ -15,7 +15,7 @@ import CreateBranchDialog from "@/components/dialogs/CreateBranchDialog.vue";
 import RemoteDialog from "@/components/dialogs/RemoteDialog.vue";
 import SetUpstreamDialog from "@/components/dialogs/SetUpstreamDialog.vue";
 import RefIcon from "@/components/RefIcon.vue";
-import type { BranchInfo, TagInfo, StashEntry, RemoteInfo, TagSyncState } from "@/types";
+import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, RemoteInfo, TagSyncState } from "@/types";
 import { useI18n } from "@/composables/useI18n";
 const { i18n } = useI18n();
 
@@ -32,6 +32,7 @@ const emit = defineEmits<{
   tagsChanged: [];
   createTag: [];
   worktreeCreated: [path: string];
+  worktreeRemoved: [path: string];
 }>();
 const { repoPath, repoInfo } = useRepo();
 
@@ -197,12 +198,21 @@ function resolveRemoteFor(branch: BranchInfo): string {
 }
 
 // --- Actions ---
-const showDeleteConfirm = ref(false);
-const showForceDeleteConfirm = ref(false);
 const showRenameDialog = ref(false);
 const targetBranch = ref<BranchInfo | null>(null);
-const targetBranches = ref<BranchInfo[]>([]);
-const notMergedBranches = ref<BranchInfo[]>([]);
+type BranchDeleteTarget = { name: string; worktree: BranchWorktreeDeletion | null };
+type BranchDeletePlan = { repo: string; targets: BranchDeleteTarget[] };
+const deletePlan = ref<BranchDeletePlan | null>(null);
+const forceDeletePlan = ref<BranchDeletePlan | null>(null);
+const deleteBusy = ref(false);
+const worktreeDeleteErrors = ref<string[]>([]);
+const worktreeTargets = computed(() => deletePlan.value?.targets.filter((target) => target.worktree) ?? []);
+
+watch(repoPath, () => {
+  deletePlan.value = null;
+  forceDeletePlan.value = null;
+  worktreeDeleteErrors.value = [];
+});
 
 const openingWorktree = ref(false);
 async function handleOpenWorktreeCtx() {
@@ -309,54 +319,58 @@ async function confirmRename(newName: string) {
   targetBranch.value = null;
 }
 
-function handleDeleteCtx() {
-  targetBranches.value = [...deletableBranches.value];
+async function handleDeleteCtx() {
+  const repo = repoPath.value;
+  const branches = deletableBranches.value.map((branch) => branch.name);
   closeCtxMenu();
-  if (!targetBranches.value.length) return;
-  showDeleteConfirm.value = true;
-}
-
-async function confirmDelete() {
-  const targets = targetBranches.value;
-  showDeleteConfirm.value = false;
-  if (!targets.length) return;
-  const errors: string[] = [];
-  const notMerged: BranchInfo[] = [];
-  for (const b of targets) {
-    try {
-      await deleteBranch(b.name, false);
-    } catch (e) {
-      if (String(e).includes("not fully merged")) notMerged.push(b);
-      else errors.push(`${b.name}: ${e}`);
-    }
-  }
-  if (errors.length) logError(`Delete failed:\n${errors.join("\n")}`);
-  emit("branchesChanged");
-  if (notMerged.length) {
-    notMergedBranches.value = notMerged;
-    showForceDeleteConfirm.value = true;
-  } else {
-    targetBranches.value = [];
-    clearSelection();
+  if (!repo || !branches.length || deleteBusy.value) return;
+  deleteBusy.value = true;
+  try {
+    const targets = await Promise.all(branches.map(async (name) => ({
+      name,
+      worktree: await invoke<BranchWorktreeDeletion | null>("get_branch_worktree_deletion", {
+        repoPath: repo, branch: name,
+      }),
+    })));
+    if (repoPath.value === repo) deletePlan.value = { repo, targets };
+  } catch (error) {
+    logError(String(error));
+    if (repoPath.value === repo) worktreeDeleteErrors.value = [String(error)];
+  } finally {
+    deleteBusy.value = false;
   }
 }
 
-async function confirmForceDelete() {
-  const targets = notMergedBranches.value;
-  showForceDeleteConfirm.value = false;
+async function executeBranchDeletion(plan: BranchDeletePlan, force: boolean) {
+  if (repoPath.value !== plan.repo || deleteBusy.value) return;
+  deleteBusy.value = true;
+  deletePlan.value = null;
+  forceDeletePlan.value = null;
   const errors: string[] = [];
-  for (const b of targets) {
-    try {
-      await deleteBranch(b.name, true);
-    } catch (e) {
-      errors.push(`${b.name}: ${e}`);
+  const worktreeErrors: string[] = [];
+  const notMerged: BranchDeleteTarget[] = [];
+  try {
+    for (const target of plan.targets) {
+      try {
+        await deleteBranch(plan.repo, target.name, force, target.worktree);
+        if (target.worktree) emit("worktreeRemoved", target.worktree.path);
+      } catch (error) {
+        const detail = `${target.name}: ${error}`;
+        if (target.worktree) worktreeErrors.push(detail);
+        else if (!force && String(error).includes("not fully merged")) notMerged.push(target);
+        else errors.push(detail);
+      }
     }
+  } finally {
+    deleteBusy.value = false;
   }
-  if (errors.length) logError(`Delete failed:\n${errors.join("\n")}`);
+  const failures = [...errors, ...worktreeErrors];
+  if (failures.length) logError(`Delete failed:\n${failures.join("\n")}`);
+  if (repoPath.value !== plan.repo) return;
   emit("branchesChanged");
-  notMergedBranches.value = [];
-  targetBranches.value = [];
-  clearSelection();
+  worktreeDeleteErrors.value = worktreeErrors;
+  if (notMerged.length) forceDeletePlan.value = { repo: plan.repo, targets: notMerged };
+  else clearSelection();
 }
 
 // --- Tag context menu ---
@@ -1179,27 +1193,58 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
       </ConfirmDialog>
 
       <ConfirmDialog
-        v-if="showDeleteConfirm && targetBranches.length"
-        :message="targetBranches.length > 1
-          ? `Delete ${targetBranches.length} local branches?`
-          : `Delete local branch '${targetBranches[0].name}'?`"
-        :items="targetBranches.length > 1 ? targetBranches.map((b) => b.name) : undefined"
-        confirm-label="Delete"
+        v-if="deletePlan"
+        :message="worktreeTargets.length
+          ? i18n.branches.deleteWorktreeQuestion
+          : deletePlan.targets.length > 1
+            ? `Delete ${deletePlan.targets.length} local branches?`
+            : `Delete local branch '${deletePlan.targets[0].name}'?`"
+        :items="deletePlan.targets.length > 1 ? deletePlan.targets.map((target) => target.name) : undefined"
+        :confirm-label="worktreeTargets.length
+          ? deletePlan.targets.length === 1 ? i18n.branches.deleteWithWorktree : i18n.branches.deleteWithWorktrees
+          : 'Delete'"
+        :cancel-label="worktreeTargets.length ? i18n.branches.cancelWorktreeDeletion : undefined"
         danger
-        @close="showDeleteConfirm = false; targetBranches = []"
-        @confirm="confirmDelete"
-      />
+        @close="deletePlan = null"
+        @confirm="executeBranchDeletion(deletePlan, false)"
+      >
+        <div v-if="worktreeTargets.length" class="worktree-delete-preview">
+          <section v-for="{ name, worktree } in worktreeTargets" :key="name">
+            <template v-if="worktree">
+              <strong>{{ name }}</strong>
+              <p class="worktree-delete-path">{{ worktree.path }}</p>
+              <p v-if="worktree.unmerged">{{ i18n.branches.deleteWorktreeUnmerged }}</p>
+              <p>{{ worktree.files.length ? i18n.branches.deleteWorktreeChanges : i18n.branches.deleteWorktreeClean }}</p>
+              <ul v-if="worktree.files.length">
+                <li v-for="file in worktree.files" :key="file">{{ file }}</li>
+              </ul>
+            </template>
+          </section>
+        </div>
+      </ConfirmDialog>
 
       <ConfirmDialog
-        v-if="showForceDeleteConfirm && notMergedBranches.length"
-        :message="notMergedBranches.length > 1
-          ? `${notMergedBranches.length} branches are not fully merged. Force delete anyway?`
-          : `Branch '${notMergedBranches[0].name}' is not fully merged. Force delete anyway?`"
-        :items="notMergedBranches.length > 1 ? notMergedBranches.map((b) => b.name) : undefined"
+        v-if="worktreeDeleteErrors.length"
+        :message="i18n.branches.deleteWorktreeFailed"
+        cancel-label=""
+        @close="worktreeDeleteErrors = []"
+        @confirm="worktreeDeleteErrors = []"
+      >
+        <ul class="worktree-delete-preview" role="alert">
+          <li v-for="error in worktreeDeleteErrors" :key="error">{{ error }}</li>
+        </ul>
+      </ConfirmDialog>
+
+      <ConfirmDialog
+        v-if="forceDeletePlan && !worktreeDeleteErrors.length"
+        :message="forceDeletePlan.targets.length > 1
+          ? `${forceDeletePlan.targets.length} branches are not fully merged. Force delete anyway?`
+          : `Branch '${forceDeletePlan.targets[0].name}' is not fully merged. Force delete anyway?`"
+        :items="forceDeletePlan.targets.length > 1 ? forceDeletePlan.targets.map((target) => target.name) : undefined"
         confirm-label="Force Delete"
         danger
-        @close="showForceDeleteConfirm = false; notMergedBranches = []; targetBranches = []"
-        @confirm="confirmForceDelete"
+        @close="forceDeletePlan = null"
+        @confirm="executeBranchDeletion(forceDeletePlan, true)"
       />
 
       <RenameBranchDialog
@@ -1402,6 +1447,33 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
 </template>
 
 <style scoped>
+.worktree-delete-preview {
+  display: grid;
+  gap: 12px;
+  max-height: 280px;
+  overflow: auto;
+  margin: 8px 0 0;
+  padding: 8px;
+  background: var(--bg-tertiary);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius);
+  font-size: var(--font-size-sm);
+  overflow-wrap: anywhere;
+}
+
+.worktree-delete-preview p {
+  margin: 4px 0;
+}
+
+.worktree-delete-preview ul {
+  margin: 4px 0;
+  padding-inline-start: 18px;
+}
+
+.worktree-delete-preview li,
+.worktree-delete-path {
+  white-space: pre-wrap;
+}
 .panel-title-bar {
   display: flex;
   align-items: center;
