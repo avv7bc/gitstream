@@ -638,6 +638,8 @@ pub fn do_checkout_remote(
         .map_err(|e| e.to_string())
 }
 
+// Аргументы — IPC-параметры invoke("do_fetch", {...}) из фронтенда.
+#[allow(clippy::too_many_arguments)]
 #[tauri::command]
 pub async fn do_fetch(
     app: tauri::AppHandle,
