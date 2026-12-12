@@ -123,12 +123,27 @@ pub fn confirm_target(repo: &Path, expected: &PullTarget) -> Result<(), GitError
 }
 
 fn ensure_no_operation(repo: &Path) -> Result<(), GitError> {
-    if query::repo_state(repo)? != "clean"
-        || !run_git(repo, &["ls-files", "--unmerged", "-z"])?.is_empty()
-    {
-        return Err(error("Finish or abort the current Git operation first."));
+    let state = query::repo_state(repo)?;
+    let unmerged = !run_git(repo, &["ls-files", "--unmerged", "-z"])?.is_empty();
+    if state == "clean" && !unmerged {
+        return Ok(());
     }
-    Ok(())
+    let operation = match state.as_str() {
+        "merging" => "A merge",
+        "rebasing" => "A rebase",
+        "cherry-picking" => "A cherry-pick",
+        "reverting" => "A revert",
+        _ => "",
+    };
+    Err(error(match (operation, unmerged) {
+        ("", _) => "Unresolved conflicts remain in the index. Resolve them first.".to_string(),
+        (op, true) => format!("{op} is in progress with unresolved conflicts. Resolve them, then Continue or Abort."),
+        // Без конфликтов: обычно прошлый коммит операции отклонил Git-хук
+        // (pre-commit / commit-msg) — его вывод выше в Git output.
+        (op, false) => format!(
+            "{op} is still in progress (no conflicts). Its commit did not complete, often because a Git hook failed. Use Continue or Abort."
+        ),
+    }))
 }
 
 fn outcome(

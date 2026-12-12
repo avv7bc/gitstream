@@ -59,10 +59,41 @@ pub fn classify_git_error(stderr: &str) -> GitError {
         GitError::MergeConflict
     } else if s.contains("not a git repository") {
         GitError::RepoNotFound("Directory is not a git repository".into())
+    } else if is_missing_program(&s) {
+        // Подсказка попадает в сам текст ошибки: поле hint в UI не выводится.
+        GitError::CommandFailed {
+            message: format!("{}\n\n{MISSING_PROGRAM_HINT}", stderr.trim()),
+            hint: None,
+        }
     } else {
         GitError::CommandFailed {
             message: stderr.trim().to_string(),
             hint: None,
         }
+    }
+}
+
+const MISSING_PROGRAM_HINT: &str =
+    "A Git hook could not find a program it needs (for example node/npx). \
+Make sure it is available in the PATH of your login shell and restart GitStream.";
+
+/// Хук (husky, lefthook, pre-commit…) не нашёл интерпретатор/утилиту: exit 127.
+/// Признаки не зависят от локали, кроме англ. «command not found».
+fn is_missing_program(lower_stderr: &str) -> bool {
+    lower_stderr.contains("/usr/bin/env: ")
+        || lower_stderr.contains("exit status 127")
+        || lower_stderr.contains("command not found")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hook_with_missing_node_gets_path_hint() {
+        let stderr = "/usr/bin/env: \u{ab}node\u{bb}: No such file\nexit status 127\nNot committing merge; use 'git commit' to complete the merge.";
+        let msg = classify_git_error(stderr).to_string();
+        assert!(msg.contains("exit status 127"), "{msg}");
+        assert!(msg.ends_with(MISSING_PROGRAM_HINT), "{msg}");
     }
 }

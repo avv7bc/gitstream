@@ -1090,10 +1090,11 @@ dependencies = [
 
 [[package]]
 name = "gitstream"
-version = "1.2.2"
+version = "1.2.3"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.2.17",
+ "libc",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

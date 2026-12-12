@@ -1,6 +1,6 @@
 [package]
 name = "gitstream"
-version = "1.2.2"
+version = "1.2.3"
 edition = "2021"
 license = "MIT"
 
@@ -18,3 +18,6 @@ base64 = "0.22"
 getrandom = "0.2"
 tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "process", "io-util"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

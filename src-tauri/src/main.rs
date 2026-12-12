@@ -5,6 +5,7 @@ mod askpass;
 mod commands;
 mod git;
 mod settings;
+mod shell_env;
 
 fn main() {
     // Если нас запустил git как GIT_ASKPASS/SSH_ASKPASS — обрабатываем запрос и
@@ -12,6 +13,10 @@ fn main() {
     if askpass::maybe_run_askpass() {
         return;
     }
+
+    // Git-хуки (husky/lefthook → node) должны видеть тот же PATH, что и в
+    // терминале, даже если приложение запущено из меню.
+    shell_env::inherit_login_path();
 
     #[cfg(target_os = "linux")]
     {
