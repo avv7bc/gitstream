@@ -14,8 +14,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # deb/rpm используют системный WebKitGTK — собираем на старой базе,
+          # чтобы пакеты ставились и на Ubuntu 22.04 / Mint 21.
           - platform: ubuntu-22.04
-            bundles: deb,appimage,rpm
+            bundles: deb,rpm
             deps: |
               sudo apt-get update
               sudo apt-get install -y \
@@ -26,6 +28,22 @@ jobs:
                 libayatana-appindicator3-dev \
                 librsvg2-dev \
                 rpm
+          # AppImage везёт WebKitGTK с собой: на 22.04 это 2.50, который рисует
+          # текст заметно жирнее системного 2.52 (Skia-сглаживание). Сборка на
+          # 24.04 даёт тот же движок, что и в актуальных дистрибутивах.
+          - platform: ubuntu-24.04
+            bundles: appimage
+            deps: |
+              sudo apt-get update
+              sudo apt-get install -y \
+                libwebkit2gtk-4.1-dev \
+                build-essential \
+                libxdo-dev \
+                libssl-dev \
+                libayatana-appindicator3-dev \
+                librsvg2-dev \
+                libfuse2t64 \
+                file
           - platform: macos-latest
             bundles: dmg,app
             deps: echo "no extra deps"
@@ -56,8 +74,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             src-tauri/target
-          key: ${{ runner.os }}-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
-          restore-keys: ${{ runner.os }}-cargo-
+          # Ключ по платформе: 22.04 и 24.04 оба Linux, но target/ несовместим (glibc).
+          key: ${{ matrix.platform }}-cargo-${{ hashFiles('src-tauri/Cargo.lock') }}
+          restore-keys: ${{ matrix.platform }}-cargo-
 
       - run: npm ci
 

@@ -140,7 +140,9 @@ chmod +x ~/appimage/GitStream_*_amd64.AppImage
 ~/appimage/GitStream_*_amd64.AppImage
 ```
 
-On Ubuntu 24.04+ install FUSE 2 if the AppImage does not start: `sudo apt install libfuse2t64`.
+The AppImage targets Ubuntu 24.04 / Linux Mint 22 and newer (it bundles the same WebKitGTK as these systems, so text renders identically). On older distributions use the `.deb` / `.rpm` package.
+
+Install FUSE 2 if the AppImage does not start: `sudo apt install libfuse2t64`.
 
 The features above describe the `v1.2.0` source. To build that version, check out the tag before installing dependencies. [v1.2.0 source](https://github.com/avv7bc/gitstream/tree/v1.2.0)
 

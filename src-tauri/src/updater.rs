@@ -269,7 +269,13 @@ pub async fn download() -> Result<(), String> {
                 .to_path_buf();
             let part = dir.join(format!(".{}.part", asset.name));
             fetch(&asset, &part).await?;
-            install_appimage(&part, &current, &dir.join(&asset.name))?
+            let target = install_appimage(&part, &current, &dir.join(&asset.name))?;
+            // Ярлык меню — здесь, а не в install_appimage: та покрыта
+            // юнит-тестом и не должна трогать настоящий ~/.local/share.
+            if target != current {
+                crate::desktop_entry::point_to(&target);
+            }
+            target
         }
         InstallKind::Deb | InstallKind::Rpm => {
             let dir = cache_dir().ok_or("Cache folder is unknown.")?;
@@ -395,7 +401,6 @@ fn install_appimage(part: &Path, current: &Path, named: &Path) -> Result<PathBuf
         format!("Could not place {}: {e}", target.display())
     })?;
     if target != current {
-        crate::desktop_entry::point_to(&target);
         let _ = std::fs::remove_file(current);
     }
     Ok(target)
