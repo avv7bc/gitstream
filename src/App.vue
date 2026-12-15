@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted, provide } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import AppToolbar from "./components/AppToolbar.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
@@ -52,7 +52,7 @@ import { useI18n } from "./composables/useI18n";
 import { useSync } from "./composables/useSync";
 import { toggleLog, logError, logNotice } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
-import { LAYOUTS, GRAPH_API, LAYOUT_HOOKS, type LayoutAction } from "@/layouts";
+import { LAYOUTS, type LayoutAction } from "@/layouts";
 
 const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo } = useRepo();
 const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
@@ -220,7 +220,7 @@ async function doReword(message: string) {
   } catch (e) {
     logError(String(e));
   } finally {
-    focusMain();
+    graphRef.value?.focus();
   }
 }
 
@@ -478,7 +478,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "k" || e.key === "K" || e.code === "KeyK")) {
     e.preventDefault();
-    if (repoPath.value) requestCommit();
+    if (repoPath.value) showCommitDialog.value = true;
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "g" || e.key === "G" || e.code === "KeyG")) {
     e.preventDefault();
@@ -549,36 +549,10 @@ onUnmounted(() => {
 // Размеры панелей и ручки resize живут в компонентах раскладок (src/layouts).
 const { layout } = useSkin();
 const layoutComponent = computed(() => LAYOUTS[layout.value]);
-provide(GRAPH_API, {
-  openContextMenu: (oid, x, y) => graphRef.value?.openContextMenu(oid, x, y),
-  focus: () => graphRef.value?.focus(),
-});
-
-// Раскладка может перехватить запрос коммита и возврат фокуса своими
-// элементами (дорожки Workbench, река Riverline) — см. LAYOUT_HOOKS.
-let commitHandler: (() => boolean) | null = null;
-let focusHandler: (() => boolean) | null = null;
-provide(LAYOUT_HOOKS, {
-  setCommitHandler: (fn) => { commitHandler = fn; },
-  setFocusHandler: (fn) => { focusHandler = fn; },
-});
-
-
-/** Общий запрос коммита: раскладка может обработать его сама, иначе — диалог. */
-function requestCommit() {
-  if (commitHandler?.()) return;
-  showCommitDialog.value = true;
-}
-
-/** Вернуть фокус на основную навигацию (граф или элемент раскладки). */
-function focusMain() {
-  if (focusHandler?.()) return;
-  graphRef.value?.focus();
-}
 
 function onLayoutAction(action: LayoutAction) {
   switch (action) {
-    case "commit": requestCommit(); break;
+    case "commit": showCommitDialog.value = true; break;
     case "discard": showDiscardDialog.value = true; break;
     case "push": handlePushRequest("origin", false); break;
     case "pull": openPullDialog(); break;
@@ -598,7 +572,7 @@ function onLayoutAction(action: LayoutAction) {
   <div class="app-layout">
     <!-- Toolbar -->
     <AppToolbar
-      @commit="requestCommit()"
+      @commit="showCommitDialog = true"
       @push="handlePushRequest('origin', false)"
       @pull="openPullDialog()"
       @fetch="handleToolbarFetch"
@@ -617,7 +591,7 @@ function onLayoutAction(action: LayoutAction) {
     <!-- Main body: раскладка панелей задаётся скином (src/layouts) -->
     <component
       :is="layoutComponent"
-      @commit="requestCommit()"
+      @commit="showCommitDialog = true"
       @discard="showDiscardDialog = true"
       @action="onLayoutAction"
     >
@@ -639,7 +613,7 @@ function onLayoutAction(action: LayoutAction) {
       <template #graph>
         <CommitGraph
           ref="graphRef"
-          @commit="requestCommit()"
+          @commit="showCommitDialog = true"
           @discard="showDiscardDialog = true"
           @create-tag="openAddTag($event)"
           @changed="refreshAll()"

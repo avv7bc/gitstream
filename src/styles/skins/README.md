@@ -8,7 +8,7 @@
 
 - Реестр — `src/skins/registry.ts` (id, раскладка, вариант по умолчанию, превью).
 - `useSkin()` (`src/composables/useSkin.ts`) ставит на `<html>`:
-  - `data-skin="<id>"` — `default | fjord | focus | moss | riverline | workbench`;
+  - `data-skin="<id>"` — `default | fjord | focus`;
   - `data-skin-variant="light|dark"` — уже разрешённый вариант (system → по ОС);
   - `data-theme` в не-Default скинах = `light`/`dark` по варианту (цветовые
     темы работают только в Default).
@@ -32,9 +32,6 @@
    |---|---|---|
    | fjord | Manrope | JetBrains Mono |
    | focus | Geist | Geist Mono |
-   | moss | Nunito Sans | Fira Code |
-   | riverline | Golos Text | JetBrains Mono |
-   | workbench | Onest | IBM Plex Mono |
 
    Задавайте `--font-sans` / `--font-mono` под `:root[data-skin="<id>"]`.
    Если пользователь выбрал шрифт в настройках, он пишется inline-стилем на

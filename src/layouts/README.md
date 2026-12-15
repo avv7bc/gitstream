@@ -32,35 +32,17 @@
 | `discard` | открыть диалог Discard |
 | `action` | `LayoutAction` (index.ts): push, pull, fetch, checkout, stash, create-branch, create-tag, settings, stats, refresh, commit, discard |
 
-## API графа
-
-`inject(GRAPH_API)` (`index.ts`) — `openContextMenu(oid, x, y)` и `focus()` у
-CommitGraph, для собственных элементов раскладки (например, правый клик по реке).
-
-## Хуки раскладки
-
-`inject(LAYOUT_HOOKS)` (`index.ts`):
-- `setCommitHandler(fn)` — перехват общего запроса коммита (Ctrl+K, Commit в
-  тулбаре, двойной клик по Working Tree). `fn()` возвращает true, если раскладка
-  обработала запрос сама (например, фокус в форму коммита), иначе App открывает
-  диалог коммита.
-- `setFocusHandler(fn)` — куда вернуть фокус после reword/squash (по умолчанию —
-  список коммитов). Регистрировать в `onMounted`, снимать `null` в `onUnmounted`.
-
 ## Хуки для стилей в общих компонентах
 
 - CommitGraph: строки `.graph-row.unpushed / .is-head / .is-merge`; линии
   `path.lane-path` (+ `.lane-unpushed` у линий, входящих в незапушенный коммит);
-  узел `circle.graph-node` (+ `.is-unpushed / .is-head / .is-merge`); скрытая
-  альтернативная форма узла `path.graph-bud` (те же модификаторы); CSS-переменные
-  на `:root`: `--graph-node-fill` (заливка полого узла), `--graph-lane-step`
-  (шаг колонок, px, 6–40, по умолчанию 14), `--graph-curve: organic` (плавные
-  S-кривые). Высота строки графа (24px) фиксирована — от неё зависит виртуальный список.
+  узел `circle.graph-node` (+ `.is-unpushed / .is-head / .is-merge`); CSS-переменная
+  на `:root` `--graph-node-fill` (заливка полого узла). Высота строки графа (24px)
+  фиксирована — от неё зависит виртуальный список.
 - FileList: `data-state` на `.file-item`, `.state-badge`, `.state-text`
   (FileState; у файлов коммита `modified|unchanged`) и на `.state-filter`
   (`modified|staged|untracked|conflicted`).
-- SyncToast: `.toast-btn.recommended`, `.toast-btn-label`, `.toast-btn-detail`
-  (пояснение, по умолчанию скрыто).
+- SyncToast: `.toast-btn.recommended`, `.toast-btn-label`.
 - CommitDetails: `.commit-subject` / `.commit-body`; сводка рабочей копии
   `.wt-summary` (`.wt-summary-title`, `.wt-ahead`, `.wt-behind`, `.wt-count`).
 - AppToolbar: `.toolbar-brand` (`.toolbar-brand-mark`, `.toolbar-brand-name`),
@@ -75,5 +57,5 @@ localStorage. У каждой раскладки свой ключ (`gitstream-l
 
 ## Раскладки
 
-- `ClassicLayout.vue` — Default, Fjord, Moss.
-- `FocusLayout.vue`, `WorkbenchLayout.vue`, `RiverlineLayout.vue` — свои.
+- `ClassicLayout.vue` — Default, Fjord.
+- `FocusLayout.vue` — своя (иконочная рейка, выдвижной навигатор, diff-лист).

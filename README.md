@@ -100,16 +100,13 @@ A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individu
 - **Esc** — close only the topmost dialog/window
 
 ### Skins
-Six skins change the whole look of the app — palette, fonts, panel shapes and, for some, the panel layout. Pick one in **Settings → Appearance: Skin**; every skin except Default has its own light and dark variant (or follows the OS).
+Skins change the whole look of the app — palette, fonts, panel shapes and, for Focus, the panel layout. Pick one in **Settings → Appearance: Skin**; every skin except Default has its own light and dark variant (or follows the OS).
 
 ![GitStream skins](docs/skins.jpg)
 
 - **Default** — the classic GitStream interface with all color themes
 - **Fjord** — frosted panel islands over a misty fjord, icy teal accent
 - **Focus** — minimal chrome: icon rail with a slide-out navigator (**Ctrl+B**), diff as a bottom sheet, command palette (**Ctrl+P**) for actions, branches, commits and files
-- **Moss** — calm forest tones for long sessions, a commit graph of twigs and buds
-- **Riverline** — the history flows left to right as a river along a time axis, with a minimap; details, files and diff below; the classic commit list slides out on demand
-- **Workbench** — built around the commit: drag file cards between **Changed → Staged → Commit** lanes, with a 50/72 subject ruler, Amend and Commit & Push
 
 ### Interface
 - Toolbar with **Repository▾**, **Local▾**, **Branch▾** dropdown menus and color-coded Pull/Fetch (greenish) / Push (reddish) buttons in the center

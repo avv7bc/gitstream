@@ -13,15 +13,12 @@
 
 import fjordPreview from "./previews/fjord.webp";
 import focusPreview from "./previews/focus.webp";
-import mossPreview from "./previews/moss.webp";
-import riverlinePreview from "./previews/riverline.webp";
-import workbenchPreview from "./previews/workbench.webp";
 import defaultPreview from "./previews/default.webp";
 
-export type SkinId = "default" | "fjord" | "focus" | "moss" | "riverline" | "workbench";
+export type SkinId = "default" | "fjord" | "focus";
 
 /** Раскладка панелей. classic — текущая (граф | детали+файлы, diff снизу). */
-export type SkinLayout = "classic" | "focus" | "workbench" | "riverline";
+export type SkinLayout = "classic" | "focus";
 
 /** Вариант скина, который выбирает пользователь. system — по теме ОС. */
 export type SkinVariantMode = "system" | "light" | "dark";
@@ -38,9 +35,6 @@ export const SKINS: readonly SkinDef[] = [
   { id: "default", layout: "classic", defaultVariant: "system", preview: defaultPreview },
   { id: "fjord", layout: "classic", defaultVariant: "dark", preview: fjordPreview },
   { id: "focus", layout: "focus", defaultVariant: "dark", preview: focusPreview },
-  { id: "moss", layout: "classic", defaultVariant: "dark", preview: mossPreview },
-  { id: "riverline", layout: "riverline", defaultVariant: "dark", preview: riverlinePreview },
-  { id: "workbench", layout: "workbench", defaultVariant: "light", preview: workbenchPreview },
 ];
 
 export const DEFAULT_SKIN: SkinId = "default";

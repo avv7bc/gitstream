@@ -58,8 +58,6 @@ async function onRemedy(r: Remedy) {
         @click="onRemedy(r)"
       >
         <span class="toast-btn-label">{{ remedyText(r).label }}</span>
-        <!-- Пояснение к решению: по умолчанию скрыто (оно в title), скины могут показать. -->
-        <small v-if="remedyText(r).detail" class="toast-btn-detail">{{ remedyText(r).detail }}</small>
       </button>
     </template>
   </ToastCard>

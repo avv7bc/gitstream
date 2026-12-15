@@ -55,8 +55,8 @@ src/                          # Vue.js frontend
 │   ├── RefIcon.vue           # Иконки веток/тегов/HEAD
 │   ├── toasts/               # Уведомления-тосты (правый нижний угол): ToastCard, Conflict/Pull/Sync/UpdateToast
 │   └── dialogs/              # Модальные диалоги (см. ниже)
-├── layouts/                  # Раскладки панелей скинов (Classic/Focus/Workbench/Riverline), README.md — контракт слотов и хуков
-├── skins/                    # Реестр скинов (registry.ts), превью, компоненты скинов (focus/, riverline/, workbench/)
+├── layouts/                  # Раскладки панелей скинов (Classic/Focus), README.md — контракт слотов и хуков
+├── skins/                    # Реестр скинов (registry.ts), превью, компоненты скинов (focus/)
 ├── dev/                      # Мок Tauri для запуска фронтенда в браузере (только dev, не попадает в prod)
 ├── composables/              # State management
 │   ├── useRepo.ts            # Текущий репозиторий
@@ -208,10 +208,10 @@ src-tauri/src/                # Rust backend
 
 ### Скины (2.0)
 - Скин = палитра (свои light/dark варианты) + шрифты (@fontsource, латиница+кириллица) + форма панелей + опционально раскладка. Выбор — Settings → Appearance: Skin (карточки с превью), вариант — «Appearance: Вариант скина»; цветовые темы (`data-theme`) работают только в Default
-- Скины: **Default** (прежний интерфейс), **Fjord** (матовые острова), **Focus** (иконочная рейка, выдвижной навигатор, diff-лист, палитра Ctrl+P), **Moss** (лесные тона, граф-«веточки»), **Riverline** (горизонтальный граф-река по оси времени + мини-карта, выдвижной «Список»), **Workbench** (дорожки Изменено → Подготовлено → Коммит с drag-and-drop)
+- Скины: **Default** (прежний интерфейс), **Fjord** (матовые острова), **Focus** (иконочная рейка, выдвижной навигатор, diff-лист, палитра Ctrl+P)
 - `useSkin` ставит `data-skin`/`data-skin-variant` на `<html>`, выбор в localStorage (`gitstream-skin`, `gitstream-skin-variant:<id>`); `?skin=&variant=` — только в dev
-- CSS скина — только под `:root[data-skin="<id>"]` (`src/styles/skins/README.md`); App.vue передаёт панели слотами в `<component :is="LAYOUTS[layout]">` (`src/layouts/README.md`): события `commit`/`discard`/`action`, `GRAPH_API` (контекстное меню графа), `LAYOUT_HOOKS` (перехват запроса коммита и возврата фокуса)
-- Хуки для стилей в общих компонентах: классы строк/узлов/линий графа, CSS-переменные `--graph-lane-step`/`--graph-curve`/`--graph-node-fill`/`--lane-1..6`, `data-state` в FileList, `.toolbar-brand`, сводка рабочей копии в CommitDetails
+- CSS скина — только под `:root[data-skin="<id>"]` (`src/styles/skins/README.md`); App.vue передаёт панели слотами в `<component :is="LAYOUTS[layout]">` (`src/layouts/README.md`): события `commit`/`discard`/`action`
+- Хуки для стилей в общих компонентах: классы строк/узлов/линий графа, CSS-переменные `--graph-node-fill`/`--lane-1..6`, `data-state` в FileList, `.toolbar-brand`, сводка рабочей копии в CommitDetails
 - Шрифты в настройках: пустое значение = «шрифт скина»; явный выбор перекрывает скин
 - Dev: `npm run dev` в браузере → мок Tauri (`src/dev/`) с репозиторием-образцом; `?preset=`/`?act=` — сценарии; `scripts/skin-shot.sh <port> <skin> <variant> <out.png> [preset]` — скриншоты headless Chrome
 

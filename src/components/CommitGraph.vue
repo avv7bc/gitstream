@@ -1,12 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useLog } from "@/composables/useLog";
 import { logError } from "@/composables/useProgress";
 import { useBranches } from "@/composables/useBranches";
 import RefIcon from "@/components/RefIcon.vue";
 import { useFiles } from "@/composables/useFiles";
 import { useRepo } from "@/composables/useRepo";
-import { useSkin } from "@/composables/useSkin";
 import type { RefLabel, GraphLine } from "@/types";
 import { highlight } from "@/utils/highlight";
 import { filterCommits } from "@/utils/commitFilter";
@@ -29,22 +28,7 @@ function isCurrentBranchRow(c: { refs: { kind: string }[] }): boolean {
 // Цвета lane — токены --lane-1..6 (main.css); скины переопределяют их отдельно
 // от семантических --blue/--green, по умолчанию это те же цвета.
 const GRAPH_PALETTE = ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6"];
-// Шаг lane и форма кривых настраиваются скином через CSS-переменные на :root:
-//   --graph-lane-step: <px>   — расстояние между колонками lane (по умолчанию 14);
-//   --graph-curve: organic    — плавные S-кривые на всю высоту строки вместо коротких дуг.
-// Читаются при монтировании и при смене скина.
-const DEFAULT_COL_W = 14;
-const graphColStep = ref(DEFAULT_COL_W);
-const organicCurves = ref(false);
-function readGraphGeometry() {
-  const cs = getComputedStyle(document.documentElement);
-  const step = parseFloat(cs.getPropertyValue("--graph-lane-step"));
-  graphColStep.value = Number.isFinite(step) && step >= 6 && step <= 40 ? step : DEFAULT_COL_W;
-  organicCurves.value = cs.getPropertyValue("--graph-curve").trim() === "organic";
-}
-const { skin: activeSkin, resolvedVariant: activeSkinVariant } = useSkin();
-watch([activeSkin, activeSkinVariant], () => nextTick(readGraphGeometry));
-onMounted(readGraphGeometry);
+const GRAPH_COL_W = 14;
 const GRAPH_PAD = 8;
 const GRAPH_ROW_H = 24;
 // Кап видимых lane (аналог --graph-lane-limit в git log --graph): колонки за
@@ -53,7 +37,7 @@ const GRAPH_ROW_H = 24;
 const MAX_VISIBLE_LANES = 10;
 
 function laneX(c: number): number {
-  return GRAPH_PAD + Math.min(c, MAX_VISIBLE_LANES) * graphColStep.value;
+  return GRAPH_PAD + Math.min(c, MAX_VISIBLE_LANES) * GRAPH_COL_W;
 }
 function laneClipped(c: number): boolean {
   return c > MAX_VISIBLE_LANES;
@@ -75,17 +59,10 @@ function linePath(l: GraphLine, topRow = false): string {
     return `M ${x1} ${mid} L ${x1} ${GRAPH_ROW_H}`;
   }
   if (l.style === "fork") {
-    if (organicCurves.value) {
-      const h = GRAPH_ROW_H - mid;
-      return `M ${x1} ${mid} C ${x1} ${mid + h * 0.55} ${x2} ${mid + h * 0.45} ${x2} ${GRAPH_ROW_H}`;
-    }
     const cy = (mid + GRAPH_ROW_H) / 2;
     return `M ${x1} ${mid} C ${x1} ${cy} ${x2} ${cy} ${x2} ${GRAPH_ROW_H}`;
   }
   if (topRow) return "";
-  if (organicCurves.value) {
-    return `M ${x1} 0 C ${x1} ${mid * 0.55} ${x2} ${mid * 0.45} ${x2} ${mid}`;
-  }
   const cy = mid / 2;
   return `M ${x1} 0 C ${x1} ${cy} ${x2} ${cy} ${x2} ${mid}`;
 }
@@ -110,11 +87,7 @@ watch(
   },
   { immediate: true }
 );
-// Минимум ширины масштабируется с шагом lane (--graph-lane-step): у компактного
-// графа узкая колонка, у обычного — прежние 80px.
-const graphColW = computed(() =>
-  Math.max(Math.round((80 * graphColStep.value) / DEFAULT_COL_W), laneX(graphMaxColSeen.value) + 16)
-);
+const graphColW = computed(() => Math.max(80, laneX(graphMaxColSeen.value) + 16));
 
 // Индекс HEAD-коммита в отфильтрованном списке: ищем по ref-у текущей
 // локальной ветки. С `git log --all` HEAD больше не обязательно сверху —
@@ -211,23 +184,6 @@ function onContextMenu(e: MouseEvent, oid: string) {
   e.preventDefault();
   ctxMenu.value = { x: e.clientX, y: e.clientY };
   ctxCommitOid.value = oid;
-}
-
-/** Открыть контекстное меню коммита программно (раскладки скинов, например река Riverline). */
-function openContextMenu(oid: string, x: number, y: number) {
-  // Как правый клик по невыделенной строке: меню работает с этим коммитом,
-  // а не со старым диапазоном (Squash и пр. смотрят на selectedOids).
-  if (!selectedOids.value.includes(oid)) {
-    rangeAnchor.value = oid;
-    selectedOids.value = oid === "__worktree__" ? [] : [oid];
-  }
-  ctxMenu.value = { x, y };
-  ctxCommitOid.value = oid;
-}
-
-/** Путь «почки» — альтернативная форма узла коммита (скрыта, включается скином). */
-function budPath(x: number, y: number, r: number): string {
-  return `M ${x} ${y - 1.25 * r} C ${x + 0.95 * r} ${y - 0.45 * r} ${x + r} ${y + 0.9 * r} ${x} ${y + r} C ${x - r} ${y + 0.9 * r} ${x - 0.95 * r} ${y - 0.45 * r} ${x} ${y - 1.25 * r} Z`;
 }
 
 function closeCtxMenu() {
@@ -479,7 +435,7 @@ onUnmounted(() => {
   infiniteIO = null;
 });
 
-defineExpose({ focus: () => graphBodyRef.value?.focus(), openContextMenu });
+defineExpose({ focus: () => graphBodyRef.value?.focus() });
 
 watch(selectedCommit, (oid) => {
   if (!oid || oid === "__worktree__") return;
@@ -657,12 +613,6 @@ function formatDate(iso: string): string {
             <!-- Незапушенный («исходящий») коммит — залитый кружок цветом
                  --unpushed (per-theme янтарь), как в SmartGit. Запушенные —
                  полые кружки в цвете своего lane. -->
-            <path
-              class="graph-bud"
-              :class="{ 'is-unpushed': commit.unpushed, 'is-head': isCurrentBranchRow(commit), 'is-merge': commit.parents.length > 1 }"
-              :d="budPath(laneX(commit.column), 12, 4.5)"
-              :fill="commit.unpushed ? 'var(--unpushed)' : laneColor(commit.column)"
-            />
             <circle
               class="graph-node"
               :class="{ 'is-unpushed': commit.unpushed, 'is-head': isCurrentBranchRow(commit), 'is-merge': commit.parents.length > 1 }"
@@ -860,11 +810,6 @@ function formatDate(iso: string): string {
   flex-shrink: 0;
   overflow: hidden;
 }
-/* Альтернативная форма узла (почка) — включается скином. */
-.graph-bud {
-  display: none;
-}
-
 .graph-svg {
   display: block;
 }
