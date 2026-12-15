@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Скины GitStream</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Галерея: сетка карточек-превью 2 колонки, на телефоне 1 */
+:root {
+  --bg: #f3f4f6; --panel: #ffffff; --ink: #16181d; --ink-2: #5b6170; --rule: #dde0e6; --accent: #2f5bd3;
+  --f-ui: "Onest", system-ui, sans-serif; --f-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #111318; --panel: #1a1d24; --ink: #e8eaef; --ink-2: #9aa1b0; --rule: #2a2e38; --accent: #7d9bff; color-scheme: dark; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--f-ui);
+  padding-block: 40px 56px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.wrap { max-width: 1240px; margin: 0 auto; display: grid; gap: 28px; }
+h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em; }
+header p { margin: 6px 0 0; color: var(--ink-2); max-width: 70ch; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; }
+@media (max-width: 760px) { .grid { grid-template-columns: 1fr; } }
+a.card { display: grid; gap: 12px; color: inherit; text-decoration: none; background: var(--panel); border: 1px solid var(--rule); border-radius: 10px; padding: 12px; }
+a.card:hover { border-color: var(--accent); }
+a.card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+a.card img { display: block; width: 100%; aspect-ratio: 1440 / 900; object-fit: cover; object-position: top left; border-radius: 6px; border: 1px solid var(--rule); }
+.meta { display: grid; gap: 2px; padding: 0 4px 4px; }
+.meta b { font-size: 17px; }
+.meta b span { font: 600 12px var(--f-mono); color: var(--ink-2); margin-right: 8px; }
+.meta p { margin: 0; color: var(--ink-2); font-size: 14px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Скины GitStream</h1>
+    <p>Пять интерактивных макетов интерфейса на одних и тех же данных репозитория gitstream. Каждый открывается отдельной страницей: кликайте по коммитам и файлам, переключайте diff, пробуйте Stage/Unstage и решения Sync Assistant.</p>
+  </header>
+  <div class="grid">
+    <a class="card" href="01-fjord.html"><img src="previews/01-fjord.png" alt="Скин Fjord"><div class="meta"><b><span>01</span>Fjord</b><p>Матовые панели-острова над туманным фьордом, ледяной бирюзовый акцент. Тёмная и светлая тема.</p></div></a>
+    <a class="card" href="02-focus.html"><img src="previews/02-focus.png" alt="Скин Focus"><div class="meta"><b><span>02</span>Focus</b><p>Минимум хрома, в центре командная палитра. Иконочная рейка, инспектор, выезжающий лист diff.</p></div></a>
+    <a class="card" href="03-moss.html"><img src="previews/03-moss.png" alt="Скин Moss"><div class="meta"><b><span>03</span>Moss</b><p>Природные тона для долгой работы, граф из веточек, карточки stash. Светлый вариант «Лишайник».</p></div></a>
+    <a class="card" href="04-riverline.html"><img src="previews/04-riverline.png" alt="Скин Riverline"><div class="meta"><b><span>04</span>Riverline</b><p>Горизонтальный граф-река по оси времени, мини-карта истории, три панели снизу.</p></div></a>
+    <a class="card" href="05-workbench.html"><img src="previews/05-workbench.png" alt="Скин Workbench"><div class="meta"><b><span>05</span>Workbench</b><p>Всё вокруг коммита: дорожки Изменено → Подготовлено → Коммит, карточки файлов перетаскиваются.</p></div></a>
+  </div>
+</div>
+</body>
+</html>

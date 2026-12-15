@@ -1,0 +1,1691 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>GitStream Fjord</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Макет скина Fjord для Git-клиента GitStream: тихий северный интерфейс из матовых полупрозрачных панелей-островов над туманным силуэтом фьорда. Есть лейн-граф коммитов, ветки и теги, детали коммита, Staged/Unstaged файлы, unified и side-by-side diff с выбором строк, командная палитра и тост Sync Assistant про отклонённый Push. Тёмная тема — сланцево-синяя ночь, светлая — утренний фьорд.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap">
+<style>
+/* Layout: островная раскладка. Плавающие матовые панели с зазорами 10px висят над туманным
+   силуэтом фьорда (canvas). Слева навигация на всю высоту, в центре граф над diff, справа детали
+   над файлами; тулбар — парящая полоса сверху, строка состояния лежит прямо на тумане.
+   Dark-first: «полярная ночь» на :root, светлый «утренний фьорд» — в блоках ниже. */
+:root {
+  color-scheme: dark;
+  /* сцена */
+  --sky-1: #0a131c; --sky-2: #1b2d3c; --glow: rgba(150, 205, 225, .16);
+  --ridge-1: #24394b; --ridge-2: #1b2e3e; --ridge-3: #142331; --ridge-4: #0d1822;
+  --water: #0b151f; --mist: rgba(160, 196, 216, .10);
+  --bg: #0f1a24;
+  /* стекло */
+  --glass: rgba(17, 30, 42, .58); --glass-2: rgba(21, 36, 50, .86); --glass-hi: rgba(200, 230, 245, .055);
+  --edge: rgba(170, 210, 230, .11); --edge-2: rgba(170, 210, 230, .20);
+  --node: #142330;
+  /* текст */
+  --fg: #e2ecf2; --fg-2: #9db2c0; --fg-3: #6a8293;
+  /* акценты */
+  --accent: #7fded6; --accent-2: rgba(127, 222, 214, .13); --accent-ink: #06211f;
+  --salmon: #f5a98c; --salmon-2: rgba(245, 169, 140, .15);
+  /* семантика diff/статусов */
+  --add: #8fd9ae; --add-bg: rgba(143, 217, 174, .075); --add-hl: rgba(143, 217, 174, .2);
+  --del: #ef8fa0; --del-bg: rgba(239, 143, 160, .075); --del-hl: rgba(239, 143, 160, .2);
+  --mod: #e7c780; --ren: #94b9f2;
+  --lane-1: #7fded6; --lane-2: #b7a5ee; --lane-3: #c6d58a; --lane-4: #94b9f2;
+  --syn-kw: #9fc7ff; --syn-str: #c6d58a; --syn-com: #6a8293; --syn-num: #f3c08a; --syn-type: #7fded6;
+  --shadow: 0 14px 40px rgba(3, 10, 16, .38), inset 0 1px 0 rgba(255, 255, 255, .035);
+  /* шрифты */
+  --font-ui: "Manrope", "Plus Jakarta Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  /* геометрия */
+  --r-lg: 14px; --r-md: 10px; --r-sm: 7px;
+  --nav-w: 252px; --side-w: 344px; --top: 1.1fr; --bot: 1fr; --gw: 56px;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --sky-1: #f4ece3; --sky-2: #d4e3ec; --glow: rgba(255, 210, 175, .5);
+    --ridge-1: #cbdae4; --ridge-2: #b4c9d7; --ridge-3: #9db5c6; --ridge-4: #87a3b7;
+    --water: #c3d5e0; --mist: rgba(255, 255, 255, .5);
+    --bg: #e6eef3;
+    --glass: rgba(250, 253, 255, .64); --glass-2: rgba(252, 254, 255, .93); --glass-hi: rgba(30, 80, 110, .05);
+    --edge: rgba(40, 80, 110, .12); --edge-2: rgba(40, 80, 110, .22);
+    --node: #f6fafc;
+    --fg: #12222e; --fg-2: #46606f; --fg-3: #758b99;
+    --accent: #0e8a84; --accent-2: rgba(14, 138, 132, .12); --accent-ink: #ffffff;
+    --salmon: #cf6242; --salmon-2: rgba(207, 98, 66, .13);
+    --add: #1f7d4f; --add-bg: rgba(31, 125, 79, .07); --add-hl: rgba(31, 125, 79, .18);
+    --del: #b93a52; --del-bg: rgba(185, 58, 82, .07); --del-hl: rgba(185, 58, 82, .18);
+    --mod: #94690b; --ren: #2f62b5;
+    --lane-1: #0e8a84; --lane-2: #7452c4; --lane-3: #6f7f12; --lane-4: #2f62b5;
+    --syn-kw: #2f55a8; --syn-str: #5f7410; --syn-com: #8597a3; --syn-num: #b3591f; --syn-type: #0e7d78;
+    --shadow: 0 14px 40px rgba(40, 70, 95, .14), inset 0 1px 0 rgba(255, 255, 255, .7);
+  }
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --sky-1: #f4ece3; --sky-2: #d4e3ec; --glow: rgba(255, 210, 175, .5);
+  --ridge-1: #cbdae4; --ridge-2: #b4c9d7; --ridge-3: #9db5c6; --ridge-4: #87a3b7;
+  --water: #c3d5e0; --mist: rgba(255, 255, 255, .5);
+  --bg: #e6eef3;
+  --glass: rgba(250, 253, 255, .64); --glass-2: rgba(252, 254, 255, .93); --glass-hi: rgba(30, 80, 110, .05);
+  --edge: rgba(40, 80, 110, .12); --edge-2: rgba(40, 80, 110, .22);
+  --node: #f6fafc;
+  --fg: #12222e; --fg-2: #46606f; --fg-3: #758b99;
+  --accent: #0e8a84; --accent-2: rgba(14, 138, 132, .12); --accent-ink: #ffffff;
+  --salmon: #cf6242; --salmon-2: rgba(207, 98, 66, .13);
+  --add: #1f7d4f; --add-bg: rgba(31, 125, 79, .07); --add-hl: rgba(31, 125, 79, .18);
+  --del: #b93a52; --del-bg: rgba(185, 58, 82, .07); --del-hl: rgba(185, 58, 82, .18);
+  --mod: #94690b; --ren: #2f62b5;
+  --lane-1: #0e8a84; --lane-2: #7452c4; --lane-3: #6f7f12; --lane-4: #2f62b5;
+  --syn-kw: #2f55a8; --syn-str: #5f7410; --syn-com: #8597a3; --syn-num: #b3591f; --syn-type: #0e7d78;
+  --shadow: 0 14px 40px rgba(40, 70, 95, .14), inset 0 1px 0 rgba(255, 255, 255, .7);
+}
+
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg); overflow: hidden;
+  font: 500 13px/1.45 var(--font-ui); -webkit-font-smoothing: antialiased;
+}
+button, input, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+code, .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+* { scrollbar-width: thin; scrollbar-color: var(--edge-2) transparent; }
+
+.ic { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.ic.sm { width: 13px; height: 13px; }
+.spin { width: 15px; height: 15px; flex: none; animation: rot .9s linear infinite; display: none; }
+@keyframes rot { to { transform: rotate(360deg); } }
+
+/* ---------- сцена ---------- */
+#scene { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+.mist {
+  position: fixed; inset: -10% -25%; z-index: 0; pointer-events: none;
+  background:
+    radial-gradient(38% 14% at 28% 64%, var(--mist), transparent 70%),
+    radial-gradient(30% 11% at 74% 50%, var(--mist), transparent 70%),
+    radial-gradient(45% 10% at 50% 86%, var(--mist), transparent 70%);
+  animation: drift 80s ease-in-out infinite alternate;
+}
+@keyframes drift { from { transform: translateX(-5%); } to { transform: translateX(5%); } }
+
+/* ---------- каркас ---------- */
+.app {
+  position: relative; z-index: 1; height: 100%;
+  display: grid; gap: 10px;
+  grid-template-columns: var(--nav-w) minmax(0, 1fr) var(--side-w);
+  grid-template-rows: auto minmax(0, var(--top)) minmax(0, var(--bot)) auto;
+  grid-template-areas: "tb tb tb" "nav graph det" "nav diff files" "sb sb sb";
+  padding-block: 12px 4px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+.island {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(22px) saturate(1.35); backdrop-filter: blur(22px) saturate(1.35);
+  border: 1px solid var(--edge); border-radius: var(--r-lg); box-shadow: var(--shadow);
+  display: flex; flex-direction: column; min-width: 0; min-height: 0; position: relative;
+}
+.ph { display: flex; align-items: center; gap: 8px; padding: 0 10px 0 16px; height: 44px; flex: none; }
+.ph h2 { margin: 0; font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; color: var(--fg-3); white-space: nowrap; }
+.ph .meta { color: var(--fg-3); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ph .grow { flex: 1; min-width: 0; }
+.pb { flex: 1; min-height: 0; overflow: auto; border-radius: 0 0 var(--r-lg) var(--r-lg); }
+.nav { grid-area: nav; } .graph { grid-area: graph; } .det { grid-area: det; } .files { grid-area: files; } .diff { grid-area: diff; }
+
+/* ручки ресайза */
+.rz { position: absolute; z-index: 3; display: grid; place-items: center; border: 0; padding: 0; background: none; }
+.rz::after { content: ""; border-radius: 3px; background: var(--edge-2); transition: background .15s; }
+.rz:hover::after, .rz.drag::after, .rz:focus-visible::after { background: var(--accent); }
+.rz.v { top: 50%; width: 10px; height: 56px; margin-top: -28px; cursor: col-resize; }
+.rz.v::after { width: 3px; height: 34px; }
+.rz.v.r { right: -10px; } .rz.v.l { left: -10px; }
+.rz.h { left: 50%; height: 10px; width: 56px; margin-left: -28px; bottom: -10px; cursor: row-resize; }
+.rz.h::after { height: 3px; width: 34px; }
+
+/* ---------- кнопки ---------- */
+.btn, .tbtn {
+  height: 32px; padding: 0 12px; border-radius: 10px; display: inline-flex; align-items: center; gap: 7px;
+  font-weight: 650; font-size: 12.5px; white-space: nowrap; border: 1px solid var(--edge-2); background: var(--glass-hi);
+  transition: background .15s, border-color .15s, transform .1s;
+}
+.tbtn { border-color: transparent; background: transparent; }
+.btn:hover, .tbtn:hover { background: var(--accent-2); border-color: var(--edge-2); }
+.btn:active, .tbtn:active { transform: translateY(1px); }
+.btn.primary, .tbtn.primary { background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.btn.primary:hover, .tbtn.primary:hover { filter: brightness(1.07); }
+.tbtn.busy .ic { display: none; } .tbtn.busy .spin { display: block; }
+.mini { height: 24px; padding: 0 9px; border-radius: 7px; border: 1px solid var(--edge); background: transparent; font-size: 11.5px; font-weight: 650; color: var(--fg-2); white-space: nowrap; }
+.mini:hover { color: var(--fg); background: var(--accent-2); }
+.iconbtn { width: 32px; height: 32px; border-radius: 10px; border: 1px solid transparent; background: transparent; display: grid; place-items: center; color: var(--fg-2); flex: none; }
+.iconbtn:hover { background: var(--accent-2); color: var(--fg); }
+.iconbtn.sm { width: 26px; height: 26px; border-radius: 8px; }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 800; background: var(--accent-2); color: var(--accent); font-variant-numeric: tabular-nums; }
+.badge.salmon { background: var(--salmon-2); color: var(--salmon); }
+.tbtn.primary .badge { background: var(--accent-ink); }
+kbd { font: 500 10.5px/1 var(--font-mono); padding: 3px 5px; border-radius: 5px; border: 1px solid var(--edge-2); color: var(--fg-3); white-space: nowrap; }
+.tbtn.primary kbd { color: var(--accent-ink); border-color: currentColor; opacity: .65; }
+.seg { display: inline-flex; padding: 2px; gap: 2px; border-radius: 9px; background: var(--glass-hi); border: 1px solid var(--edge); flex: none; }
+.seg button { height: 24px; padding: 0 9px; border: 0; border-radius: 7px; background: transparent; color: var(--fg-3); font-size: 11.5px; font-weight: 650; display: inline-flex; align-items: center; gap: 5px; }
+.seg button[aria-pressed="true"] { background: var(--accent-2); color: var(--accent); }
+
+/* ---------- тулбар ---------- */
+.tb {
+  grid-area: tb; flex-direction: row; align-items: center; gap: 6px; padding: 6px 8px 6px 14px; flex-wrap: wrap;
+  border-radius: 16px;
+}
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 14px; letter-spacing: -.01em; margin-right: 6px; }
+.brand .ic { width: 22px; height: 22px; color: var(--accent); stroke-width: 1.6; }
+.tb-sel { height: 34px; display: inline-flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 10px; border: 1px solid var(--edge); background: var(--glass-hi); white-space: nowrap; }
+.tb-sel:hover { border-color: var(--edge-2); }
+.tb-sel .k { font-size: 10.5px; color: var(--fg-3); font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.tb-sel b { font-weight: 700; }
+.tb-sel .ic:first-child { color: var(--accent); }
+.tb-div { width: 1px; height: 22px; background: var(--edge-2); margin: 0 4px; }
+.tb .spacer { flex: 1; }
+.search {
+  height: 34px; min-width: 0; width: min(340px, 30vw); display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px;
+  border-radius: 10px; border: 1px solid var(--edge); background: var(--glass-hi); color: var(--fg-3); text-align: left;
+}
+.search span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search:hover { border-color: var(--edge-2); color: var(--fg-2); }
+
+/* ---------- навигация ---------- */
+.sec { padding: 0 8px 6px; }
+.sec > summary { list-style: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-radius: 8px; cursor: pointer; font-size: 11px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-3); }
+.sec > summary::-webkit-details-marker { display: none; }
+.sec > summary .ic { transition: transform .15s; width: 13px; height: 13px; }
+.sec:not([open]) > summary .ic { transform: rotate(-90deg); }
+.sec > summary .n { margin-left: auto; font-variant-numeric: tabular-nums; letter-spacing: 0; font-weight: 600; }
+.sec > summary:hover { color: var(--fg-2); }
+.grp { font-size: 11px; color: var(--fg-3); padding: 6px 10px 2px 30px; font-weight: 600; }
+.nrow { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 10px; border-radius: 8px; cursor: pointer; color: var(--fg-2); white-space: nowrap; min-width: 0; width: 100%; border: 0; background: none; text-align: left; font-weight: 550; }
+.nrow > .t { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.nrow:hover { background: var(--glass-hi); color: var(--fg); }
+.nrow.cur { color: var(--fg); background: var(--accent-2); font-weight: 700; }
+.nrow .ic { color: var(--fg-3); }
+.nrow.cur .ic { color: var(--accent); }
+.nrow .r { margin-left: auto; display: flex; gap: 6px; align-items: center; color: var(--fg-3); font-size: 11.5px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.nrow.ind { padding-left: 30px; }
+.cur-mark { width: 0; height: 0; border-left: 5px solid var(--accent); border-top: 4px solid transparent; border-bottom: 4px solid transparent; margin-left: -9px; margin-right: 1px; }
+.ab .up { color: var(--salmon); } .ab .dn { color: var(--accent); }
+.netop { display: inline-flex; align-items: center; gap: 2px; color: var(--accent); }
+.netop .spin { display: block; width: 13px; height: 13px; }
+.stash .t { display: flex; flex-direction: column; line-height: 1.25; }
+.stash .t small { color: var(--fg-3); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
+.stash { height: 40px; }
+.remote-url { font: 11px var(--font-mono); color: var(--fg-3); padding: 0 10px 6px 34px; overflow-wrap: anywhere; }
+
+/* ---------- граф ---------- */
+.gfilter { position: relative; flex: 0 1 230px; min-width: 0; }
+.gfilter .ic { position: absolute; left: 9px; top: 8px; width: 14px; height: 14px; color: var(--fg-3); }
+.gfilter input { width: 100%; height: 30px; border-radius: 9px; border: 1px solid var(--edge); background: var(--glass-hi); padding: 0 10px 0 30px; font-size: 12px; outline: none; }
+.gfilter input:focus { border-color: var(--accent); }
+.gfilter input::placeholder { color: var(--fg-3); }
+.glist { position: relative; padding-bottom: 8px; outline: none; }
+.glist svg.lanes { position: absolute; left: 6px; top: 0; pointer-events: none; overflow: visible; z-index: 1; }
+.crow {
+  display: grid; grid-template-columns: var(--gw) minmax(0, 1fr) 82px 58px 62px; gap: 10px; align-items: center;
+  height: 34px; margin: 0 6px; padding-right: 10px; border-radius: 9px; cursor: pointer; color: var(--fg-2);
+}
+.crow:hover { background: var(--glass-hi); }
+.crow.sel { background: var(--accent-2); color: var(--fg); }
+.glist:focus-visible .crow.sel { box-shadow: inset 0 0 0 1px var(--accent); }
+.subj { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.msg { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; color: var(--fg); font-weight: 550; }
+.crow.old .msg { color: var(--fg-2); }
+.cc { color: var(--fg-3); font-weight: 600; }
+.cc-feat { color: var(--accent); } .cc-fix { color: var(--mod); } .cc-wip { color: var(--salmon); } .cc-docs { color: var(--lane-4); }
+.au { display: flex; align-items: center; gap: 6px; font-size: 12px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.av { width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; font-size: 9.5px; font-weight: 800; background: var(--accent-2); color: var(--accent); flex: none; text-transform: uppercase; }
+.av.b { background: color-mix(in srgb, var(--lane-2) 18%, transparent); color: var(--lane-2); }
+.tm { font-size: 12px; color: var(--fg-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.sha { font-size: 11.5px; color: var(--fg-3); display: flex; align-items: center; gap: 4px; justify-content: flex-end; }
+.crow.unp .sha { color: var(--salmon); }
+.refs { display: flex; gap: 4px; flex: none; }
+.ref { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 7px; border-radius: 6px; font-size: 11px; font-weight: 700; white-space: nowrap; border: 1px solid transparent; }
+.ref .ic { width: 11px; height: 11px; stroke-width: 2; }
+.ref.head { background: var(--accent); color: var(--accent-ink); }
+.ref.branch { border-color: color-mix(in srgb, var(--accent) 45%, transparent); color: var(--accent); }
+.ref.remote { background: color-mix(in srgb, var(--lane-4) 14%, transparent); color: var(--lane-4); }
+.ref.tag { background: var(--glass-hi); color: var(--fg-2); border-color: var(--edge); }
+.wtrow .msg { color: var(--fg-2); font-style: normal; font-weight: 600; }
+.wtrow .pill { font-size: 11px; padding: 1px 7px; border-radius: 6px; background: var(--glass-hi); border: 1px dashed var(--edge-2); color: var(--fg-2); white-space: nowrap; }
+.gempty { padding: 24px 20px; color: var(--fg-3); }
+
+/* ---------- детали ---------- */
+.dwrap { padding: 2px 18px 18px; display: flex; flex-direction: column; gap: 14px; }
+.d-subj { font-size: 16px; font-weight: 750; line-height: 1.35; letter-spacing: -.01em; text-wrap: balance; margin: 0; }
+.d-body { margin: -6px 0 0; color: var(--fg-2); white-space: pre-line; font-size: 12.5px; }
+.kv { display: grid; grid-template-columns: 74px minmax(0, 1fr); gap: 9px 12px; margin: 0; font-size: 12.5px; align-items: center; }
+.kv dt { color: var(--fg-3); font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; }
+.kv dd { margin: 0; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.kv code { font-size: 11.5px; overflow-wrap: anywhere; color: var(--fg); }
+.shachip { font: 600 11.5px var(--font-mono); height: 22px; padding: 0 7px; border-radius: 6px; border: 1px solid var(--edge-2); background: transparent; color: var(--accent); }
+.shachip:hover { background: var(--accent-2); }
+.wt-sum { display: flex; gap: 6px; flex-wrap: wrap; }
+.pill2 { font-size: 11.5px; font-weight: 650; height: 22px; padding: 0 8px; border-radius: 6px; display: inline-flex; align-items: center; gap: 5px; background: var(--glass-hi); color: var(--fg-2); }
+.pill2.unp { background: var(--salmon-2); color: var(--salmon); }
+.cmsg { width: 100%; min-height: 76px; resize: vertical; border-radius: 10px; border: 1px solid var(--edge-2); background: var(--glass-hi); padding: 10px 12px; font: 12.5px/1.5 var(--font-mono); outline: none; }
+.cmsg:focus { border-color: var(--accent); }
+.cmsg::placeholder { color: var(--fg-3); }
+.cm-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.cm-row .len { font: 11px var(--font-mono); color: var(--fg-3); margin-right: auto; }
+.cm-row .len.over { color: var(--salmon); }
+.chk { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--fg-2); }
+.chk input { accent-color: var(--accent); margin: 0; }
+
+/* ---------- файлы ---------- */
+.fsec { padding: 0 6px 8px; }
+.fsec-h { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; font-size: 11px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-3); }
+.fsec-h .n { font-variant-numeric: tabular-nums; letter-spacing: 0; color: var(--fg-2); }
+.fsec-h .mini { margin-left: auto; text-transform: none; letter-spacing: 0; }
+.frow { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 6px 0 10px; border-radius: 8px; cursor: pointer; min-width: 0; }
+.frow:hover { background: var(--glass-hi); }
+.frow.sel { background: var(--accent-2); }
+.frow.ind { padding-left: 28px; }
+.fp { display: flex; align-items: baseline; gap: 7px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; }
+.fn { font-weight: 650; overflow: hidden; text-overflow: ellipsis; flex: none; max-width: 100%; }
+.fd { color: var(--fg-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; min-width: 0; direction: rtl; text-align: left; }
+.fd bdi { direction: ltr; }
+.partial { font-size: 10.5px; font-weight: 700; color: var(--mod); flex: none; }
+.fbtn { opacity: 0; width: 24px; height: 24px; border-radius: 7px; border: 1px solid var(--edge-2); background: var(--glass-2); display: grid; place-items: center; color: var(--fg-2); flex: none; }
+.frow:hover .fbtn, .frow.sel .fbtn, .fbtn:focus-visible { opacity: 1; }
+.fbtn:hover { color: var(--accent); border-color: var(--accent); }
+.fdir { display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; color: var(--fg-3); font-size: 12px; font-weight: 600; overflow: hidden; white-space: nowrap; }
+.fdir .ic { color: var(--lane-4); width: 14px; height: 14px; }
+.st { width: 19px; height: 19px; border-radius: 5px; display: grid; place-items: center; font: 700 10.5px/1 var(--font-mono); flex: none; }
+.st-M { color: var(--mod); background: color-mix(in srgb, var(--mod) 15%, transparent); }
+.st-A { color: var(--add); background: color-mix(in srgb, var(--add) 15%, transparent); }
+.st-D { color: var(--del); background: color-mix(in srgb, var(--del) 15%, transparent); }
+.st-R { color: var(--ren); background: color-mix(in srgb, var(--ren) 15%, transparent); }
+.st-Q { color: var(--fg-3); background: var(--glass-hi); border: 1px dashed var(--edge-2); }
+.fnote { padding: 2px 16px 10px; color: var(--fg-3); font-size: 12px; }
+.empty { padding: 10px 16px; color: var(--fg-3); font-size: 12px; }
+
+/* ---------- diff ---------- */
+.dpath { display: flex; align-items: center; gap: 8px; min-width: 0; flex: 1; white-space: nowrap; overflow: hidden; }
+.dpath .fd { direction: ltr; font-size: 12px; }
+.dpath .fn { font-size: 13px; }
+.dstat { font: 600 11.5px var(--font-mono); display: flex; gap: 6px; flex: none; }
+.dstat .a { color: var(--add); } .dstat .d { color: var(--del); }
+.selbar { display: flex; align-items: center; gap: 6px; padding: 0 12px 8px 16px; flex-wrap: wrap; font-size: 12px; color: var(--fg-2); }
+.selbar b { color: var(--accent); font-variant-numeric: tabular-nums; }
+.dbody { font: 12.25px/1.62 var(--font-mono); font-variant-numeric: tabular-nums; padding-bottom: 14px; }
+.hh { display: flex; align-items: center; gap: 10px; padding: 5px 8px 5px 12px; margin: 10px 8px 3px; border-radius: 8px; background: var(--glass-hi); color: var(--fg-3); font-size: 11.5px; }
+.hh:first-child { margin-top: 2px; }
+.hh code { color: var(--lane-4); }
+.hh .hctx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dl { display: grid; grid-template-columns: 42px 42px 20px minmax(0, 1fr); margin: 0 8px; border-radius: 4px; }
+.ln { color: var(--fg-3); text-align: right; padding-right: 8px; user-select: none; opacity: .75; }
+.sg { user-select: none; text-align: center; color: var(--fg-3); }
+.cd { white-space: pre-wrap; overflow-wrap: anywhere; padding-right: 12px; min-width: 0; }
+.dl.add, .sc.add { background: var(--add-bg); } .dl.add .sg, .sc.add .sg { color: var(--add); }
+.dl.del, .sc.del { background: var(--del-bg); } .dl.del .sg, .sc.del .sg { color: var(--del); }
+.pick .dl.add .ln, .pick .dl.add .sg, .pick .dl.del .ln, .pick .dl.del .sg,
+.pick .sc.add .ln, .pick .sc.add .sg, .pick .sc.del .ln, .pick .sc.del .sg { cursor: pointer; }
+.pick .dl.add:hover .ln, .pick .dl.del:hover .ln, .pick .sc.add:hover .ln, .pick .sc.del:hover .ln { opacity: 1; color: var(--accent); }
+.dl.on.add, .sc.on.add { background: var(--add-hl); box-shadow: inset 2px 0 0 var(--accent); }
+.dl.on.del, .sc.on.del { background: var(--del-hl); box-shadow: inset 2px 0 0 var(--accent); }
+.on .ln { color: var(--accent); opacity: 1; }
+.sbs { min-width: 560px; }
+.sr { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin: 0 8px; }
+.sc { display: grid; grid-template-columns: 40px 18px minmax(0, 1fr); border-radius: 4px; min-width: 0; }
+.sc.emp { background: repeating-linear-gradient(135deg, transparent 0 6px, var(--glass-hi) 6px 7px); }
+.syn-kw { color: var(--syn-kw); } .syn-str { color: var(--syn-str); } .syn-com { color: var(--syn-com); font-style: italic; }
+.syn-num { color: var(--syn-num); } .syn-type { color: var(--syn-type); } .syn-h { color: var(--syn-kw); font-weight: 600; }
+.dimg { padding: 30px; text-align: center; color: var(--fg-3); }
+
+/* ---------- строка состояния ---------- */
+.sb { grid-area: sb; display: flex; align-items: center; gap: 18px; padding: 2px 8px; font-size: 12px; color: var(--fg-2); min-width: 0; flex-wrap: wrap; row-gap: 2px; }
+.sb-i { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sb-i b { color: var(--fg); }
+.sb .spacer { flex: 1; }
+.sb .up { color: var(--salmon); font-weight: 700; } .sb .dn { color: var(--accent); font-weight: 700; }
+.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.dot.warn { background: var(--salmon); box-shadow: 0 0 0 3px var(--salmon-2); }
+
+/* ---------- тосты ---------- */
+.toasts {
+  position: fixed; z-index: 20; display: flex; flex-direction: column; gap: 10px; align-items: flex-end;
+  right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(40px + env(safe-area-inset-bottom, 0px));
+  width: min(380px, calc(100vw - 32px)); pointer-events: none;
+}
+.toast {
+  pointer-events: auto; width: 100%; background: var(--glass-2); border: 1px solid var(--edge-2); border-radius: 16px;
+  -webkit-backdrop-filter: blur(26px) saturate(1.4); backdrop-filter: blur(26px) saturate(1.4);
+  box-shadow: 0 22px 60px rgba(3, 10, 16, .35); padding: 14px 14px 12px 16px;
+  animation: rise .32s cubic-bezier(.2, .8, .2, 1);
+}
+.toast.note { padding: 10px 10px 10px 14px; display: flex; align-items: center; gap: 10px; font-size: 12.5px; border-radius: 13px; }
+.toast.note .t { flex: 1; min-width: 0; }
+.toast.out { animation: sink .22s ease-in forwards; }
+@keyframes rise { from { opacity: 0; transform: translateY(14px) scale(.98); } }
+@keyframes sink { to { opacity: 0; transform: translateY(10px); } }
+.t-ico { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; flex: none; background: var(--accent-2); color: var(--accent); }
+.t-ico.warn { background: var(--salmon-2); color: var(--salmon); }
+.toast.note .t-ico { width: 24px; height: 24px; border-radius: 8px; }
+.st-head { display: flex; align-items: flex-start; gap: 11px; }
+.st-head > div { flex: 1; min-width: 0; }
+.st-title { font-weight: 800; font-size: 14px; letter-spacing: -.005em; }
+.st-sub { font: 11.5px var(--font-mono); color: var(--fg-3); margin-top: 1px; }
+.st-text { margin: 10px 0 12px; color: var(--fg-2); font-size: 12.5px; }
+.st-text b { color: var(--fg); }
+.st-diagram { margin: 12px 0 0; border-radius: 10px; background: var(--glass-hi); padding: 6px 8px; }
+.st-diagram svg { display: block; width: 100%; height: auto; }
+.st-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.st-foot { margin-top: 10px; font-size: 11px; color: var(--fg-3); display: flex; align-items: center; gap: 6px; }
+.steps { list-style: none; margin: 12px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 8px; font-size: 12.5px; }
+.steps li { display: flex; align-items: center; gap: 9px; color: var(--fg-3); }
+.steps li.act { color: var(--fg); } .steps li.done { color: var(--fg-2); }
+.steps .sp { width: 16px; height: 16px; display: grid; place-items: center; flex: none; }
+.steps .sp i { width: 6px; height: 6px; border-radius: 50%; background: var(--edge-2); }
+.steps li.done .sp { color: var(--accent); }
+.steps li.act .spin { display: block; color: var(--accent); }
+
+/* ---------- палитра ---------- */
+.pal-bg { position: fixed; inset: 0; z-index: 30; background: color-mix(in srgb, var(--sky-1) 45%, transparent); display: flex; justify-content: center; align-items: flex-start; padding: 12vh max(16px, env(safe-area-inset-right, 0px)) 16px max(16px, env(safe-area-inset-left, 0px)); }
+.pal { width: min(620px, 100%); background: var(--glass-2); border: 1px solid var(--edge-2); border-radius: 18px; overflow: hidden;
+  -webkit-backdrop-filter: blur(30px) saturate(1.4); backdrop-filter: blur(30px) saturate(1.4); box-shadow: 0 30px 80px rgba(3, 10, 16, .4); animation: rise .2s ease-out; }
+.pal-in { display: flex; align-items: center; gap: 10px; padding: 0 14px; height: 52px; }
+.pal-in .ic { color: var(--accent); width: 18px; height: 18px; }
+.pal-in input { flex: 1; min-width: 0; border: 0; background: transparent; outline: none; font-size: 15px; font-weight: 600; }
+.pal-in input::placeholder { color: var(--fg-3); font-weight: 500; }
+.pal-list { max-height: min(420px, 56vh); overflow: auto; padding: 4px 8px 10px; }
+.pal-g { font-size: 10.5px; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; color: var(--fg-3); padding: 10px 10px 4px; }
+.pal-i { display: flex; align-items: center; gap: 10px; height: 36px; padding: 0 10px; border-radius: 9px; cursor: pointer; color: var(--fg-2); min-width: 0; }
+.pal-i .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); font-weight: 600; }
+.pal-i .h { font: 11px var(--font-mono); color: var(--fg-3); white-space: nowrap; }
+.pal-i.act { background: var(--accent-2); }
+.pal-i.act .ic { color: var(--accent); }
+
+/* ---------- узкие экраны ---------- */
+@media (max-width: 1100px) {
+  :root { --nav-w: 216px; --side-w: 300px; }
+  .crow { grid-template-columns: var(--gw) minmax(0, 1fr) 58px 62px; }
+  .crow .au { display: none; }
+  .search span, .search kbd, .tb-sel .k { display: none; }
+  .search { width: auto; }
+}
+@media (max-width: 860px) {
+  html, body { height: auto; }
+  body { overflow-x: hidden; overflow-y: auto; }
+  .app { height: auto; display: flex; flex-direction: column; padding-bottom: 16px; }
+  .tb { order: 0; } .graph { order: 1; height: 440px; } .det { order: 2; } .files { order: 3; max-height: 420px; }
+  .diff { order: 4; height: 520px; } .nav { order: 5; max-height: 480px; } .sb { order: 6; padding-inline: 4px; }
+  .det .pb, .files .pb { overflow: visible; }
+  .files .pb { overflow: auto; }
+  .rz { display: none; }
+  .crow { grid-template-columns: var(--gw) minmax(0, 1fr) 62px; }
+  .crow .tm { display: none; }
+  .tb .brand span, .tbtn kbd, .tb-div { display: none; }
+  .tb { gap: 4px; padding: 6px; }
+  .toasts { bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .gfilter { flex-basis: 150px; }
+  .diff .pb { overflow: auto; }
+}
+@media (max-width: 480px) {
+  .tbtn { padding: 0 9px; }
+  .tbtn .lbl { display: none; }
+  .tb-sel { padding: 0 8px; }
+  .ph .meta { display: none; }
+  .refs .ref.tag, .refs .ref.remote { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mist, .spin, .toast, .pal { animation: none !important; }
+  * { transition: none !important; }
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="i-logo" viewBox="0 0 24 24"><path d="M2 16.5 8.5 6.5l4 6 2.5-3.5 7 7.5"/><path d="M2.5 20.2c1.6 0 1.9-1 3.6-1s2 1 3.6 1 1.9-1 3.6-1 2 1 3.6 1 1.9-1 3.6-1"/></symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24"><circle cx="6" cy="5" r="2.2"/><circle cx="6" cy="19" r="2.2"/><circle cx="18" cy="7" r="2.2"/><path d="M6 7.2v9.6M18 9.2c0 4.3-3 4.8-6 5.3-2.8.5-5.4 1-5.9 2.3"/></symbol>
+    <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.6" cy="8.4" r="1.4"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v15M6 13l6 6 6-6"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 20V5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-fetch" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4v5h-5"/></symbol>
+    <symbol id="i-commit" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.6"/><path d="M3 12h5.4M15.6 12H21"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></symbol>
+    <symbol id="i-repo" viewBox="0 0 24 24"><path d="M5 17V6a2 2 0 0 1 2-2h12v13H7.5A2.5 2.5 0 0 0 5 19.5 2.5 2.5 0 0 0 7.5 22H19v-5"/></symbol>
+    <symbol id="i-stash" viewBox="0 0 24 24"><path d="M4 9h16v10a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1z"/><path d="M3 5h18v4H3zM10 13h4"/></symbol>
+    <symbol id="i-cloud" viewBox="0 0 24 24"><path d="M7 18a4 4 0 0 1-.6-7.96A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+    <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"/></symbol>
+    <symbol id="i-tree" viewBox="0 0 24 24"><path d="M4 4h7M6 4v14h4M6 11h4"/><rect x="12" y="9" width="8" height="4" rx="1"/><rect x="12" y="16" width="8" height="4" rx="1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 21.5 20h-19z"/><path d="M12 10v4.5M12 17.3h.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.6h.01"/></symbol>
+    <symbol id="i-head" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7.5"/><circle cx="12" cy="12" r="2.6" fill="currentColor"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 4.5 6v5.5c0 4.6 3.2 8 7.5 9.5 4.3-1.5 7.5-4.9 7.5-9.5V6z"/></symbol>
+    <symbol id="i-cmd" viewBox="0 0 24 24"><path d="m5 8 4 4-4 4M11 17h8"/></symbol>
+  </defs>
+</svg>
+
+<canvas id="scene" aria-hidden="true"></canvas>
+<div class="mist" aria-hidden="true"></div>
+
+<div class="app" id="app">
+  <header class="tb island" aria-label="Тулбар">
+    <div class="brand"><svg class="ic" aria-hidden="true"><use href="#i-logo"/></svg><span>GitStream</span></div>
+    <button class="tb-sel" id="repo-btn" type="button" aria-label="Репозиторий gitstream, сменить">
+      <svg class="ic" aria-hidden="true"><use href="#i-repo"/></svg><span class="k">Репо</span><b>gitstream</b><svg class="ic sm" aria-hidden="true"><use href="#i-chev"/></svg>
+    </button>
+    <button class="tb-sel" id="branch-btn" type="button" aria-label="Ветка main, сменить">
+      <svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><b>main</b><svg class="ic sm" aria-hidden="true"><use href="#i-chev"/></svg>
+    </button>
+    <span class="tb-div" aria-hidden="true"></span>
+    <button class="tbtn" id="btn-pull" type="button" title="Pull из origin/main">
+      <svg class="ic" aria-hidden="true"><use href="#i-down"/></svg><svg class="spin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="24 14" stroke-linecap="round"/></svg><span class="lbl">Pull</span><span class="badge" id="b-behind" title="Отстаёт от origin/main">2</span>
+    </button>
+    <button class="tbtn" id="btn-push" type="button" title="Push в origin/main">
+      <svg class="ic" aria-hidden="true"><use href="#i-up"/></svg><svg class="spin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="24 14" stroke-linecap="round"/></svg><span class="lbl">Push</span><span class="badge salmon" id="b-ahead" title="Не отправлено в origin/main">2</span>
+    </button>
+    <button class="tbtn" id="btn-fetch" type="button" title="Fetch --prune из origin">
+      <svg class="ic" aria-hidden="true"><use href="#i-fetch"/></svg><svg class="spin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="24 14" stroke-linecap="round"/></svg><span class="lbl">Fetch</span>
+    </button>
+    <button class="tbtn primary" id="btn-commit" type="button">
+      <svg class="ic" aria-hidden="true"><use href="#i-commit"/></svg><span class="lbl">Commit</span><kbd>Ctrl K</kbd>
+    </button>
+    <span class="spacer"></span>
+    <button class="search" id="btn-palette" type="button" aria-label="Открыть командную палитру">
+      <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><span>Команда, ветка или коммит</span><kbd>Ctrl P</kbd>
+    </button>
+    <button class="iconbtn" id="btn-theme" type="button" aria-label="Переключить тему"><svg class="ic" aria-hidden="true"><use id="theme-ic" href="#i-sun"/></svg></button>
+  </header>
+
+  <nav class="nav island" aria-label="Репозитории и ссылки">
+    <div class="ph"><h2>Навигация</h2></div>
+    <div class="pb" id="nav-body">
+      <details class="sec" open>
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>Репозитории<span class="n">5</span></summary>
+        <div class="grp">Work</div>
+        <button class="nrow ind cur" type="button" aria-current="true"><svg class="ic" aria-hidden="true"><use href="#i-repo"/></svg><span class="t">gitstream</span><span class="r"><span class="netop" id="netop" hidden></span><span>main</span></span></button>
+        <button class="nrow ind" type="button" data-repo="tauri-plugins"><svg class="ic" aria-hidden="true"><use href="#i-repo"/></svg><span class="t">tauri-plugins</span><span class="r">dev</span></button>
+        <button class="nrow ind" type="button" data-repo="infra-ansible"><svg class="ic" aria-hidden="true"><use href="#i-repo"/></svg><span class="t">infra-ansible</span><span class="r">main</span></button>
+        <div class="grp">Personal</div>
+        <button class="nrow ind" type="button" data-repo="dotfiles"><svg class="ic" aria-hidden="true"><use href="#i-repo"/></svg><span class="t">dotfiles</span><span class="r">master</span></button>
+        <button class="nrow ind" type="button" data-repo="notes"><svg class="ic" aria-hidden="true"><use href="#i-repo"/></svg><span class="t">notes</span><span class="r">main</span></button>
+      </details>
+      <details class="sec" open>
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>Ветки<span class="n">5</span></summary>
+        <div class="grp">Local</div>
+        <button class="nrow ind cur" type="button" data-goto="HEAD" title="main · avv · отслеживает origin/main"><span class="cur-mark" aria-hidden="true"></span><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="t">main</span><span class="r ab" id="nav-ab"><span class="up">↑2</span><span class="dn">↓2</span></span></button>
+        <button class="nrow ind" type="button" data-goto="1ae4997" title="docs/update-readme · avv"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="t">docs/update-readme</span></button>
+        <button class="nrow ind" type="button" data-goto="7d2c4b0" id="nav-fsa" title="feature/sync-assistant · avv"><svg class="ic" aria-hidden="true"><use href="#i-branch"/></svg><span class="t">feature/sync-assistant</span></button>
+        <div class="grp">Remote · origin</div>
+        <button class="nrow ind" type="button" data-goto="origin/main"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span class="t">origin/main</span></button>
+        <button class="nrow ind" type="button" data-goto="14e328b"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span class="t">origin/feature/v2-graphite</span><span class="r">9 нед.</span></button>
+      </details>
+      <details class="sec" open>
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>Теги<span class="n">8</span></summary>
+        <button class="nrow ind" type="button" data-goto="ad14091"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.3.4</span><span class="r mono">ad14091</span></button>
+        <button class="nrow ind" type="button" data-goto="71212b1"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.3.3</span><span class="r mono">71212b1</span></button>
+        <button class="nrow ind" type="button" data-goto="1ae4997"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.3.2</span><span class="r mono">1ae4997</span></button>
+        <button class="nrow ind" type="button" data-goto="563d35e"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.3.1</span><span class="r mono">563d35e</span></button>
+        <button class="nrow ind" type="button" data-goto="576c7f6"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.3.0</span><span class="r mono">576c7f6</span></button>
+        <button class="nrow ind" type="button" data-goto="b1964f8"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.2.4</span><span class="r mono">b1964f8</span></button>
+        <button class="nrow ind" type="button" data-goto="36d6f02"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.2.3</span><span class="r mono">36d6f02</span></button>
+        <button class="nrow ind" type="button" data-goto="6eeb7a1"><svg class="ic" aria-hidden="true"><use href="#i-tag"/></svg><span class="t">v1.2.1</span><span class="r mono">6eeb7a1</span></button>
+      </details>
+      <details class="sec" open>
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>Stashes<span class="n">2</span></summary>
+        <button class="nrow ind stash" type="button" title="stash@{0}: On main: toast layout experiments"><svg class="ic" aria-hidden="true"><use href="#i-stash"/></svg><span class="t"><span>toast layout experiments</span><small>stash@{0} · main · 2 ч</small></span></button>
+        <button class="nrow ind stash" type="button" title="stash@{1}: WIP on feature/sync-assistant"><svg class="ic" aria-hidden="true"><use href="#i-stash"/></svg><span class="t"><span>WIP: diagnose rewritten</span><small>stash@{1} · feature/sync-assistant · вчера</small></span></button>
+      </details>
+      <details class="sec" open>
+        <summary><svg class="ic" aria-hidden="true"><use href="#i-chev"/></svg>Remotes<span class="n">1</span></summary>
+        <button class="nrow ind" type="button"><svg class="ic" aria-hidden="true"><use href="#i-cloud"/></svg><span class="t">origin</span><span class="r">fetch · push</span></button>
+        <div class="remote-url">github.com/avv/gitstream.git</div>
+      </details>
+    </div>
+    <button class="rz v r" id="rz-nav" type="button" role="separator" aria-orientation="vertical" aria-label="Ширина навигации"></button>
+  </nav>
+
+  <section class="graph island" aria-label="История коммитов">
+    <div class="ph">
+      <h2>История</h2>
+      <span class="meta" id="g-meta">main · 27 коммитов</span>
+      <span class="grow"></span>
+      <label class="gfilter"><span class="sr-only">Фильтр коммитов</span><svg class="ic" aria-hidden="true"><use href="#i-search"/></svg><input id="graph-filter" type="search" placeholder="Сообщение, автор, SHA, ref" autocomplete="off"></label>
+    </div>
+    <div class="pb" id="graph-scroll">
+      <div class="glist" id="glist" tabindex="0" role="listbox" aria-label="Коммиты"></div>
+    </div>
+    <button class="rz h" id="rz-split" type="button" role="separator" aria-orientation="horizontal" aria-label="Высота графа и diff"></button>
+  </section>
+
+  <section class="det island" aria-label="Детали">
+    <div class="ph"><h2 id="det-title">Рабочая копия</h2><span class="grow"></span><span class="meta" id="det-meta"></span></div>
+    <div class="pb" id="det-body"></div>
+    <button class="rz v l" id="rz-side" type="button" role="separator" aria-orientation="vertical" aria-label="Ширина правой колонки"></button>
+  </section>
+
+  <section class="files island" aria-label="Файлы">
+    <div class="ph">
+      <h2>Файлы</h2><span class="meta" id="files-meta"></span><span class="grow"></span>
+      <div class="seg" role="group" aria-label="Вид списка">
+        <button type="button" id="view-flat" aria-pressed="true" title="Плоский список"><svg class="ic sm" aria-hidden="true"><use href="#i-list"/></svg><span class="sr-only">Плоский</span></button>
+        <button type="button" id="view-tree" aria-pressed="false" title="Дерево"><svg class="ic sm" aria-hidden="true"><use href="#i-tree"/></svg><span class="sr-only">Дерево</span></button>
+      </div>
+    </div>
+    <div class="pb" id="files-body"></div>
+  </section>
+
+  <section class="diff island" aria-label="Diff">
+    <div class="ph">
+      <div class="dpath" id="dpath"></div>
+      <span class="dstat" id="dstat"></span>
+      <div class="seg" role="group" aria-label="Режим diff">
+        <button type="button" id="mode-u" aria-pressed="true">Unified</button>
+        <button type="button" id="mode-s" aria-pressed="false">Side-by-side</button>
+      </div>
+    </div>
+    <div class="selbar" id="selbar" hidden></div>
+    <div class="pb" id="diff-body"></div>
+  </section>
+
+  <footer class="sb" aria-label="Строка состояния">
+    <span class="sb-i"><svg class="ic sm" aria-hidden="true"><use href="#i-branch"/></svg><b>main</b></span>
+    <span class="sb-i" id="sb-ab"></span>
+    <span class="sb-i" id="sb-state"></span>
+    <span class="sb-i" id="sb-changes"></span>
+    <span class="spacer"></span>
+    <span class="sb-i" id="sb-fetch">Fetch: 4 мин назад</span>
+    <span class="sb-i">GitStream v1.3.4</span>
+  </footer>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"></div>
+
+<div class="pal-bg" id="pal" hidden>
+  <div class="pal" role="dialog" aria-modal="true" aria-label="Командная палитра">
+    <div class="pal-in">
+      <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+      <label for="pal-q" class="sr-only">Команда, ветка или коммит</label>
+      <input id="pal-q" type="text" placeholder="Push, checkout ветки, SHA коммита…" autocomplete="off" role="combobox" aria-controls="pal-list" aria-expanded="true">
+      <kbd>Esc</kbd>
+    </div>
+    <div class="pal-list" id="pal-list" role="listbox"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const RH = 34, LW = 15, GX = 13;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ic = (id, cls = '') => `<svg class="ic ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const SPIN = '<svg class="spin" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="24 14" stroke-linecap="round"/></svg>';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const plural = (n, a, b, c) => { const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14) ? b : c); };
+
+/* ---------------- данные ---------------- */
+function C(sha, subject, o = {}) {
+  return Object.assign({ sha, subject, lane: 0, color: 'lane-1', parents: [], refs: [], author: 'avv', rel: '', date: '', unpushed: false, merge: false, body: '' }, o);
+}
+const T = n => ({ t: 'tag', n }), B = n => ({ t: 'branch', n }), R = n => ({ t: 'remote', n }), H = n => ({ t: 'head', n });
+
+let commits = [
+  C('a3f9e21', 'wip: sync toast copy', { parents: ['7d2c4b0'], refs: [H('main')], unpushed: true, rel: '25 мин', date: '15 дек. 2026, 11:20', body: 'Тексты тоста короче, кнопки называют действие целиком.' }),
+  C('7d2c4b0', 'feat(sync): suggest force-with-lease for rewritten commits', { parents: ['ad14091'], refs: [B('feature/sync-assistant')], unpushed: true, rel: '2 ч', date: '15 дек. 2026, 09:41', body: 'Если дерево совпадает, а SHA отличается (amend или rebase), diagnose_push\nвозвращает Situation::Rewritten и предлагает --force-with-lease\nс backup-ref в refs/gitstream/backup/<branch>.' }),
+  C('ad14091', 'chore: bump version to 1.3.4', { parents: ['bf398d6'], refs: [T('v1.3.4'), R('origin/main')], rel: '3 дня', date: '12 дек. 2026, 18:42' }),
+  C('bf398d6', 'fix: confirm deletion of branches with linked worktrees', { parents: ['71212b1'], rel: '3 дня', date: '12 дек. 2026, 17:55', body: 'git branch -D отказывается удалять ветку, на которую смотрит worktree.\nТеперь диалог показывает путь worktree и предлагает удалить его вместе с веткой.' }),
+  C('71212b1', 'chore: bump version to 1.3.3', { parents: ['d88b3a0'], refs: [T('v1.3.3')], rel: '3 дня', date: '12 дек. 2026, 16:03' }),
+  C('d88b3a0', 'fix: use a standard merge subject for pull', { parents: ['1ae4997'], rel: '3 дня', date: '12 дек. 2026, 15:30' }),
+  C('1ae4997', 'fix: match the deb desktop entry so the AppImage has one taskbar icon', { parents: ['563d35e'], refs: [T('v1.3.2'), B('docs/update-readme')], rel: '3 дня', date: '12 дек. 2026, 11:12' }),
+  C('563d35e', 'fix: render AppImage text like the system and keep tests out of real menus', { parents: ['576c7f6'], refs: [T('v1.3.1')], rel: '3 дня', date: '12 дек. 2026, 09:40' }),
+  C('576c7f6', 'feat: automatic updates and AppImage desktop integration', { parents: ['b1964f8'], refs: [T('v1.3.0')], rel: '4 дня', date: '11 дек. 2026, 22:48', body: 'Проверка GitHub Releases при старте и каждые 6 ч, загрузка с проверкой SHA-256.' }),
+  C('b1964f8', 'fix(ci): allow many IPC arguments on do_fetch for clippy', { parents: ['36d6f02'], refs: [T('v1.2.4')], rel: '4 дня', date: '11 дек. 2026, 20:10' }),
+  C('36d6f02', 'fix: let Git hooks find node when GitStream is launched from the desktop', { parents: ['20a0811'], refs: [T('v1.2.3')], rel: '4 дня', date: '11 дек. 2026, 18:35' }),
+  C('20a0811', 'chore: bump version to 1.2.2', { parents: ['5e93b17'], rel: '4 дня', date: '11 дек. 2026, 16:02' }),
+  C('5e93b17', "Merge branch 'feature/blame-view'", { parents: ['d8ccb55', '3b7f1d9'], merge: true, rel: '4 дня', date: '11 дек. 2026, 15:47', body: 'Blame: авторы по строкам, переход к коммиту по клику.' }),
+  C('3b7f1d9', 'feat(blame): jump from a blamed line to its commit', { lane: 1, color: 'lane-2', parents: ['0f2e6a4'], rel: '4 дня', date: '11 дек. 2026, 15:10' }),
+  C('d8ccb55', 'feat(ui): show notices as toasts in the bottom-right corner', { parents: ['6eeb7a1'], rel: '4 дня', date: '11 дек. 2026, 14:21' }),
+  C('0f2e6a4', 'feat(blame): parse git blame --porcelain into line groups', { lane: 1, color: 'lane-2', parents: ['6eeb7a1'], rel: '4 дня', date: '11 дек. 2026, 13:05' }),
+  C('6eeb7a1', 'chore: bump version to 1.2.1', { parents: ['4a633f0'], refs: [T('v1.2.1')], rel: '4 дня', date: '11 дек. 2026, 12:30' }),
+  C('4a633f0', 'fix(ui): show GitStream notices in modal dialogs', { parents: ['cfd9e1d'], rel: '4 дня', date: '11 дек. 2026, 11:58' }),
+  C('cfd9e1d', 'feat: add safe pull and Git workflow recovery', { parents: ['a0ad9a4'], rel: '4 дня', date: '11 дек. 2026, 10:14' }),
+  C('14e328b', 'feat(v3): implement graphite design A', { lane: 1, color: 'lane-3', parents: ['ccec1ba'], refs: [R('origin/feature/v2-graphite')], rel: '9 нед.', date: '13 окт. 2026, 21:06' }),
+  C('ccec1ba', 'feat(v2): complete resolver search and branch workflows', { lane: 1, color: 'lane-3', parents: ['cd5bf06'], rel: '9 нед.', date: '13 окт. 2026, 17:40' }),
+  C('cd5bf06', 'fix(v2): close oplog recovery edge cases', { lane: 1, color: 'lane-3', parents: ['9b0a59c'], rel: '9 нед.', date: '12 окт. 2026, 23:12' }),
+  C('9b0a59c', 'feat(v2): harden interactive rebase and worktrees', { lane: 1, color: 'lane-3', parents: ['87cf8b7'], rel: '9 нед.', date: '12 окт. 2026, 19:55' }),
+  C('87cf8b7', 'feat(v2): add reflog panel and git grep', { lane: 1, color: 'lane-3', parents: ['e524701'], rel: '9 нед.', date: '11 окт. 2026, 16:20' }),
+  C('e524701', 'feat(v2): add three-way conflict resolver', { lane: 1, color: 'lane-3', parents: ['a0ad9a4'], rel: '9 нед.', date: '10 окт. 2026, 14:02' }),
+  C('a0ad9a4', 'chore: bump version to 1.1.36', { parents: ['f1c22d0'], rel: '4 нед.', date: '17 нояб. 2026, 12:44' }),
+];
+
+const F = (s, p, from) => ({ s, p, from });
+const BUMP = [F('M', 'package.json'), F('M', 'src-tauri/Cargo.toml'), F('M', 'src-tauri/Cargo.lock'), F('M', 'src-tauri/tauri.conf.json')];
+const FILES = {
+  a3f9e21: [F('M', 'src/components/toasts/SyncToast.vue'), F('M', 'src/i18n/ru.json'), F('M', 'src/i18n/en.json')],
+  '7d2c4b0': [F('M', 'src-tauri/src/git/diagnose.rs'), F('M', 'src/composables/useSync.ts'), F('M', 'src/types/index.ts')],
+  ad14091: BUMP, '71212b1': BUMP, '6eeb7a1': BUMP, '20a0811': BUMP, a0ad9a4: BUMP,
+  bf398d6: [F('M', 'src-tauri/src/git/mutation.rs'), F('M', 'src/components/BranchPanel.vue'), F('M', 'src/i18n/ru.json'), F('M', 'src/i18n/en.json')],
+  d88b3a0: [F('M', 'src-tauri/src/git/mutation.rs')],
+  '1ae4997': [F('M', 'src-tauri/src/desktop_entry.rs'), F('M', 'README.md')],
+  '563d35e': [F('M', 'src-tauri/src/shell_env.rs'), F('M', 'src-tauri/src/desktop_entry.rs'), F('A', 'src-tauri/tests/menu.rs')],
+  '576c7f6': [F('A', 'src-tauri/src/updater.rs'), F('A', 'src-tauri/src/desktop_entry.rs'), F('A', 'src/composables/useUpdate.ts'), F('A', 'src/components/toasts/UpdateToast.vue'), F('M', 'src-tauri/src/main.rs')],
+  b1964f8: [F('M', 'src-tauri/src/commands.rs')],
+  '36d6f02': [F('A', 'src-tauri/src/shell_env.rs'), F('M', 'src-tauri/src/git/query.rs')],
+  '5e93b17': [F('A', 'src/components/dialogs/BlameDialog.vue'), F('A', 'src/composables/useBlame.ts'), F('M', 'src-tauri/src/git/query.rs')],
+  '3b7f1d9': [F('M', 'src/components/dialogs/BlameDialog.vue')],
+  d8ccb55: [F('R', 'src/components/toasts/ToastCard.vue', 'src/components/Notice.vue'), F('A', 'src/composables/useToast.ts'), F('M', 'src/App.vue')],
+  '0f2e6a4': [F('M', 'src-tauri/src/git/query.rs'), F('A', 'src/composables/useBlame.ts')],
+  '4a633f0': [F('A', 'src/components/dialogs/NoticeDialog.vue'), F('M', 'src/App.vue')],
+  cfd9e1d: [F('M', 'src-tauri/src/git/mutation.rs'), F('M', 'src-tauri/src/git/error.rs'), F('A', 'src/components/toasts/ConflictToast.vue')],
+  '14e328b': [F('A', 'src/styles/graphite.css'), F('M', 'src/App.vue')],
+  ccec1ba: [F('M', 'src/components/ConflictResolver.vue'), F('M', 'src/composables/useBranches.ts')],
+  cd5bf06: [F('M', 'src-tauri/src/git/oplog.rs')],
+  '9b0a59c': [F('M', 'src/components/dialogs/RebaseEditor.vue'), F('A', 'src-tauri/src/git/worktree.rs')],
+  '87cf8b7': [F('A', 'src/components/ReflogPanel.vue'), F('M', 'src-tauri/src/git/query.rs')],
+  e524701: [F('A', 'src/components/ConflictResolver.vue')],
+  e81b5c3: [F('M', 'src-tauri/src/git/mutation.rs')],
+  c6d07fa: [F('M', 'README.md')],
+  '9d41e6a': [F('M', 'src-tauri/src/git/mutation.rs'), F('M', 'README.md')],
+};
+
+const wt = {
+  staged: [F('M', 'src/components/toasts/SyncToast.vue'), F('A', 'src-tauri/src/git/diagnose.rs')],
+  unstaged: [F('M', 'src/composables/useSync.ts'), F('M', 'src/i18n/ru.json'), F('?', 'docs/sync-assistant.md'), F('D', 'src/legacy/PushError.vue')],
+};
+
+const WTDIFF = {
+  'src/composables/useSync.ts': [
+    "@@ -1,14 +1,17 @@",
+    " import { ref, computed } from 'vue'",
+    " import { invoke } from '@tauri-apps/api/core'",
+    "-import type { PushError } from '../types'",
+    "+import type { Situation, Remedy } from '../types'",
+    "+import { useProgress } from './useProgress'",
+    "+import { useI18n } from './useI18n'",
+    " ",
+    "-const lastError = ref<PushError | null>(null)",
+    "+const situation = ref<Situation | null>(null)",
+    "+const running = ref<Remedy['kind'] | null>(null)",
+    " ",
+    " export function useSync() {",
+    "-  const visible = computed(() => lastError.value !== null)",
+    "+  const { t } = useI18n()",
+    "+  const { logNotice } = useProgress()",
+    "+  const visible = computed(() => situation.value !== null)",
+    " ",
+    "-  async function onPushRejected(repoPath: string, err: PushError) {",
+    "-    lastError.value = err",
+    "+  async function onPushRejected(repoPath: string, branch: string) {",
+    "+    situation.value = await invoke<Situation>('diagnose_push', { repoPath, branch })",
+    "+    logNotice(t('sync.rejected', { behind: situation.value.behind }))",
+    "   }",
+    "@@ -31,12 +34,21 @@ export function useSync() {",
+    "   async function apply(repoPath: string, remedy: Remedy) {",
+    "-    await invoke('pull', { repoPath, rebase: true })",
+    "-    lastError.value = null",
+    "+    running.value = remedy.kind",
+    "+    try {",
+    "+      // перед force-push всегда сохраняем backup-ref",
+    "+      if (remedy.kind === 'force_with_lease') {",
+    "+        await invoke('backup_ref', { repoPath, branch: remedy.branch })",
+    "+      }",
+    "+      await invoke('apply_remedy', { repoPath, remedy })",
+    "+      situation.value = null",
+    "+    } catch (e) {",
+    "+      logNotice(String(e), 'error')",
+    "+    } finally {",
+    "+      running.value = null",
+    "+    }",
+    "   }",
+    " ",
+    "   function dismiss() {",
+    "-    lastError.value = null",
+    "+    situation.value = null",
+    "   }",
+  ],
+  'src/components/toasts/SyncToast.vue': [
+    "@@ -8,10 +8,15 @@ const props = defineProps<{ situation: Situation }>()",
+    " const { t } = useI18n()",
+    "-const title = computed(() => t('sync.pushRejected'))",
+    "+const title = computed(() =>",
+    "+  props.situation.kind === 'rewritten'",
+    "+    ? t('sync.rewritten')",
+    "+    : t('sync.behind', { count: props.situation.behind })",
+    "+)",
+    " <\/script>",
+    " ",
+    " <template>",
+    "   <ToastCard tone=\"warning\" :title=\"title\">",
+    "-    <p>{{ t('sync.hint') }}</p>",
+    "+    <p>{{ t('sync.safeHint') }}</p>",
+    "+    <RemedyButtons :remedies=\"situation.remedies\" @apply=\"emit('apply', $event)\" />",
+    "   </ToastCard>",
+    " </template>",
+  ],
+  'src-tauri/src/git/diagnose.rs': [
+    "@@ -0,0 +1,24 @@",
+    "+use serde::Serialize;",
+    "+",
+    "+use super::query::{rev_parse, run_git};",
+    "+use super::GitError;",
+    "+",
+    "+#[derive(Serialize, Clone)]",
+    "+#[serde(tag = \"kind\", rename_all = \"snake_case\")]",
+    "+pub enum Situation {",
+    "+    Behind { behind: u32, ahead: u32 },",
+    "+    Rewritten { local: String, remote: String },",
+    "+}",
+    "+",
+    "+pub fn diagnose_push(repo: &str, branch: &str) -> Result<Situation, GitError> {",
+    "+    let upstream = format!(\"origin/{branch}\");",
+    "+    let local = rev_parse(repo, branch)?;",
+    "+    let remote = rev_parse(repo, &upstream)?;",
+    "+    // одинаковое дерево, разный SHA: коммит переписан (amend/rebase)",
+    "+    if run_git(repo, &[\"diff\", \"--quiet\", &local, &remote]).is_ok() {",
+    "+        return Ok(Situation::Rewritten { local, remote });",
+    "+    }",
+    "+    let range = format!(\"{branch}...{upstream}\");",
+    "+    let (ahead, behind) = parse_counts(&run_git(repo, &[\"rev-list\", \"--left-right\", \"--count\", &range])?);",
+    "+    Ok(Situation::Behind { behind, ahead })",
+    "+}",
+  ],
+  'src/i18n/ru.json': [
+    "@@ -212,7 +212,11 @@",
+    "   \"sync\": {",
+    "-    \"pushRejected\": \"Push отклонён\",",
+    "-    \"hint\": \"Сначала выполните Pull\"",
+    "+    \"behind\": \"Push отклонён: remote ушёл вперёд на {count}\",",
+    "+    \"rewritten\": \"Коммиты переписаны локально (amend или rebase)\",",
+    "+    \"safeHint\": \"Перед любым force-push GitStream сохранит backup-ref\",",
+    "+    \"pullRebasePush\": \"Pull --rebase и Push\",",
+    "+    \"merge\": \"Merge\"",
+    "   },",
+    "   \"toast\": {",
+    "     \"close\": \"Закрыть\",",
+  ],
+  'docs/sync-assistant.md': [
+    "@@ -0,0 +1,12 @@",
+    "+# Sync Assistant",
+    "+",
+    "+Когда Push отклонён, GitStream определяет ситуацию и предлагает решение в один клик.",
+    "+",
+    "+## Ситуации",
+    "+",
+    "+- Behind: remote ушёл вперёд. Решения: Pull --rebase и Push или Merge.",
+    "+- Rewritten: дерево совпадает, SHA разный (amend, rebase). Решение: force-with-lease.",
+    "+",
+    "+## Безопасность",
+    "+",
+    "+Перед force-push создаётся `refs/gitstream/backup/<branch>`.",
+  ],
+  'src/legacy/PushError.vue': [
+    "@@ -1,12 +0,0 @@",
+    "-<\x73cript setup lang=\"ts\">",
+    "-import type { PushError } from '../types'",
+    "-",
+    "-defineProps<{ error: PushError }>()",
+    "-<\/script>",
+    "-",
+    "-<template>",
+    "-  <div class=\"push-error\">",
+    "-    <strong>{{ error.title }}</strong>",
+    "-    <pre>{{ error.stderr }}</pre>",
+    "-  </div>",
+    "-</template>",
+  ],
+};
+
+/* генератор правдоподобных diff для файлов коммитов */
+const prevVer = v => { const p = v.split('.').map(Number); p[2] = Math.max(0, p[2] - 1); return p.join('.'); };
+const BUMPDIFF = {
+  'package.json': (a, b) => ['@@ -1,7 +1,7 @@', ' {', '   "name": "gitstream",', '   "private": true,', `-  "version": "${a}",`, `+  "version": "${b}",`, '   "type": "module",', '   "scripts": {'],
+  'Cargo.toml': (a, b) => ['@@ -1,6 +1,6 @@', ' [package]', ' name = "gitstream"', `-version = "${a}"`, `+version = "${b}"`, ' edition = "2021"', ' description = "Git GUI"'],
+  'Cargo.lock': (a, b) => ['@@ -1608,7 +1608,7 @@', ' [[package]]', ' name = "gitstream"', `-version = "${a}"`, `+version = "${b}"`, ' dependencies = [', '  "dirs",'],
+  'tauri.conf.json': (a, b) => ['@@ -1,6 +1,6 @@', ' {', '   "productName": "GitStream",', `-  "version": "${a}",`, `+  "version": "${b}",`, '   "identifier": "dev.gitstream.app",'],
+};
+const GEN = {
+  rs: stem => ['@@ -48,8 +48,12 @@ pub fn run(repo: &str) -> Result<(), GitError> {', `     let args = ${stem}_args(repo)?;`, '     let out = run_git(repo, &args)?;', '-    Ok(())', '+    if out.trim().is_empty() {', '+        return Ok(());', '+    }', '+    app_log::command(repo, &args, &out);', '+    Ok(())', ' }', ' ', ' #[cfg(test)]'],
+  ts: stem => ['@@ -18,9 +18,12 @@ export function ' + stem + '() {', '   const loading = ref(false)', ' ', '-  async function refresh() {', '+  async function refresh(force = false) {', '+    if (loading.value && !force) return', '     loading.value = true', '     try {', "-      items.value = await invoke('" + stem.replace(/^use/, '').toLowerCase() + "')", "+      items.value = await invoke('" + stem.replace(/^use/, '').toLowerCase() + "', { repoPath: repo.value })", '     } finally {', '       loading.value = false', '     }'],
+  vue: stem => ['@@ -24,8 +24,10 @@', ' <template>', `   <div class="${stem.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}">`, '-    <header>{{ title }}</header>', "+    <header class=\"head\" @dblclick=\"emit('focus')\">", '+      {{ title }}', '+    </header>', '     <slot />', '   </div>', ' </template>'],
+  json: () => ['@@ -88,6 +88,7 @@', '   "branch": {', '     "delete": "Delete branch",', '+    "deleteWithWorktree": "Delete branch and its worktree",', '     "rename": "Rename branch",', '     "upstream": "Set upstream"'],
+  md: () => ['@@ -14,6 +14,8 @@', ' ## Download', ' ', '-Latest: v1.3.1', '+Latest: v1.3.2', '+', '+AppImage and deb now share one desktop entry, so the taskbar shows one icon.', ' ', ' ## Build'],
+  css: () => ['@@ -0,0 +1,8 @@', '+:root {', '+  --graphite-bg: #1c1f24;', '+  --graphite-panel: #23272e;', '+  --graphite-line: #343a44;', '+  --graphite-accent: #a3b8cc;', '+}', '+', '+.panel { background: var(--graphite-panel); }'],
+};
+function genDiff(c, f) {
+  const name = f.p.split('/').pop();
+  const ext = name.split('.').pop();
+  const stem = name.replace(/\..*$/, '');
+  const v = (c.subject.match(/bump version to ([\d.]+)/) || [])[1];
+  let lines;
+  if (v && BUMPDIFF[name]) lines = BUMPDIFF[name](prevVer(v), v);
+  else lines = (GEN[ext] || GEN.ts)(stem, c);
+  if (f.s === 'A') { const b = lines.filter(l => !l.startsWith('@@') && l[0] !== '-').map(l => '+' + l.slice(1)); lines = [`@@ -0,0 +1,${b.length} @@`, ...b]; }
+  if (f.s === 'D') { const b = lines.filter(l => !l.startsWith('@@') && l[0] !== '+').map(l => '-' + l.slice(1)); lines = [`@@ -1,${b.length} +0,0 @@`, ...b]; }
+  return lines;
+}
+
+function parseDiff(lines) {
+  const hunks = []; let h = null, o = 0, n = 0;
+  for (const line of lines) {
+    const m = line.match(/^(@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@) ?(.*)$/);
+    if (m) { h = { head: m[1], ctx: m[4], lines: [] }; hunks.push(h); o = +m[2]; n = +m[3]; continue; }
+    if (!h) continue;
+    const s = line[0], txt = line.slice(1);
+    if (s === '+') h.lines.push({ t: 'add', o: null, n: n++, s: txt });
+    else if (s === '-') h.lines.push({ t: 'del', o: o++, n: null, s: txt });
+    else h.lines.push({ t: 'ctx', o: o++, n: n++, s: txt });
+  }
+  return hunks;
+}
+
+const KW = new Set('import from export const let var function async await return if else try catch finally new type interface null undefined true false fn pub use match impl struct enum mut self Self Some None Ok Err where for in of while break continue as typeof defineProps defineEmits mod derive'.split(' '));
+function hl(src, ext) {
+  if (ext === 'md') return /^#/.test(src) ? `<span class="syn-h">${esc(src)}</span>` : esc(src);
+  const re = /(\/\/.*$)|('(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`)|(\b\d+(?:\.\d+)*\b)|([A-Za-z_]\w*)/g;
+  let out = '', last = 0, m;
+  while ((m = re.exec(src))) {
+    out += esc(src.slice(last, m.index)); last = re.lastIndex;
+    if (m[1]) out += `<span class="syn-com">${esc(m[1])}</span>`;
+    else if (m[2]) out += `<span class="syn-str">${esc(m[2])}</span>`;
+    else if (m[3]) out += `<span class="syn-num">${m[3]}</span>`;
+    else if (KW.has(m[4])) out += `<span class="syn-kw">${m[4]}</span>`;
+    else if (/^[A-Z]/.test(m[4]) && ext !== 'json') out += `<span class="syn-type">${m[4]}</span>`;
+    else out += m[4];
+  }
+  return out + esc(src.slice(last));
+}
+
+/* ---------------- состояние ---------------- */
+const state = {
+  ahead: 2, behind: 2,
+  sel: { kind: 'wt' },
+  file: { list: 'unstaged', p: 'src/composables/useSync.ts' },
+  mode: 'unified', tree: false,
+  lineSel: new Set(), anchor: null,
+  busy: null, msg: '', fetched: 'Fetch: 4 мин назад',
+};
+const bySha = sha => commits.find(c => c.sha === sha);
+const headCommit = () => commits.find(c => c.refs.some(r => r.t === 'head'));
+const refOwner = name => commits.find(c => c.refs.some(r => r.n === name));
+function moveRef(name, toSha) {
+  let ref = null;
+  commits.forEach(c => { const i = c.refs.findIndex(r => r.n === name); if (i >= 0) ref = c.refs.splice(i, 1)[0]; });
+  const t = bySha(toSha); if (t && ref) t.refs.push(ref);
+}
+function fullSha(s) {
+  let h = 0; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  let out = s;
+  while (out.length < 40) { h = (h * 1103515245 + 12345) >>> 0; out += (h >>> 16).toString(16).padStart(4, '0'); }
+  return out.slice(0, 40);
+}
+
+/* ---------------- граф ---------------- */
+const glist = $('#glist');
+const lx = l => GX + l * LW;
+function laneVar(c) { return `var(--${c.color})`; }
+
+function drawLanes(rows, offset, withEdges) {
+  const idx = new Map(rows.map((c, i) => [c.sha, i + offset]));
+  const H = (rows.length + offset) * RH;
+  const y = r => r * RH + RH / 2;
+  let paths = '', nodes = '';
+  if (offset && withEdges) {
+    const h = headCommit(); const hi = h ? idx.get(h.sha) : null;
+    if (hi != null) paths += `<path d="M${lx(0)} ${y(0) + 6}V${y(hi) - 6}" style="stroke:var(--fg-3)" stroke-width="1.6" stroke-dasharray="2 3" fill="none"/>`;
+    nodes += `<circle cx="${lx(0)}" cy="${y(0)}" r="5" style="fill:var(--node);stroke:var(--fg-3)" stroke-width="1.6" stroke-dasharray="2.2 2"/>`;
+  }
+  if (withEdges) rows.forEach(c => {
+    const r = idx.get(c.sha), xc = lx(c.lane), yc = y(r);
+    c.parents.forEach(ps => {
+      const p = bySha(ps);
+      const pr = idx.get(ps);
+      let d, col;
+      if (pr == null || !p) {
+        d = `M${xc} ${yc}V${H + 10}`; col = laneVar(c);
+        paths += `<path d="${d}" style="stroke:${col}" stroke-width="2" stroke-opacity=".45" stroke-dasharray="3 4" fill="none"/>`;
+        return;
+      }
+      const xp = lx(p.lane), yp = y(pr);
+      if (p.lane === c.lane) d = `M${xc} ${yc}V${yp}`;
+      else if (p.lane > c.lane) d = `M${xc} ${yc}C${xc} ${yc + RH * .6} ${xp} ${yc + RH * .4} ${xp} ${yc + RH}V${yp}`;
+      else d = `M${xc} ${yc}V${yp - RH}C${xc} ${yp - RH * .4} ${xp} ${yp - RH * .6} ${xp} ${yp}`;
+      col = c.unpushed ? 'var(--salmon)' : (p.lane > c.lane ? laneVar(p) : laneVar(c));
+      paths += `<path d="${d}" style="stroke:${col}" stroke-width="2" fill="none" stroke-linecap="round"/>`;
+    });
+  });
+  rows.forEach(c => {
+    const r = idx.get(c.sha), cx = lx(c.lane), cy = y(r), col = laneVar(c);
+    const isHead = c.refs.some(x => x.t === 'head');
+    if (isHead) nodes += `<circle cx="${cx}" cy="${cy}" r="9.5" fill="none" style="stroke:var(--accent)" stroke-opacity=".55" stroke-width="1.3"/>`;
+    if (c.unpushed) {
+      nodes += `<circle cx="${cx}" cy="${cy}" r="7.5" style="fill:var(--salmon-2)"/><circle cx="${cx}" cy="${cy}" r="5" style="fill:var(--salmon)"/>`;
+    } else if (c.merge) {
+      nodes += `<circle cx="${cx}" cy="${cy}" r="5.5" style="fill:var(--node);stroke:${col}" stroke-width="2"/><circle cx="${cx}" cy="${cy}" r="2.2" style="fill:${col}"/>`;
+    } else {
+      nodes += `<circle cx="${cx}" cy="${cy}" r="4.6" style="fill:var(--node);stroke:${col}" stroke-width="2"/>`;
+    }
+  });
+  return `<svg class="lanes" width="56" height="${H}" viewBox="0 0 56 ${H}" aria-hidden="true">${paths}${nodes}</svg>`;
+}
+
+function refsHtml(refs) {
+  if (!refs.length) return '';
+  const order = { head: 0, branch: 1, remote: 2, tag: 3 };
+  return '<span class="refs">' + [...refs].sort((a, b) => order[a.t] - order[b.t]).map(r => {
+    const i = r.t === 'head' ? 'head' : r.t === 'tag' ? 'tag' : r.t === 'remote' ? 'cloud' : 'branch';
+    return `<span class="ref ${r.t}" title="${r.t === 'head' ? 'HEAD → ' : ''}${esc(r.n)}">${ic(i)}${esc(r.n)}</span>`;
+  }).join('') + '</span>';
+}
+function ccHtml(s) {
+  const m = s.match(/^(\w+)(\([^)]*\))?(!)?:\s(.*)$/);
+  if (!m) return `<span class="msg">${esc(s)}</span>`;
+  return `<span class="msg"><span class="cc cc-${m[1]}">${esc(m[1] + (m[2] || '') + (m[3] || ''))}:</span> ${esc(m[4])}</span>`;
+}
+const avatar = a => `<span class="av${a === 'avv' ? '' : ' b'}" aria-hidden="true">${esc(a.slice(0, 1))}</span>`;
+
+function renderGraph() {
+  const q = $('#graph-filter').value.trim().toLowerCase();
+  const rows = commits.filter(c => !q || [c.subject, c.sha, c.author, c.date, ...c.refs.map(r => r.n)].join(' ').toLowerCase().includes(q));
+  const offset = q ? 0 : 1;
+  let html = drawLanes(rows, offset, !q);
+  if (!q) {
+    const sel = state.sel.kind === 'wt';
+    const n = wt.staged.length + wt.unstaged.length;
+    html += `<div class="crow wtrow${sel ? ' sel' : ''}" role="option" aria-selected="${sel}" data-sha="WT" id="r-WT">
+      <span aria-hidden="true"></span>
+      <span class="subj"><span class="msg">Незакоммиченные изменения</span><span class="pill">${wt.staged.length} в индексе · ${wt.unstaged.length} без индекса</span></span>
+      <span class="au"></span><span class="tm">сейчас</span><span class="sha">${n} ${plural(n, 'файл', 'файла', 'файлов')}</span></div>`;
+  }
+  rows.forEach(c => {
+    const sel = state.sel.kind === 'commit' && state.sel.sha === c.sha;
+    const old = /нед/.test(c.rel);
+    html += `<div class="crow${sel ? ' sel' : ''}${c.unpushed ? ' unp' : ''}${old ? ' old' : ''}" role="option" aria-selected="${sel}" data-sha="${c.sha}" id="r-${c.sha}">
+      <span aria-hidden="true"></span>
+      <span class="subj">${refsHtml(c.refs)}${ccHtml(c.subject)}</span>
+      <span class="au">${avatar(c.author)}<span>${esc(c.author)}</span></span>
+      <span class="tm" title="${esc(c.date)}">${esc(c.rel)}</span>
+      <code class="sha">${c.unpushed ? `<span title="Не отправлен в origin">${ic('up', 'sm')}</span>` : ''}${c.sha}</code></div>`;
+  });
+  if (!rows.length) html += `<div class="gempty">Нет коммитов, подходящих под «${esc(q)}».</div>`;
+  glist.innerHTML = html;
+  $('#g-meta').textContent = q ? `найдено: ${rows.length}` : `main · ${commits.length} ${plural(commits.length, 'коммит', 'коммита', 'коммитов')}`;
+}
+
+/* ---------------- детали ---------------- */
+function renderDetails() {
+  const body = $('#det-body');
+  if (state.sel.kind === 'wt') {
+    const h = headCommit();
+    $('#det-title').textContent = 'Рабочая копия';
+    $('#det-meta').textContent = `поверх ${h.sha}`;
+    const first = state.msg.split('\n')[0].length;
+    body.innerHTML = `<div class="dwrap">
+      <div class="wt-sum">
+        <span class="pill2">${ic('check', 'sm')}${wt.staged.length} в индексе</span>
+        <span class="pill2">${wt.unstaged.length} без индекса</span>
+        ${state.ahead ? `<span class="pill2 unp">${ic('up', 'sm')}${state.ahead} не отправлено</span>` : ''}
+      </div>
+      <label for="commit-msg" class="sr-only">Сообщение коммита</label>
+      <textarea class="cmsg" id="commit-msg" rows="3" placeholder="feat(sync): кратко, что меняется&#10;&#10;Подробности во второй строке и ниже">${esc(state.msg)}</textarea>
+      <div class="cm-row">
+        <span class="len${first > 72 ? ' over' : ''}" id="msg-len">${first} / 72</span>
+        <label class="chk" for="amend"><input type="checkbox" id="amend"> Amend</label>
+      </div>
+      <div class="cm-row">
+        <button class="btn primary" type="button" id="do-commit">${ic('commit')}Commit</button>
+        <button class="btn" type="button" id="do-commit-push">${ic('up')}Commit и Push</button>
+      </div>
+    </div>`;
+    return;
+  }
+  const c = bySha(state.sel.sha); if (!c) return;
+  $('#det-title').textContent = 'Коммит';
+  $('#det-meta').textContent = c.unpushed ? 'не отправлен' : 'в origin';
+  const fs = fullSha(c.sha);
+  body.innerHTML = `<div class="dwrap">
+    <h3 class="d-subj">${ccHtml(c.subject)}</h3>
+    ${c.body ? `<p class="d-body">${esc(c.body)}</p>` : ''}
+    <dl class="kv">
+      <dt>SHA</dt><dd><code>${fs}</code><button class="iconbtn sm" type="button" data-copy="${fs}" aria-label="Скопировать SHA">${ic('copy', 'sm')}</button></dd>
+      <dt>Автор</dt><dd>${avatar(c.author)}<span>${esc(c.author)}</span></dd>
+      <dt>Дата</dt><dd><span class="mono" style="font-size:12px">${esc(c.date)}</span><span style="color:var(--fg-3)">· ${esc(c.rel)} назад</span></dd>
+      <dt>${c.parents.length > 1 ? 'Родители' : 'Родитель'}</dt><dd>${c.parents.map(p => `<button class="shachip" type="button" data-goto="${p}" ${bySha(p) ? '' : 'disabled'}>${p}</button>`).join('')}</dd>
+      <dt>Refs</dt><dd>${c.refs.length ? refsHtml(c.refs) : '<span style="color:var(--fg-3)">нет</span>'}${c.unpushed ? '<span class="pill2 unp">' + ic('up', 'sm') + 'не отправлен</span>' : ''}</dd>
+    </dl></div>`;
+}
+
+/* ---------------- файлы ---------------- */
+const split = p => { const i = p.lastIndexOf('/'); return [i >= 0 ? p.slice(0, i) : '', p.slice(i + 1)]; };
+const stCls = s => s === '?' ? 'st-Q' : 'st-' + s;
+const stTitle = { M: 'изменён', A: 'добавлен', D: 'удалён', R: 'переименован', '?': 'не отслеживается' };
+function fileRow(f, list, indent) {
+  const [dir, name] = split(f.p);
+  const sel = state.file && state.file.p === f.p && state.file.list === list;
+  const act = list === 'staged' ? 'unstage' : list === 'unstaged' ? 'stage' : null;
+  const btn = act ? `<button class="fbtn" type="button" data-act="${act}" aria-label="${act === 'stage' ? 'Stage' : 'Unstage'} ${esc(name)}" title="${act === 'stage' ? 'Stage' : 'Unstage'}">${ic(act === 'stage' ? 'plus' : 'minus', 'sm')}</button>` : '';
+  const from = f.from ? ` title="${esc(f.from)} → ${esc(f.p)}"` : '';
+  return `<div class="frow${sel ? ' sel' : ''}${indent ? ' ind' : ''}" role="option" aria-selected="${sel}" tabindex="-1" data-list="${list}" data-p="${esc(f.p)}"${from}>
+    <span class="st ${stCls(f.s)}" title="${stTitle[f.s]}">${f.s}</span>
+    <span class="fp"><span class="fn">${esc(name)}</span>${!indent && dir ? `<span class="fd"><bdi>${esc(f.from ? split(f.from)[1] + ' → ' + dir : dir)}</bdi></span>` : ''}</span>
+    ${f.partial ? '<span class="partial">частично</span>' : ''}${btn}</div>`;
+}
+function fileListHtml(arr, list) {
+  if (!arr.length) return `<div class="empty">${list === 'staged' ? 'Индекс пуст. Нажмите + у файла или выберите строки в diff.' : 'Нет изменений.'}</div>`;
+  if (!state.tree) return arr.map(f => fileRow(f, list, false)).join('');
+  const groups = new Map();
+  arr.forEach(f => { const d = split(f.p)[0] || '.'; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(f); });
+  return [...groups].sort((a, b) => a[0].localeCompare(b[0])).map(([d, fs]) =>
+    `<div class="fdir">${ic('folder')}${esc(d)}</div>` + fs.map(f => fileRow(f, list, true)).join('')).join('');
+}
+function renderFiles() {
+  const body = $('#files-body');
+  if (state.sel.kind === 'wt') {
+    const n = wt.staged.length + wt.unstaged.length;
+    $('#files-meta').textContent = `${n}`;
+    body.innerHTML = `<div class="fsec"><div class="fsec-h">Staged<span class="n">${wt.staged.length}</span>${wt.staged.length ? '<button class="mini" type="button" data-act="unstage-all">Unstage всё</button>' : ''}</div>${fileListHtml(wt.staged, 'staged')}</div>
+      <div class="fsec"><div class="fsec-h">Unstaged<span class="n">${wt.unstaged.length}</span>${wt.unstaged.length ? '<button class="mini" type="button" data-act="stage-all">Stage всё</button>' : ''}</div>${fileListHtml(wt.unstaged, 'unstaged')}</div>`;
+  } else {
+    const c = bySha(state.sel.sha);
+    const fs = FILES[c.sha] || [];
+    $('#files-meta').textContent = `${fs.length} в ${c.sha}`;
+    body.innerHTML = (c.merge ? '<div class="fnote">Изменения относительно первого родителя</div>' : '') + `<div class="fsec">${fileListHtml(fs, 'commit')}</div>`;
+  }
+}
+
+/* ---------------- diff ---------------- */
+function currentFile() {
+  const f = state.file; if (!f) return null;
+  if (f.list === 'commit') {
+    const c = bySha(state.sel.sha); const file = (FILES[c.sha] || []).find(x => x.p === f.p);
+    return file ? { file, lines: genDiff(c, file), list: 'commit' } : null;
+  }
+  const file = wt[f.list].find(x => x.p === f.p);
+  return file ? { file, lines: WTDIFF[f.p] || genDiff(headCommit(), file), list: f.list } : null;
+}
+function lineHtml(l, id, ext, side) {
+  const on = state.lineSel.has(id) ? ' on' : '';
+  const sign = l.t === 'add' ? '+' : l.t === 'del' ? '−' : '';
+  if (side) {
+    const num = side === 'L' ? l.o : l.n;
+    return `<div class="sc ${l.t}${on}" data-id="${id}"><span class="ln">${num ?? ''}</span><span class="sg">${sign}</span><code class="cd">${hl(l.s, ext) || ' '}</code></div>`;
+  }
+  return `<div class="dl ${l.t}${on}" data-id="${id}"><span class="ln">${l.o ?? ''}</span><span class="ln">${l.n ?? ''}</span><span class="sg">${sign}</span><code class="cd">${hl(l.s, ext) || ' '}</code></div>`;
+}
+function renderDiff() {
+  const cur = currentFile();
+  const body = $('#diff-body');
+  if (!cur) {
+    $('#dpath').innerHTML = '<span class="fd">Diff</span>'; $('#dstat').innerHTML = '';
+    body.innerHTML = '<div class="dimg">Выберите файл, чтобы увидеть изменения.</div>';
+    renderSelbar(); return;
+  }
+  const { file, lines, list } = cur;
+  const [dir, name] = split(file.p);
+  const ext = name.split('.').pop();
+  $('#dpath').innerHTML = `<span class="st ${stCls(file.s)}">${file.s}</span><span class="fd">${esc(dir ? dir + '/' : '')}</span><span class="fn">${esc(name)}</span>`;
+  const hunks = parseDiff(lines);
+  let a = 0, d = 0; hunks.forEach(h => h.lines.forEach(l => { if (l.t === 'add') a++; if (l.t === 'del') d++; }));
+  $('#dstat').innerHTML = `<span class="a">+${a}</span><span class="d">−${d}</span>`;
+  const pick = list !== 'commit';
+  const hbtn = list === 'staged' ? 'Unstage хунк' : 'Stage хунк';
+  let html = '';
+  if (state.mode === 'unified') {
+    hunks.forEach((h, hi) => {
+      html += `<div class="hh"><code>${esc(h.head)}</code><span class="hctx">${esc(h.ctx)}</span>${pick ? `<button class="mini" type="button" data-hunk="${hi}">${hbtn}</button>` : ''}</div>`;
+      h.lines.forEach((l, li) => { html += lineHtml(l, `${hi}:${li}`, ext); });
+    });
+    body.innerHTML = `<div class="dbody${pick ? ' pick' : ''}">${html}</div>`;
+  } else {
+    hunks.forEach((h, hi) => {
+      html += `<div class="hh"><code>${esc(h.head)}</code><span class="hctx">${esc(h.ctx)}</span>${pick ? `<button class="mini" type="button" data-hunk="${hi}">${hbtn}</button>` : ''}</div>`;
+      const L = h.lines; let i = 0;
+      while (i < L.length) {
+        if (L[i].t === 'ctx') { html += `<div class="sr">${lineHtml(L[i], `${hi}:${i}`, ext, 'L')}${lineHtml(L[i], `${hi}:${i}`, ext, 'R')}</div>`; i++; continue; }
+        const dels = [], adds = [];
+        while (i < L.length && L[i].t === 'del') dels.push(i++);
+        while (i < L.length && L[i].t === 'add') adds.push(i++);
+        for (let k = 0; k < Math.max(dels.length, adds.length); k++) {
+          const lft = dels[k] != null ? lineHtml(L[dels[k]], `${hi}:${dels[k]}`, ext, 'L') : '<div class="sc emp"></div>';
+          const rgt = adds[k] != null ? lineHtml(L[adds[k]], `${hi}:${adds[k]}`, ext, 'R') : '<div class="sc emp"></div>';
+          html += `<div class="sr">${lft}${rgt}</div>`;
+        }
+      }
+    });
+    body.innerHTML = `<div class="dbody sbs${pick ? ' pick' : ''}">${html}</div>`;
+  }
+  state._hunks = hunks;
+  renderSelbar();
+}
+function renderSelbar() {
+  const bar = $('#selbar'); const n = state.lineSel.size;
+  const cur = currentFile();
+  if (!n || !cur || cur.list === 'commit') { bar.hidden = true; return; }
+  const act = cur.list === 'staged' ? 'Unstage' : 'Stage';
+  bar.hidden = false;
+  bar.innerHTML = `<span>Выбрано <b>${n}</b> ${plural(n, 'строка', 'строки', 'строк')}</span>
+    <button class="mini" type="button" data-sel="apply" style="color:var(--accent);border-color:var(--accent)">${act} выбранное</button>
+    <button class="mini" type="button" data-sel="clear">Снять выделение</button>
+    <span style="color:var(--fg-3)">Shift-клик выделяет диапазон</span>`;
+}
+function setLineSel(id, shift) {
+  const [hi, li] = id.split(':').map(Number);
+  const h = state._hunks[hi]; if (!h || h.lines[li].t === 'ctx') return;
+  if (shift && state.anchor && state.anchor[0] === hi) {
+    const [a, b] = [Math.min(state.anchor[1], li), Math.max(state.anchor[1], li)];
+    for (let k = a; k <= b; k++) if (h.lines[k].t !== 'ctx') state.lineSel.add(`${hi}:${k}`);
+  } else {
+    state.lineSel.has(id) ? state.lineSel.delete(id) : state.lineSel.add(id);
+    state.anchor = [hi, li];
+  }
+  renderDiff();
+}
+function applyPartial() {
+  const cur = currentFile(); const n = state.lineSel.size; if (!cur || !n) return;
+  const name = split(cur.file.p)[1];
+  if (cur.list === 'unstaged') {
+    if (!wt.staged.some(f => f.p === cur.file.p)) wt.staged.push({ s: cur.file.s === '?' ? 'A' : cur.file.s, p: cur.file.p, partial: true });
+    notice(`В индекс: ${n} ${plural(n, 'строка', 'строки', 'строк')} из ${name}`, 'ok');
+  } else {
+    notice(`Из индекса: ${n} ${plural(n, 'строка', 'строки', 'строк')} из ${name}`, 'ok');
+  }
+  state.lineSel.clear(); state.anchor = null;
+  renderAllWT();
+}
+
+/* ---------------- chrome ---------------- */
+function renderChrome() {
+  const bb = $('#b-behind'), ba = $('#b-ahead');
+  bb.textContent = state.behind; bb.hidden = !state.behind;
+  ba.textContent = state.ahead; ba.hidden = !state.ahead;
+  $('#nav-ab').innerHTML = (state.ahead ? `<span class="up">↑${state.ahead}</span>` : '') + (state.behind ? `<span class="dn">↓${state.behind}</span>` : '');
+  $('#sb-ab').innerHTML = state.ahead || state.behind
+    ? `<span class="up">↑${state.ahead}</span><span class="dn">↓${state.behind}</span><span>относительно origin/main</span>`
+    : '<span>совпадает с origin/main</span>';
+  let st, warn = false;
+  if (state.ahead && state.behind) { st = 'Разошлась с origin/main'; warn = true; }
+  else if (state.ahead) st = 'Готова к Push';
+  else if (state.behind) { st = 'Отстаёт от origin/main'; warn = true; }
+  else st = 'Синхронизирована';
+  $('#sb-state').innerHTML = `<span class="dot${warn ? ' warn' : ''}"></span>${st}`;
+  const n = wt.staged.length + wt.unstaged.length;
+  $('#sb-changes').textContent = `Изменений: ${n} · в индексе ${wt.staged.length}`;
+  $('#sb-fetch').textContent = state.fetched;
+  const net = $('#netop');
+  if (state.busy) {
+    net.hidden = false;
+    net.innerHTML = SPIN + ic(state.busy === 'push' ? 'up' : 'down', 'sm');
+    net.parentElement.parentElement.title = `${state.busy} · origin · таймаут 30 с`;
+  } else { net.hidden = true; net.parentElement.parentElement.title = ''; }
+  ['pull', 'push', 'fetch'].forEach(k => $('#btn-' + k).classList.toggle('busy', state.busy === k));
+}
+function renderAllWT() { renderGraph(); renderDetails(); renderFiles(); renderDiff(); renderChrome(); }
+function renderAll() { renderAllWT(); }
+
+/* ---------------- выбор ---------------- */
+function selectWT() {
+  state.sel = { kind: 'wt' };
+  const keep = state.file && state.file.list !== 'commit' && wt[state.file.list].some(f => f.p === state.file.p);
+  if (!keep) { const f = wt.unstaged[0] || wt.staged[0]; state.file = f ? { list: wt.unstaged[0] ? 'unstaged' : 'staged', p: f.p } : null; }
+  state.lineSel.clear();
+  renderAll();
+}
+function selectCommit(sha, scroll) {
+  if (sha === 'HEAD') sha = headCommit().sha;
+  if (sha === 'origin/main') sha = refOwner('origin/main').sha;
+  if (!bySha(sha)) return;
+  state.sel = { kind: 'commit', sha };
+  const fs = FILES[sha] || [];
+  state.file = fs[0] ? { list: 'commit', p: fs[0].p } : null;
+  state.lineSel.clear();
+  if (scroll && $('#graph-filter').value) $('#graph-filter').value = '';
+  renderAll();
+  if (scroll) { const el = $('#r-' + sha); el && el.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); }
+}
+
+/* ---------------- stage/unstage ---------------- */
+function moveFile(p, from) {
+  const to = from === 'staged' ? 'unstaged' : 'staged';
+  const i = wt[from].findIndex(f => f.p === p); if (i < 0) return;
+  const f = wt[from].splice(i, 1)[0];
+  if (to === 'staged' && f.s === '?') f.s = 'A';
+  else if (to === 'unstaged' && f.s === 'A' && WTDIFF[f.p] && WTDIFF[f.p][0].startsWith('@@ -0,0')) f.s = '?';
+  delete f.partial;
+  const ex = wt[to].findIndex(x => x.p === p);
+  if (ex >= 0) wt[to].splice(ex, 1);
+  wt[to].push(f);
+  if (state.file && state.file.p === p) state.file = { list: to, p };
+}
+
+/* ---------------- тосты ---------------- */
+const toasts = $('#toasts');
+function dismiss(el) {
+  if (!el || !el.isConnected) return;
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) { el.remove(); return; }
+  el.classList.add('out'); setTimeout(() => el.remove(), 230);
+}
+function notice(text, tone = 'info', ms = 3800) {
+  const el = document.createElement('div');
+  el.className = 'toast note'; el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="t-ico${tone === 'warn' ? ' warn' : ''}">${ic(tone === 'ok' ? 'check' : tone === 'warn' ? 'alert' : 'info', 'sm')}</span><span class="t">${esc(text)}</span><button class="iconbtn sm" type="button" aria-label="Закрыть">${ic('x', 'sm')}</button>`;
+  el.querySelector('button').onclick = () => dismiss(el);
+  toasts.appendChild(el);
+  setTimeout(() => dismiss(el), ms);
+}
+let syncEl = null;
+const DIAGRAM = `<svg viewBox="0 0 320 74" role="img" aria-label="Схема: от ad14091 ветка main ушла на 2 ваших коммита, origin/main на 2 других">
+  <path d="M22 37 C46 37 46 17 78 17 H136" fill="none" style="stroke:var(--salmon)" stroke-width="2"/>
+  <path d="M22 37 C46 37 46 57 78 57 H136" fill="none" style="stroke:var(--lane-4)" stroke-width="2"/>
+  <circle cx="22" cy="37" r="5" style="fill:var(--node);stroke:var(--accent)" stroke-width="2"/>
+  <circle cx="86" cy="17" r="5" style="fill:var(--salmon)"/><circle cx="130" cy="17" r="5" style="fill:var(--salmon)"/>
+  <circle cx="86" cy="57" r="4.6" style="fill:var(--node);stroke:var(--lane-4)" stroke-width="2"/><circle cx="130" cy="57" r="4.6" style="fill:var(--node);stroke:var(--lane-4)" stroke-width="2"/>
+  <text x="4" y="12" style="fill:var(--fg-3);font:600 9.5px var(--font-mono)">ad14091</text>
+  <text x="148" y="21" style="fill:var(--fg-2);font:700 11px var(--font-ui)">main · ваши 2</text>
+  <text x="148" y="61" style="fill:var(--fg-2);font:700 11px var(--font-ui)">origin/main · +2</text>
+</svg>`;
+function showSync(kind, data) {
+  if (!syncEl || !syncEl.isConnected) {
+    syncEl = document.createElement('div');
+    syncEl.className = 'toast'; syncEl.setAttribute('role', 'alertdialog'); syncEl.setAttribute('aria-label', 'Sync Assistant');
+    toasts.prepend(syncEl);
+  }
+  if (kind === 'reject') {
+    syncEl.innerHTML = `<div class="st-head"><span class="t-ico warn">${ic('alert')}</span><div><div class="st-title">Push отклонён</div><div class="st-sub">main → origin/main · non-fast-forward</div></div><button class="iconbtn sm" type="button" data-sync="close" aria-label="Закрыть">${ic('x', 'sm')}</button></div>
+      <div class="st-diagram">${DIAGRAM}</div>
+      <p class="st-text">Remote ушёл вперёд на <b>2 коммита</b>. Ваши 2 коммита меняют другие файлы, поэтому rebase пройдёт без конфликтов.</p>
+      <div class="st-actions"><button class="btn primary" type="button" data-sync="rebase">${ic('down')}Pull --rebase и Push</button><button class="btn" type="button" data-sync="merge">Merge</button></div>
+      <div class="st-foot">${ic('shield', 'sm')}Sync Assistant ничего не перезаписывает без вашего клика</div>`;
+  } else if (kind === 'run') {
+    syncEl.innerHTML = `<div class="st-head"><span class="t-ico">${ic('fetch')}</span><div><div class="st-title">${data.title}</div><div class="st-sub">main ⇄ origin/main</div></div></div>
+      <ol class="steps">${data.steps.map((s, i) => `<li class="${i < data.at ? 'done' : i === data.at ? 'act' : ''}"><span class="sp">${i < data.at ? ic('check', 'sm') : i === data.at ? SPIN : '<i></i>'}</span>${esc(s)}</li>`).join('')}</ol>`;
+  } else if (kind === 'done') {
+    syncEl.innerHTML = `<div class="st-head"><span class="t-ico">${ic('check')}</span><div><div class="st-title">Ветка main синхронизирована</div><div class="st-sub">origin/main → ${headCommit().sha}</div></div><button class="iconbtn sm" type="button" data-sync="close" aria-label="Закрыть">${ic('x', 'sm')}</button></div>
+      <p class="st-text" style="margin-bottom:0">${esc(data.text)}</p>`;
+  }
+}
+function hideSync() { if (syncEl) { dismiss(syncEl); syncEl = null; } }
+
+/* ---------------- сеть ---------------- */
+async function netop(op, ms) {
+  state.busy = op; renderChrome();
+  await wait(ms);
+  state.busy = null; renderChrome();
+}
+const REMOTE = () => [
+  C('e81b5c3', 'fix(push): keep upstream when a branch is renamed', { author: 'lena-k', parents: ['c6d07fa'], rel: '1 ч', date: '15 дек. 2026, 10:12' }),
+  C('c6d07fa', 'docs: describe Sync Assistant remedies in README', { author: 'lena-k', parents: ['ad14091'], rel: '5 ч', date: '15 дек. 2026, 06:30' }),
+];
+function integrate(kind) {
+  if (!state.behind) return;
+  const [r1, r2] = REMOTE();
+  const i = commits.findIndex(c => c.sha === 'ad14091');
+  const local = commits.slice(0, i);
+  const rest = commits.slice(i);
+  if (kind === 'rebase') {
+    const map = { a3f9e21: 'b4e07d1', '7d2c4b0': '5fa2c93' };
+    const moved = local.map(c => { const n = C(map[c.sha] || c.sha, c.subject, { ...c, refs: c.refs.map(r => ({ ...r })) }); n.sha = map[c.sha] || c.sha; FILES[n.sha] = FILES[c.sha]; return n; });
+    moved[0].parents = [moved[1].sha]; moved[1].parents = [r1.sha];
+    moved.forEach(c => { c.rel = 'только что'; });
+    commits = [...moved, r1, r2, ...rest];
+    if (state.sel.kind === 'commit' && map[state.sel.sha]) state.sel.sha = map[state.sel.sha];
+    state.ahead = 2;
+    $('#nav-fsa').dataset.goto = '5fa2c93';
+  } else {
+    r1.lane = 1; r2.lane = 1; r1.color = 'lane-4'; r2.color = 'lane-4';
+    const h = headCommit(); h.refs = h.refs.filter(r => r.t !== 'head');
+    const M = C('9d41e6a', "Merge remote-tracking branch 'origin/main'", { parents: [h.sha, r1.sha], refs: [H('main')], merge: true, unpushed: true, rel: 'только что', date: '15 дек. 2026, 11:46' });
+    commits = [M, ...local, r1, r2, ...rest];
+    state.ahead = 3;
+  }
+  moveRef('origin/main', r1.sha);
+  state.behind = 0;
+}
+function markPushed() {
+  commits.forEach(c => { c.unpushed = false; });
+  moveRef('origin/main', headCommit().sha);
+  state.ahead = 0; state.behind = 0;
+}
+async function doPush() {
+  if (state.busy) return;
+  hideSync();
+  await netop('push', 1300);
+  if (state.behind) { showSync('reject'); return; }
+  if (!state.ahead) { notice('Нечего отправлять: main совпадает с origin/main'); return; }
+  const n = state.ahead; markPushed(); renderAll();
+  notice(`Отправлено в origin/main: ${n} ${plural(n, 'коммит', 'коммита', 'коммитов')}`, 'ok');
+}
+async function doPull() {
+  if (state.busy) return;
+  await netop('pull', 1300);
+  if (!state.behind) { notice('Pull: новых коммитов в origin/main нет'); return; }
+  integrate('rebase'); hideSync(); renderAll();
+  notice('Pull --rebase: получено 2 коммита, ваши 2 коммита перенесены поверх', 'ok', 4800);
+}
+async function doFetch() {
+  if (state.busy) return;
+  await netop('fetch', 1100);
+  state.fetched = 'Fetch: только что'; renderChrome();
+  notice(state.behind ? `Fetch origin: origin/main впереди на ${state.behind}` : 'Fetch origin: новых коммитов нет');
+}
+async function runRemedy(kind) {
+  if (state.busy) return;
+  const steps = kind === 'rebase'
+    ? ['Fetch origin', 'Rebase 2 коммитов на origin/main', 'Push main → origin/main']
+    : ['Fetch origin', 'Merge origin/main в main', 'Push main → origin/main'];
+  const title = kind === 'rebase' ? 'Pull --rebase и Push' : 'Merge и Push';
+  state.busy = 'push'; renderChrome();
+  for (let i = 0; i < steps.length; i++) {
+    showSync('run', { steps, at: i, title });
+    await wait(720);
+    if (i === 1) { integrate(kind); renderAll(); }
+  }
+  markPushed(); state.busy = null; renderAll();
+  showSync('done', { text: kind === 'rebase' ? 'Ваши 2 коммита теперь лежат поверх 2 новых коммитов из origin и отправлены.' : 'Создан merge-коммит, история обеих сторон сохранена и отправлена.' });
+  const el = syncEl; setTimeout(() => { if (syncEl === el) hideSync(); }, 6000);
+}
+
+/* ---------------- commit ---------------- */
+function focusCommit() {
+  if (state.sel.kind !== 'wt') selectWT();
+  const t = $('#commit-msg'); t && t.focus();
+}
+function doCommit(andPush) {
+  if (!wt.staged.length) { notice('Нечего коммитить: в индексе нет файлов', 'warn'); return; }
+  const msg = state.msg.trim();
+  if (!msg) { notice('Введите сообщение коммита', 'warn'); $('#commit-msg').focus(); return; }
+  const h = headCommit();
+  const sha = Math.random().toString(16).slice(2, 9).padEnd(7, '0');
+  const amend = $('#amend') && $('#amend').checked;
+  FILES[sha] = wt.staged.map(f => ({ s: f.s, p: f.p }));
+  if (amend) {
+    h.refs = h.refs.filter(r => r.t !== 'head');
+    commits = commits.filter(c => c !== h);
+    commits.unshift(C(sha, msg.split('\n')[0], { parents: h.parents, refs: [H('main'), ...h.refs.filter(r => r.t === 'branch')], unpushed: true, rel: 'только что', date: '15 дек. 2026, 11:48', body: msg.split('\n').slice(2).join('\n') }));
+  } else {
+    h.refs = h.refs.filter(r => r.t !== 'head');
+    commits.unshift(C(sha, msg.split('\n')[0], { parents: [h.sha], refs: [H('main')], unpushed: true, rel: 'только что', date: '15 дек. 2026, 11:48', body: msg.split('\n').slice(2).join('\n') }));
+    state.ahead++;
+  }
+  wt.staged = [];
+  state.msg = '';
+  selectWT();
+  notice(`Коммит ${sha} создан${amend ? ' (amend)' : ''}`, 'ok');
+  if (andPush) doPush();
+}
+
+/* ---------------- палитра ---------------- */
+const pal = $('#pal'), palQ = $('#pal-q'), palList = $('#pal-list');
+let palItems = [], palAct = 0, palReturn = null;
+function commands() {
+  const toggleTheme = () => $('#btn-theme').click();
+  return [
+    { g: 'Команды', i: 'up', t: 'Push', h: 'main → origin', run: doPush },
+    { g: 'Команды', i: 'down', t: 'Pull', h: 'origin/main', run: doPull },
+    { g: 'Команды', i: 'fetch', t: 'Fetch --prune', h: 'origin', run: doFetch },
+    { g: 'Команды', i: 'commit', t: 'Commit', h: 'Ctrl K', run: focusCommit },
+    { g: 'Команды', i: 'alert', t: 'Показать Sync Assistant', h: 'push reject', run: () => state.behind ? showSync('reject') : notice('Ветка синхронизирована, предлагать нечего') },
+    { g: 'Команды', i: 'list', t: 'Diff: Unified', h: '', run: () => setMode('unified') },
+    { g: 'Команды', i: 'list', t: 'Diff: Side-by-side', h: '', run: () => setMode('sbs') },
+    { g: 'Команды', i: 'sun', t: 'Переключить тему', h: 'ночь / утро', run: toggleTheme },
+    ...['docs/update-readme', 'feature/sync-assistant', 'origin/feature/v2-graphite'].map(b => ({ g: 'Ветки', i: 'branch', t: 'Checkout ' + b, h: '', run: () => notice(`Checkout ${b}: в макете ветка не переключается`) })),
+    ...commits.map(c => ({ g: 'Коммиты', i: 'commit', t: c.subject, h: c.sha, run: () => selectCommit(c.sha, true) })),
+  ];
+}
+function renderPal() {
+  const q = palQ.value.trim().toLowerCase();
+  palItems = commands().filter(c => !q || (c.t + ' ' + c.h + ' ' + c.g).toLowerCase().includes(q)).slice(0, 40);
+  if (palAct >= palItems.length) palAct = Math.max(0, palItems.length - 1);
+  let g = '', html = '';
+  palItems.forEach((c, i) => {
+    if (c.g !== g) { g = c.g; html += `<div class="pal-g">${g}</div>`; }
+    html += `<div class="pal-i${i === palAct ? ' act' : ''}" role="option" id="pal-${i}" aria-selected="${i === palAct}" data-i="${i}">${ic(c.i)}<span class="t">${esc(c.t)}</span><span class="h">${esc(c.h)}</span></div>`;
+  });
+  palList.innerHTML = html || '<div class="empty">Ничего не найдено</div>';
+  palQ.setAttribute('aria-activedescendant', palItems.length ? 'pal-' + palAct : '');
+  const a = $('#pal-' + palAct); a && a.scrollIntoView({ block: 'nearest' });
+}
+function openPal() { palReturn = document.activeElement; pal.hidden = false; palQ.value = ''; palAct = 0; renderPal(); palQ.focus(); }
+function closePal() { pal.hidden = true; palReturn && palReturn.focus && palReturn.focus(); }
+function runPal(i) { const c = palItems[i]; if (!c) return; closePal(); c.run(); }
+palQ.addEventListener('input', () => { palAct = 0; renderPal(); });
+palQ.addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); palAct = Math.min(palItems.length - 1, palAct + 1); renderPal(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); palAct = Math.max(0, palAct - 1); renderPal(); }
+  else if (e.key === 'Enter') { e.preventDefault(); runPal(palAct); }
+});
+palList.addEventListener('click', e => { const it = e.target.closest('.pal-i'); if (it) runPal(+it.dataset.i); });
+pal.addEventListener('mousedown', e => { if (e.target === pal) closePal(); });
+
+/* ---------------- события ---------------- */
+function setMode(m) {
+  state.mode = m;
+  $('#mode-u').setAttribute('aria-pressed', m === 'unified'); $('#mode-s').setAttribute('aria-pressed', m === 'sbs');
+  renderDiff();
+}
+$('#mode-u').onclick = () => setMode('unified');
+$('#mode-s').onclick = () => setMode('sbs');
+$('#view-flat').onclick = () => { state.tree = false; $('#view-flat').setAttribute('aria-pressed', 'true'); $('#view-tree').setAttribute('aria-pressed', 'false'); renderFiles(); };
+$('#view-tree').onclick = () => { state.tree = true; $('#view-tree').setAttribute('aria-pressed', 'true'); $('#view-flat').setAttribute('aria-pressed', 'false'); renderFiles(); };
+$('#btn-push').onclick = doPush;
+$('#btn-pull').onclick = doPull;
+$('#btn-fetch').onclick = doFetch;
+$('#btn-commit').onclick = focusCommit;
+$('#btn-palette').onclick = openPal;
+$('#repo-btn').onclick = () => { openPal(); };
+$('#branch-btn').onclick = () => { openPal(); palQ.value = 'checkout'; renderPal(); };
+$('#graph-filter').addEventListener('input', renderGraph);
+
+glist.addEventListener('click', e => {
+  const row = e.target.closest('.crow'); if (!row) return;
+  row.dataset.sha === 'WT' ? selectWT() : selectCommit(row.dataset.sha);
+  glist.focus({ preventScroll: true });
+});
+glist.addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const rows = $$('.crow', glist);
+  const cur = rows.findIndex(r => r.classList.contains('sel'));
+  const next = rows[Math.max(0, Math.min(rows.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1)))];
+  if (!next) return;
+  next.dataset.sha === 'WT' ? selectWT() : selectCommit(next.dataset.sha);
+  const el = $('#r-' + next.dataset.sha); el && el.scrollIntoView({ block: 'nearest' });
+});
+
+$('#files-body').addEventListener('click', e => {
+  const b = e.target.closest('[data-act]');
+  if (b) {
+    const a = b.dataset.act;
+    if (a === 'stage-all') { [...wt.unstaged].forEach(f => moveFile(f.p, 'unstaged')); }
+    else if (a === 'unstage-all') { [...wt.staged].forEach(f => moveFile(f.p, 'staged')); }
+    else { const row = b.closest('.frow'); moveFile(row.dataset.p, row.dataset.list); }
+    state.lineSel.clear(); renderAllWT(); return;
+  }
+  const row = e.target.closest('.frow'); if (!row) return;
+  state.file = { list: row.dataset.list, p: row.dataset.p };
+  state.lineSel.clear(); state.anchor = null;
+  renderFiles(); renderDiff();
+});
+$('#files-body').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+  e.preventDefault();
+  const rows = $$('.frow', $('#files-body'));
+  const cur = rows.findIndex(r => r.classList.contains('sel'));
+  const n = rows[Math.max(0, Math.min(rows.length - 1, cur + (e.key === 'ArrowDown' ? 1 : -1)))];
+  if (!n) return;
+  state.file = { list: n.dataset.list, p: n.dataset.p }; state.lineSel.clear();
+  renderFiles(); renderDiff();
+  const again = $$('.frow', $('#files-body')).find(r => r.dataset.p === n.dataset.p && r.dataset.list === n.dataset.list); again && again.focus();
+});
+
+$('#diff-body').addEventListener('click', e => {
+  const hb = e.target.closest('[data-hunk]');
+  if (hb) {
+    const hi = +hb.dataset.hunk; state.lineSel.clear();
+    state._hunks[hi].lines.forEach((l, li) => { if (l.t !== 'ctx') state.lineSel.add(`${hi}:${li}`); });
+    applyPartial(); return;
+  }
+  if (!e.target.closest('.pick')) return;
+  const g = e.target.closest('.ln, .sg'); if (!g) return;
+  const line = g.closest('[data-id]'); if (!line) return;
+  setLineSel(line.dataset.id, e.shiftKey);
+});
+$('#selbar').addEventListener('click', e => {
+  const b = e.target.closest('[data-sel]'); if (!b) return;
+  if (b.dataset.sel === 'apply') applyPartial();
+  else { state.lineSel.clear(); state.anchor = null; renderDiff(); }
+});
+
+$('#det-body').addEventListener('input', e => {
+  if (e.target.id !== 'commit-msg') return;
+  state.msg = e.target.value;
+  const n = state.msg.split('\n')[0].length, el = $('#msg-len');
+  el.textContent = `${n} / 72`; el.classList.toggle('over', n > 72);
+});
+$('#det-body').addEventListener('keydown', e => {
+  if (e.target.id === 'commit-msg' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doCommit(false); }
+});
+$('#det-body').addEventListener('click', e => {
+  if (e.target.closest('#do-commit')) return doCommit(false);
+  if (e.target.closest('#do-commit-push')) return doCommit(true);
+  const g = e.target.closest('[data-goto]'); if (g) return selectCommit(g.dataset.goto, true);
+  const cp = e.target.closest('[data-copy]');
+  if (cp) {
+    const v = cp.dataset.copy;
+    try {
+      navigator.clipboard.writeText(v).then(() => notice('SHA скопирован', 'ok', 2200), () => notice('Буфер обмена недоступен, выделите SHA вручную', 'warn'));
+    } catch (_) { notice('Буфер обмена недоступен, выделите SHA вручную', 'warn'); }
+  }
+});
+$('#nav-body').addEventListener('click', e => {
+  const g = e.target.closest('[data-goto]'); if (g) return selectCommit(g.dataset.goto, true);
+  const r = e.target.closest('[data-repo]'); if (r) notice(`${r.dataset.repo}: переключение по двойному клику`);
+});
+$('#nav-body').addEventListener('dblclick', e => {
+  const r = e.target.closest('[data-repo]'); if (r) notice(`В макете открыт только gitstream`);
+});
+toasts.addEventListener('click', e => {
+  const b = e.target.closest('[data-sync]'); if (!b) return;
+  const a = b.dataset.sync;
+  if (a === 'close') hideSync(); else runRemedy(a);
+});
+
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if ((e.ctrlKey || e.metaKey) && k === 'p') { e.preventDefault(); pal.hidden ? openPal() : closePal(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === 'k') { e.preventDefault(); if (!pal.hidden) closePal(); focusCommit(); return; }
+  if (e.key === 'Escape') {
+    if (!pal.hidden) { closePal(); return; }
+    if (syncEl) { hideSync(); return; }
+    const notes = $$('.toast.note', toasts); if (notes.length) { dismiss(notes[notes.length - 1]); return; }
+    if (state.lineSel.size) { state.lineSel.clear(); renderDiff(); }
+  }
+});
+
+/* ---------------- ресайз ---------------- */
+const root = document.documentElement, app = $('#app');
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+function handle(el, onMove, onKey) {
+  el.addEventListener('pointerdown', e => {
+    e.preventDefault(); el.setPointerCapture(e.pointerId); el.classList.add('drag');
+    const mv = ev => onMove(ev);
+    const up = () => { el.classList.remove('drag'); el.removeEventListener('pointermove', mv); };
+    el.addEventListener('pointermove', mv);
+    el.addEventListener('pointerup', up, { once: true });
+    el.addEventListener('pointercancel', up, { once: true });
+  });
+  el.addEventListener('keydown', e => { const d = { ArrowLeft: -16, ArrowUp: -16, ArrowRight: 16, ArrowDown: 16 }[e.key]; if (d) { e.preventDefault(); onKey(d); } });
+}
+const px = n => parseFloat(getComputedStyle(root).getPropertyValue(n)) || 0;
+handle($('#rz-nav'), e => { const l = $('.nav').getBoundingClientRect().left; app.style.setProperty('--nav-w', clamp(e.clientX - l, 190, 400) + 'px'); },
+  d => app.style.setProperty('--nav-w', clamp($('.nav').offsetWidth + d, 190, 400) + 'px'));
+handle($('#rz-side'), e => { const r = $('.det').getBoundingClientRect().right; app.style.setProperty('--side-w', clamp(r - e.clientX, 260, 520) + 'px'); },
+  d => app.style.setProperty('--side-w', clamp($('.det').offsetWidth - d, 260, 520) + 'px'));
+let frac = 0.52;
+function setFrac(f) { frac = clamp(f, .25, .78); app.style.setProperty('--top', frac + 'fr'); app.style.setProperty('--bot', (1 - frac) + 'fr'); }
+handle($('#rz-split'), e => {
+  const t = $('.graph').getBoundingClientRect().top, b = $('.diff').getBoundingClientRect().bottom;
+  setFrac((e.clientY - t) / (b - t));
+}, d => setFrac(frac + d / 600));
+
+/* ---------------- тема и сцена ---------------- */
+const mqLight = matchMedia('(prefers-color-scheme: light)');
+const isLight = () => root.dataset.theme ? root.dataset.theme === 'light' : mqLight.matches;
+function themeIcon() { $('#theme-ic').setAttribute('href', isLight() ? '#i-moon' : '#i-sun'); $('#btn-theme').setAttribute('aria-label', isLight() ? 'Включить ночную тему' : 'Включить утреннюю тему'); }
+$('#btn-theme').onclick = () => { root.dataset.theme = isLight() ? 'dark' : 'light'; };
+
+const cv = $('#scene');
+function mulberry(a) { return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+function ridge(rnd, n, rough) {
+  const N = (1 << n) + 1, a = new Array(N);
+  a[0] = rnd(); a[N - 1] = rnd();
+  for (let step = N - 1, s = 1; step > 1; step >>= 1, s *= rough) {
+    for (let i = step >> 1; i < N; i += step) a[i] = (a[i - (step >> 1)] + a[i + (step >> 1)]) / 2 + (rnd() - .5) * s;
+  }
+  const mn = Math.min(...a), mx = Math.max(...a);
+  return a.map(v => (v - mn) / (mx - mn || 1));
+}
+function drawScene() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2), w = innerWidth, h = innerHeight;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  const x = cv.getContext('2d'); x.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const cs = getComputedStyle(root), v = n => cs.getPropertyValue(n).trim();
+  const sky = x.createLinearGradient(0, 0, 0, h);
+  sky.addColorStop(0, v('--sky-1')); sky.addColorStop(.62, v('--sky-2')); sky.addColorStop(1, v('--sky-1'));
+  x.fillStyle = sky; x.fillRect(0, 0, w, h);
+  const gl = x.createRadialGradient(w * .66, h * .3, 0, w * .66, h * .3, Math.max(w, h) * .45);
+  gl.addColorStop(0, v('--glow')); gl.addColorStop(1, 'rgba(0,0,0,0)');
+  x.fillStyle = gl; x.fillRect(0, 0, w, h);
+  const rnd = mulberry(1979);
+  const layers = [['--ridge-1', .36, .22, .6], ['--ridge-2', .48, .22, .55], ['--ridge-3', .6, .2, .5], ['--ridge-4', .72, .18, .48]];
+  const waterY = h * .84;
+  layers.forEach(([tok, base, amp, rough], li) => {
+    const pts = ridge(rnd, 8, rough);
+    x.beginPath(); x.moveTo(0, h);
+    pts.forEach((p, i) => {
+      const xn = i / (pts.length - 1);
+      const env = .28 + .72 * Math.pow(Math.abs(xn - .5 + (li % 2 ? .06 : -.06)) * 2, 1.25);
+      x.lineTo(xn * w, h * base - p * amp * h * env);
+    });
+    x.lineTo(w, h); x.closePath();
+    x.fillStyle = v(tok); x.fill();
+    const fog = x.createLinearGradient(0, h * (base - amp * .3), 0, h * (base + .1));
+    fog.addColorStop(0, 'rgba(0,0,0,0)'); fog.addColorStop(1, v('--mist'));
+    x.fillStyle = fog; x.fillRect(0, h * (base - amp * .3), w, h * (amp * .3 + .1));
+  });
+  x.fillStyle = v('--water'); x.fillRect(0, waterY, w, h - waterY);
+  x.strokeStyle = v('--mist'); x.lineWidth = 1;
+  for (let i = 0; i < 70; i++) {
+    const yy = waterY + 4 + Math.pow(rnd(), 1.6) * (h - waterY), xx = rnd() * w, ll = 20 + rnd() * 120;
+    x.beginPath(); x.moveTo(xx, yy); x.lineTo(xx + ll, yy); x.stroke();
+  }
+}
+let rt = 0;
+addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(drawScene, 120); });
+const onTheme = () => { themeIcon(); drawScene(); };
+mqLight.addEventListener('change', onTheme);
+new MutationObserver(onTheme).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+/* ---------------- старт ---------------- */
+themeIcon();
+renderAll();
+showSync('reject');
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(drawScene);
+drawScene();
+})();
+</script>
+</body>
+</html>

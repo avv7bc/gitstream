@@ -1,0 +1,1546 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light}body{margin:0;font:14px system-ui,sans-serif}img{max-width:100%}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>GitStream Focus</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="Макет интерфейса Git-клиента GitStream в концепции Focus: узкая иконочная рейка, выдвижной навигатор веток и тегов, lane-граф коммитов, инспектор и diff в виде выезжающего снизу листа. Командная палитра Ctrl+K с фаззи-поиском по веткам, действиям и файлам, тост Sync Assistant при отклонённом push. Тёмная графитовая тема с кобальтовым акцентом и светлый вариант; похоже на Linear или Raycast, но для Git.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<style>
+/* Focus — «палитра прежде всего»: рейка 52px + выдвижной навигатор | граф (центр) | инспектор;
+   diff — лист, выезжающий снизу поверх графа; Ctrl+K — центральная командная палитра.
+   Тёмный графит первым, кобальт — единственный акцент; светлая тема — зеркально. */
+:root{
+  color-scheme:dark;
+  --backdrop:#0a0b0d; --surface:#121418; --raised:#16191e; --elev:#1b1f25; --hover:#1b1f26;
+  --line:#22262d; --line-2:#2f343c;
+  --fg:#e4e7eb; --fg-2:#9ba2ac; --fg-3:#656c77;
+  --accent:#4a7dff; --accent-hi:#86a8ff; --accent-fg:#ffffff; --accent-soft:rgba(74,125,255,.14); --accent-line:rgba(74,125,255,.5);
+  --add:#3fb27f; --add-bg:rgba(63,178,127,.10);
+  --del:#ef6672; --del-bg:rgba(239,102,114,.10);
+  --mod:#e0a447; --mod-soft:rgba(224,164,71,.14); --ren:#5bc0d6; --unt:#8b93a0;
+  --lane0:var(--accent); --lane1:#e0a447; --lane2:#2fbfa8; --lane3:#c48af5;
+  --t-k:#86a8ff; --t-s:#d9b27c; --t-n:#e88fb4; --t-t:#5bc0d6; --t-c:#5f6773;
+  --scrim:rgba(5,6,8,.55); --shadow:0 28px 64px -14px rgba(0,0,0,.65),0 2px 8px rgba(0,0,0,.35);
+  --sh-sm:0 1px 2px rgba(0,0,0,.35); --win-shadow:0 30px 80px -30px rgba(0,0,0,.8); --sheet-shadow:0 -24px 48px -28px rgba(0,0,0,.6);
+  --sans:"Geist","Inter Tight","Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Geist Mono",ui-monospace,"JetBrains Mono","SFMono-Regular",Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: light){
+  :root:not([data-theme="dark"]){
+    color-scheme:light;
+    --backdrop:#dfe2e7; --surface:#fbfbfc; --raised:#f4f5f7; --elev:#ffffff; --hover:#eef0f3;
+    --line:#e3e6ea; --line-2:#d3d8de;
+    --fg:#15181d; --fg-2:#4f5763; --fg-3:#88909b;
+    --accent:#2457e8; --accent-hi:#2457e8; --accent-fg:#ffffff; --accent-soft:rgba(36,87,232,.09); --accent-line:rgba(36,87,232,.42);
+    --add:#17855a; --add-bg:rgba(23,133,90,.09); --del:#cf3443; --del-bg:rgba(207,52,67,.08);
+    --mod:#a86c0c; --mod-soft:rgba(168,108,12,.12); --ren:#12809a; --unt:#6f7782;
+    --lane1:#c98a1c; --lane2:#109b86; --lane3:#9b5de5;
+    --t-k:#2457e8; --t-s:#9a5b12; --t-n:#b4356a; --t-t:#12809a; --t-c:#9aa1ab;
+    --scrim:rgba(30,34,40,.26); --shadow:0 28px 64px -18px rgba(20,24,32,.3),0 2px 8px rgba(20,24,32,.08);
+    --sh-sm:0 1px 2px rgba(20,24,32,.12); --win-shadow:0 30px 80px -40px rgba(20,24,32,.35); --sheet-shadow:0 -20px 40px -30px rgba(20,24,32,.25);
+  }
+}
+:root[data-theme="light"]{
+  color-scheme:light;
+  --backdrop:#dfe2e7; --surface:#fbfbfc; --raised:#f4f5f7; --elev:#ffffff; --hover:#eef0f3;
+  --line:#e3e6ea; --line-2:#d3d8de;
+  --fg:#15181d; --fg-2:#4f5763; --fg-3:#88909b;
+  --accent:#2457e8; --accent-hi:#2457e8; --accent-fg:#ffffff; --accent-soft:rgba(36,87,232,.09); --accent-line:rgba(36,87,232,.42);
+  --add:#17855a; --add-bg:rgba(23,133,90,.09); --del:#cf3443; --del-bg:rgba(207,52,67,.08);
+  --mod:#a86c0c; --mod-soft:rgba(168,108,12,.12); --ren:#12809a; --unt:#6f7782;
+  --lane1:#c98a1c; --lane2:#109b86; --lane3:#9b5de5;
+  --t-k:#2457e8; --t-s:#9a5b12; --t-n:#b4356a; --t-t:#12809a; --t-c:#9aa1ab;
+  --scrim:rgba(30,34,40,.26); --shadow:0 28px 64px -18px rgba(20,24,32,.3),0 2px 8px rgba(20,24,32,.08);
+  --sh-sm:0 1px 2px rgba(20,24,32,.12); --win-shadow:0 30px 80px -40px rgba(20,24,32,.35); --sheet-shadow:0 -20px 40px -30px rgba(20,24,32,.25);
+}
+:root[data-theme="dark"]{ color-scheme:dark }
+
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%}
+body{
+  height:100%; margin:0; background:var(--backdrop); color:var(--fg);
+  font:13px/1.45 var(--sans); -webkit-font-smoothing:antialiased;
+  padding-left:max(16px, env(safe-area-inset-left,0px)); padding-right:max(16px, env(safe-area-inset-right,0px));
+  padding-block:14px;
+}
+button{font:inherit; color:inherit; cursor:pointer}
+:focus-visible{outline:2px solid var(--accent); outline-offset:1px; border-radius:6px}
+::selection{background:var(--accent-soft)}
+.ic{width:16px; height:16px; flex:none; stroke:currentColor; fill:none; stroke-width:1.5; stroke-linecap:round; stroke-linejoin:round}
+.ic.s{width:12px; height:12px}
+kbd{display:inline-grid; place-items:center; min-width:18px; height:18px; padding:0 4px; font:500 10.5px/1 var(--mono); color:var(--fg-3); background:var(--raised); border:1px solid var(--line-2); border-bottom-width:2px; border-radius:4px}
+.kbds{display:inline-flex; gap:3px; flex:none}
+.mono{font-family:var(--mono); font-variant-numeric:tabular-nums}
+.dim{color:var(--fg-3)}
+
+/* ---------- window ---------- */
+.app{height:100%; display:grid; grid-template-rows:auto minmax(0,1fr) auto; background:var(--surface); border:1px solid var(--line); border-radius:12px; overflow:hidden; box-shadow:var(--win-shadow)}
+
+/* ---------- top bar ---------- */
+.top{display:flex; align-items:center; gap:8px; min-height:46px; padding:0 10px 0 12px; border-bottom:1px solid var(--line)}
+.logo{color:var(--accent); display:grid; place-items:center; width:24px}
+.logo .ic{width:18px; height:18px; stroke-width:1.7}
+.crumb{display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 8px; border-radius:7px; border:0; background:none; color:var(--fg); font-weight:500; white-space:nowrap}
+.crumb:hover{background:var(--hover)}
+.crumb .ic.s{color:var(--fg-3)}
+.slash{color:var(--line-2); font-size:16px}
+.crumb .ab{font:500 11px var(--mono); color:var(--fg-3); font-variant-numeric:tabular-nums}
+.cmdk{flex:1 1 280px; max-width:480px; margin-inline:auto; display:flex; align-items:center; gap:8px; height:30px; padding:0 6px 0 10px; border:1px solid var(--line-2); border-radius:8px; background:var(--raised); color:var(--fg-3); transition:border-color .15s, background .15s}
+.cmdk:hover{border-color:var(--accent-line); color:var(--fg-2)}
+.cmdk span{flex:1; min-width:0; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.acts{display:flex; align-items:center; gap:2px}
+.tb{display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 9px; border-radius:7px; border:0; background:none; color:var(--fg-2); white-space:nowrap; transition:background .12s, color .12s}
+.tb:hover{background:var(--hover); color:var(--fg)}
+.badge{font:500 10.5px/1 var(--mono); padding:3px 5px; border-radius:5px; background:var(--accent-soft); color:var(--accent-hi); font-variant-numeric:tabular-nums}
+.badge.behind{background:var(--mod-soft); color:var(--mod)}
+.vsep{width:1px; height:18px; background:var(--line); margin:0 6px}
+.btn{display:inline-flex; align-items:center; gap:6px; height:28px; padding:0 10px; border-radius:7px; border:1px solid var(--line-2); background:var(--raised); color:var(--fg); white-space:nowrap; font-weight:500; transition:background .12s, border-color .12s, transform .08s}
+.btn:hover{border-color:var(--fg-3)}
+.btn:active{transform:translateY(1px)}
+.btn.primary{background:var(--accent); border-color:var(--accent); color:var(--accent-fg)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.primary kbd{background:transparent; color:inherit; border-color:rgba(255,255,255,.35); opacity:.85}
+.btn.sm{height:24px; padding:0 8px; font-size:12px}
+.ib{display:inline-grid; place-items:center; width:28px; height:28px; border-radius:7px; border:0; background:none; color:var(--fg-3)}
+.ib:hover{background:var(--hover); color:var(--fg)}
+.ib.xs{width:22px; height:22px}
+.lnk{border:0; background:none; color:var(--accent-hi); font-size:12px; padding:2px 4px; border-radius:5px}
+.lnk:hover{background:var(--accent-soft)}
+.spin{width:12px; height:12px; border:1.5px solid currentColor; border-right-color:transparent; border-radius:50%; animation:rot .7s linear infinite; flex:none}
+@keyframes rot{to{transform:rotate(360deg)}}
+
+/* ---------- main ---------- */
+.main{display:flex; min-height:0; min-width:0}
+.rail{position:relative; z-index:6; width:52px; flex:none; display:flex; flex-direction:column; align-items:center; gap:4px; padding:10px 0; border-right:1px solid var(--line)}
+.rail .sp{flex:1}
+.rb{position:relative; width:36px; height:36px; display:grid; place-items:center; border-radius:9px; border:0; background:none; color:var(--fg-3); transition:background .12s, color .12s}
+.rb .ic{width:18px; height:18px}
+.rb:hover{color:var(--fg); background:var(--hover)}
+.rb.on{color:var(--accent-hi); background:var(--accent-soft)}
+.rb .ct{position:absolute; top:3px; right:2px; min-width:14px; height:14px; padding:0 3px; border-radius:7px; font:600 9px/14px var(--mono); background:var(--elev); color:var(--fg-2); border:1px solid var(--line-2)}
+.rb::after{content:attr(data-tip); position:absolute; left:calc(100% + 10px); top:50%; transform:translate(-4px,-50%); white-space:nowrap; padding:5px 8px; border-radius:6px; background:var(--elev); border:1px solid var(--line-2); color:var(--fg); font-size:12px; box-shadow:var(--shadow); opacity:0; pointer-events:none; transition:opacity .12s, transform .12s}
+.rb:hover::after,.rb:focus-visible::after{opacity:1; transform:translate(0,-50%)}
+
+.drawer{width:248px; flex:none; overflow:hidden; border-right:1px solid var(--line); background:var(--raised); transition:width .24s cubic-bezier(.2,.8,.2,1), border-color .24s}
+.drawer.closed{width:0; border-right-color:transparent}
+.drawer-in{width:248px; height:100%; overflow:auto; padding:8px 8px 20px}
+.dsec{scroll-margin-top:8px}
+.dsec + .dsec{margin-top:10px; padding-top:10px; border-top:1px solid var(--line)}
+.dh{display:flex; align-items:center; justify-content:space-between; height:24px; padding:0 4px 0 8px; font-size:10.5px; letter-spacing:.07em; text-transform:uppercase; color:var(--fg-3); font-weight:500}
+.dg{padding:6px 8px 2px; font-size:11px; color:var(--fg-3)}
+.ditem{display:flex; align-items:center; gap:8px; width:100%; height:28px; padding:0 8px; border:0; background:none; border-radius:6px; color:var(--fg-2); text-align:left}
+.ditem:hover{background:var(--hover); color:var(--fg)}
+.ditem .nm{flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.ditem .meta{font:11px var(--mono); color:var(--fg-3); font-variant-numeric:tabular-nums; white-space:nowrap}
+.ditem.cur{color:var(--fg)}
+.ditem.cur .nm{font-weight:500}
+.ditem.cur .ic{color:var(--accent-hi)}
+.ditem .dirty{width:6px; height:6px; border-radius:50%; background:var(--mod)}
+.ditem.two{height:auto; padding-block:5px; align-items:flex-start}
+.ditem.two .nm{white-space:normal}
+.ditem.two small{display:block; color:var(--fg-3); font:11px var(--mono)}
+
+.center{flex:1; min-width:0; position:relative; display:flex; flex-direction:column; overflow:hidden}
+.chead{display:flex; align-items:center; gap:10px; height:38px; flex:none; padding:0 12px 0 14px; border-bottom:1px solid var(--line)}
+.chead h1{font-size:13px; font-weight:600; margin:0}
+.chead .sub{color:var(--fg-3); font-size:12px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-width:0}
+.chead .grow{flex:1}
+.hint{display:inline-flex; align-items:center; gap:4px; color:var(--fg-3); font-size:11.5px; white-space:nowrap}
+.seg{display:inline-flex; padding:2px; border-radius:7px; background:var(--raised); border:1px solid var(--line); flex:none}
+.seg button{height:22px; padding:0 8px; border:0; border-radius:5px; background:none; color:var(--fg-3); font-size:11.5px; font-weight:500; white-space:nowrap}
+.seg button:hover{color:var(--fg)}
+.seg button[aria-pressed="true"]{background:var(--elev); color:var(--fg); box-shadow:var(--sh-sm), inset 0 0 0 1px var(--line-2)}
+
+.graph{flex:1; overflow:auto; position:relative; outline:none}
+.center.sheet-open .graph{padding-bottom:calc(var(--sh,380px) + 8px)}
+.gin{position:relative}
+#lanes{position:absolute; left:0; top:0; pointer-events:none; z-index:1; overflow:visible}
+.row{display:grid; grid-template-columns:var(--gw,48px) minmax(0,1fr) 108px 100px 78px; align-items:center; height:30px; padding-right:12px; user-select:none; transition:background .1s}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent-soft)}
+.subj{display:flex; align-items:center; gap:6px; min-width:0; padding-left:6px}
+.msg{overflow:hidden; text-overflow:ellipsis; white-space:nowrap}
+.row.merge .msg{color:var(--fg-2)}
+.row.wt .msg{color:var(--fg-2)}
+.wtc{font:500 11px var(--mono); color:var(--fg-3); white-space:nowrap}
+.wtc b{font-weight:500; color:var(--add)}
+.wtc i{font-style:normal; color:var(--mod)}
+.auth{display:flex; align-items:center; gap:6px; color:var(--fg-2); overflow:hidden; white-space:nowrap; min-width:0}
+.av{width:18px; height:18px; border-radius:50%; display:grid; place-items:center; font:600 8.5px var(--sans); letter-spacing:.02em; background:var(--accent-soft); color:var(--accent-hi); flex:none}
+.av.o{background:var(--mod-soft); color:var(--mod)}
+.time{color:var(--fg-3); font-variant-numeric:tabular-nums; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.sha{font:12px var(--mono); color:var(--fg-3); display:flex; justify-content:flex-end; align-items:center; gap:4px; font-variant-numeric:tabular-nums}
+.row.up .sha{color:var(--accent-hi)}
+.ref{display:inline-flex; align-items:center; gap:4px; height:18px; padding:0 6px; border-radius:5px; font:500 11px var(--mono); white-space:nowrap; flex:none; border:1px solid var(--line-2); color:var(--fg-2)}
+.ref .ic{width:11px; height:11px}
+.ref.head{background:var(--accent); border-color:var(--accent); color:var(--accent-fg)}
+.ref.head .hd{font-size:9px; opacity:.8; letter-spacing:.04em}
+.ref.local{color:var(--fg)}
+.ref.remote{border-style:dashed}
+.ref.tag{background:var(--raised)}
+.ref.more{color:var(--fg-3)}
+
+.peek{position:absolute; left:50%; bottom:14px; transform:translateX(-50%); z-index:2; display:inline-flex; align-items:center; gap:8px; height:30px; padding:0 12px; border-radius:15px; border:1px solid var(--line-2); background:var(--elev); color:var(--fg-2); box-shadow:var(--shadow); white-space:nowrap; max-width:calc(100% - 32px)}
+.peek:hover{color:var(--fg); border-color:var(--accent-line)}
+.peek span{overflow:hidden; text-overflow:ellipsis}
+
+/* ---------- diff sheet ---------- */
+.sheet{position:absolute; left:0; right:0; bottom:0; height:var(--sh,380px); z-index:3; display:flex; flex-direction:column; background:var(--elev); border-top:1px solid var(--line-2); border-radius:12px 12px 0 0; box-shadow:var(--sheet-shadow); transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+.center:not(.sheet-open) .sheet{transform:translateY(calc(100% + 16px)); visibility:hidden; transition:transform .28s cubic-bezier(.2,.8,.2,1), visibility 0s .28s}
+.grab{height:14px; display:grid; place-items:center; cursor:row-resize; flex:none; touch-action:none}
+.grab span{width:38px; height:4px; border-radius:2px; background:var(--line-2); transition:background .12s}
+.grab:hover span{background:var(--accent-line)}
+.sh-head{display:flex; align-items:center; gap:10px; padding:0 10px 8px 14px; border-bottom:1px solid var(--line); flex-wrap:wrap; flex:none}
+.sh-file{display:flex; align-items:center; gap:8px; min-width:0; flex:1 1 220px}
+.pth{min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:12.5px var(--mono)}
+.pth .d{color:var(--fg-3)}
+.pth b{font-weight:500}
+.stat{font:11.5px var(--mono); display:inline-flex; gap:6px; white-space:nowrap; font-variant-numeric:tabular-nums}
+.stat .a{color:var(--add)} .stat .x{color:var(--del)}
+.ctxnote{font-size:11.5px; color:var(--fg-3); white-space:nowrap}
+.sh-tools{display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+.selbar{display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 4px 0 8px; border-radius:6px; background:var(--accent-soft); color:var(--accent-hi); font-size:12px; white-space:nowrap}
+.selbar .btn{height:20px; font-size:11.5px; padding:0 7px}
+.diff{flex:1; overflow:auto; font:12px/1.62 var(--mono); font-variant-numeric:tabular-nums; padding-bottom:12px}
+.hunk{display:flex; align-items:center; gap:10px; min-height:28px; padding:3px 10px 3px 14px; color:var(--fg-3); background:var(--raised); border-block:1px solid var(--line); font-size:11.5px}
+.hunk:first-child{border-top:0}
+.hunk .hh{color:var(--accent-hi); white-space:nowrap}
+.hunk .hc{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0}
+.hunk .lnk{margin-left:auto; font-family:var(--sans); white-space:nowrap}
+.dl{display:grid; grid-template-columns:44px 44px 20px minmax(0,1fr)}
+.no{color:var(--fg-3); text-align:right; padding-right:8px; user-select:none; opacity:.75}
+.sg{color:var(--fg-3); user-select:none; text-align:center}
+.code{white-space:pre-wrap; overflow-wrap:anywhere; padding-right:16px; min-width:0}
+.dl.add,.c2.add{background:var(--add-bg)}
+.dl.add .sg,.dl.add .no,.no.add{color:var(--add); opacity:1}
+.dl.del,.c2.del{background:var(--del-bg)}
+.dl.del .sg,.dl.del .no,.no.del{color:var(--del); opacity:1}
+.pick{cursor:pointer}
+.dl.pick:hover,.c2.pick:hover{box-shadow:inset 2px 0 var(--fg-3)}
+.dl.sel,.c2.sel{box-shadow:inset 3px 0 var(--accent)!important; background-image:linear-gradient(var(--accent-soft),var(--accent-soft))}
+.dl.sel .no{color:var(--accent-hi)}
+.d2{display:grid; grid-template-columns:40px minmax(0,1fr) 40px minmax(0,1fr)}
+.d2 .c2{white-space:pre-wrap; overflow-wrap:anywhere; padding:0 12px 0 6px; min-width:0}
+.d2 .c2.l{border-right:1px solid var(--line)}
+.d2 .e{background:repeating-linear-gradient(135deg, transparent 0 5px, var(--line) 5px 6px)}
+.no.e{opacity:1}
+.t-k{color:var(--t-k)} .t-s{color:var(--t-s)} .t-n{color:var(--t-n)} .t-t{color:var(--t-t)} .t-c{color:var(--t-c)}
+.empty{display:grid; place-items:center; height:100%; min-height:120px; color:var(--fg-3); font-family:var(--sans); text-align:center; padding:24px}
+
+/* ---------- inspector ---------- */
+.split{position:relative; width:7px; margin-inline:-3px -4px; cursor:col-resize; z-index:4; flex:none; touch-action:none}
+.split::after{content:""; position:absolute; top:0; bottom:0; left:3px; width:1px; background:transparent; transition:background .15s}
+.split:hover::after{background:var(--accent-line)}
+.insp{width:var(--iw,344px); flex:none; border-left:1px solid var(--line); display:flex; flex-direction:column; min-width:0; background:var(--surface)}
+.ih{display:flex; align-items:center; justify-content:space-between; gap:8px; height:38px; flex:none; padding:0 8px 0 14px; border-bottom:1px solid var(--line)}
+.eyebrow{font-size:10.5px; text-transform:uppercase; letter-spacing:.07em; color:var(--fg-3); font-weight:500; display:flex; align-items:center; gap:8px; white-space:nowrap}
+.eyebrow .mono{text-transform:none; letter-spacing:0; color:var(--fg-2); font-size:11.5px}
+.pill{display:inline-flex; align-items:center; gap:4px; height:18px; padding:0 6px; border-radius:9px; font:500 10.5px var(--sans); letter-spacing:0; text-transform:none; background:var(--accent-soft); color:var(--accent-hi)}
+.iscroll{flex:1; overflow:auto; padding:12px 8px 16px}
+.csubj{font-size:15px; font-weight:600; line-height:1.35; margin:0 6px 6px; text-wrap:balance; letter-spacing:-.005em}
+.cbody{color:var(--fg-2); margin:0 6px 12px; white-space:pre-line; max-width:65ch}
+.meta{display:grid; grid-template-columns:72px minmax(0,1fr); gap:7px 10px; margin:0 6px 12px; padding:10px 0; border-block:1px solid var(--line)}
+.meta dt{color:var(--fg-3)}
+.meta dd{margin:0; min-width:0; display:flex; flex-wrap:wrap; align-items:center; gap:6px}
+.fullsha{font:11.5px var(--mono); overflow-wrap:anywhere; color:var(--fg-2); flex:1; min-width:0}
+.pchip{font:11.5px var(--mono); color:var(--accent-hi); background:none; border:1px solid var(--line-2); border-radius:5px; padding:1px 6px}
+.pchip:hover{border-color:var(--accent-line)}
+.fgh{display:flex; align-items:center; gap:8px; height:28px; padding:0 6px; font-size:10.5px; color:var(--fg-3); text-transform:uppercase; letter-spacing:.07em; font-weight:500}
+.fgh .cnt{font:500 11px var(--mono); letter-spacing:0}
+.fgh .r{margin-left:auto; display:flex; align-items:center; gap:4px; text-transform:none; letter-spacing:0}
+.fgrp + .fgrp{margin-top:10px}
+.frow{display:flex; align-items:center; gap:8px; height:28px; padding:0 4px 0 6px; border-radius:6px; cursor:pointer; color:var(--fg-2); min-width:0}
+.frow:hover{background:var(--hover); color:var(--fg)}
+.frow.on{background:var(--accent-soft); color:var(--fg)}
+.frow.in{padding-left:26px}
+.st{width:14px; font:600 11px var(--mono); text-align:center; flex:none}
+.st.M{color:var(--mod)} .st.A{color:var(--add)} .st.D{color:var(--del)} .st.R{color:var(--ren)} .st.U{color:var(--unt)}
+.fname{white-space:nowrap; color:var(--fg)}
+.frow.del .fname{text-decoration:line-through; text-decoration-color:var(--del)}
+.fdir{color:var(--fg-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; min-width:0; flex:1; font-size:12px}
+.fpart{font-size:10.5px; color:var(--accent-hi); white-space:nowrap}
+.fst{font:11px var(--mono); color:var(--fg-3); white-space:nowrap; font-variant-numeric:tabular-nums}
+.fact{opacity:0; transition:opacity .1s}
+.frow:hover .fact,.frow:focus-within .fact,.frow.on .fact{opacity:1}
+.tdir{display:flex; align-items:center; gap:6px; height:26px; padding:0 6px; color:var(--fg-3); font-size:12px}
+.tdir .ic{color:var(--fg-3)}
+.composer{border-top:1px solid var(--line); padding:10px; display:grid; gap:8px; background:var(--raised); flex:none}
+.composer textarea{width:100%; resize:none; background:var(--surface); border:1px solid var(--line-2); border-radius:8px; color:var(--fg); font:12.5px/1.5 var(--sans); padding:8px 10px; transition:border-color .12s, box-shadow .12s}
+.composer textarea:focus{border-color:var(--accent); outline:none; box-shadow:0 0 0 3px var(--accent-soft)}
+.crow{display:flex; align-items:center; gap:10px}
+.crow label{display:inline-flex; align-items:center; gap:6px; color:var(--fg-2); font-size:12px}
+.crow input{accent-color:var(--accent); margin:0}
+.len{font:11px var(--mono); color:var(--fg-3); margin-left:auto; font-variant-numeric:tabular-nums}
+.len.over{color:var(--mod)}
+
+/* ---------- status ---------- */
+.status{display:flex; align-items:center; gap:14px; min-height:28px; padding:0 6px 0 12px; border-top:1px solid var(--line); font-size:11.5px; color:var(--fg-3); background:var(--raised)}
+.sitem{display:inline-flex; align-items:center; gap:5px; white-space:nowrap}
+.sitem.fg{color:var(--fg-2)}
+.schip{display:inline-flex; align-items:center; gap:6px; height:20px; padding:0 8px; border-radius:10px; border:0; background:none; font-size:11.5px; white-space:nowrap}
+.schip .dot{width:6px; height:6px; border-radius:50%; background:currentColor}
+.schip.warn{color:var(--mod); background:var(--mod-soft)}
+.schip.ok{color:var(--add)}
+.schip.busy{color:var(--accent-hi); background:var(--accent-soft)}
+.status .grow{flex:1}
+.status .ib{width:24px; height:24px}
+
+/* ---------- toasts ---------- */
+.toasts{position:fixed; z-index:40; right:calc(max(16px, env(safe-area-inset-right,0px)) + 16px); bottom:calc(env(safe-area-inset-bottom,0px) + 58px); width:368px; max-width:calc(100vw - max(16px, env(safe-area-inset-left,0px)) - max(16px, env(safe-area-inset-right,0px)) - 16px); display:flex; flex-direction:column; gap:8px; pointer-events:none}
+.toasts > *{pointer-events:auto}
+#notes{display:flex; flex-direction:column; gap:8px}
+.toast{background:var(--elev); border:1px solid var(--line-2); border-radius:12px; box-shadow:var(--shadow); animation:tin .3s cubic-bezier(.2,.8,.2,1)}
+.toast.out{opacity:0; transform:translateY(6px); transition:opacity .2s, transform .2s}
+@keyframes tin{from{transform:translateY(10px) scale(.98); opacity:0}}
+@keyframes nudge{20%{transform:translateX(-6px)}40%{transform:translateX(5px)}60%{transform:translateX(-3px)}80%{transform:translateX(2px)}}
+.toast.nudge{animation:nudge .4s}
+.note{display:flex; align-items:flex-start; gap:10px; padding:10px 8px 10px 12px; font-size:12.5px}
+.note .nic{display:grid; place-items:center; width:20px; height:20px; border-radius:6px; flex:none; color:var(--accent-hi); background:var(--accent-soft)}
+.note.ok .nic{color:var(--add); background:var(--add-bg)}
+.note.warn .nic{color:var(--mod); background:var(--mod-soft)}
+.note .nt{flex:1; min-width:0; padding-top:1px}
+.note .nt code{font:11.5px var(--mono); color:var(--fg)}
+.sync{padding:12px 12px 12px 14px}
+.st-head{display:flex; align-items:center; gap:8px; color:var(--fg-3); font-size:11.5px}
+.st-head .badge-ic{display:grid; place-items:center; width:22px; height:22px; border-radius:7px; background:var(--accent-soft); color:var(--accent-hi)}
+.st-head .nm{color:var(--fg-2); font-weight:500}
+.st-head .ib{margin-left:auto}
+.st-title{font-size:14px; font-weight:600; margin:10px 0 4px}
+.st-text{margin:0; color:var(--fg-2); font-size:12.5px}
+.divviz{display:block; width:100%; height:auto; margin:10px 0 4px}
+.divviz text{font:11px var(--mono); fill:var(--fg-2)}
+.st-acts{display:flex; gap:8px; flex-wrap:wrap; margin-top:10px}
+.st-foot{margin-top:10px; font-size:11.5px; color:var(--fg-3); display:flex; align-items:center; gap:6px}
+.steps{list-style:none; margin:10px 0 2px; padding:0; display:grid; gap:6px}
+.steps li{display:flex; align-items:center; gap:8px; color:var(--fg-3); font-size:12.5px}
+.steps li.doing{color:var(--fg)}
+.steps li.done{color:var(--fg-2)}
+.steps .mk{width:16px; height:16px; display:grid; place-items:center; flex:none}
+.steps li.done .mk{color:var(--add)}
+.steps li.doing .mk{color:var(--accent-hi)}
+.steps .pd{width:5px; height:5px; border-radius:50%; background:var(--line-2)}
+
+/* ---------- palette ---------- */
+.pal-wrap{position:fixed; inset:0; z-index:60; display:flex; justify-content:center; align-items:flex-start; padding:13vh max(16px, env(safe-area-inset-right,0px)) 16px max(16px, env(safe-area-inset-left,0px))}
+.pal-scrim{position:absolute; inset:0; background:var(--scrim); backdrop-filter:blur(2px); animation:fade .16s}
+@keyframes fade{from{opacity:0}}
+.pal{position:relative; width:min(640px,100%); background:var(--elev); border:1px solid var(--line-2); border-radius:14px; box-shadow:var(--shadow); overflow:hidden; transform-origin:50% 0; animation:pin .18s cubic-bezier(.2,.8,.2,1)}
+@keyframes pin{from{opacity:0; transform:scale(.97) translateY(-6px)}}
+.pal-in{display:flex; align-items:center; gap:10px; height:52px; padding:0 14px; border-bottom:1px solid var(--line); color:var(--fg-3)}
+.pal-in .ic{width:18px; height:18px}
+.pal-in input{flex:1; min-width:0; border:0; background:none; color:var(--fg); font:15px var(--sans); outline:none}
+.pal-in input::placeholder{color:var(--fg-3)}
+.pal-scope{display:flex; gap:6px; padding:8px 12px; border-bottom:1px solid var(--line); flex-wrap:wrap}
+.pscope{display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 9px; border-radius:12px; border:1px solid var(--line-2); background:none; color:var(--fg-3); font-size:11.5px; font-weight:500}
+.pscope b{font:500 11px var(--mono); color:var(--fg-3)}
+.pscope:hover{color:var(--fg)}
+.pscope.on{color:var(--accent-hi); border-color:var(--accent-line); background:var(--accent-soft)}
+.pal-list{max-height:min(420px,52vh); overflow:auto; padding:4px 6px 8px; scroll-padding:8px}
+.pg{padding:10px 10px 4px; font-size:10.5px; text-transform:uppercase; letter-spacing:.07em; color:var(--fg-3); font-weight:500; display:flex; justify-content:space-between}
+.pg span:last-child{font:500 10.5px var(--mono); letter-spacing:0}
+.pi{display:flex; align-items:center; gap:10px; min-height:34px; padding:0 10px; border-radius:8px; color:var(--fg-2); cursor:pointer}
+.pi .pic{color:var(--fg-3); display:grid; place-items:center}
+.pi.on{background:var(--accent-soft); color:var(--fg)}
+.pi.on .pic{color:var(--accent-hi)}
+.pl{flex:0 1 auto; min-width:0; max-width:64%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--fg)}
+.pl mark{background:none; color:var(--accent-hi); font-weight:600}
+.pl.mono{font-size:12.5px}
+.ph{flex:1; min-width:0; color:var(--fg-3); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:12px}
+.pi .enter{opacity:0; color:var(--accent-hi); font-size:11px; white-space:nowrap}
+.pi.on .enter{opacity:1}
+.pal-empty{padding:28px 16px; text-align:center; color:var(--fg-3)}
+.pal-foot{display:flex; gap:16px; padding:8px 14px; border-top:1px solid var(--line); color:var(--fg-3); font-size:11.5px; background:var(--raised); flex-wrap:wrap}
+.pal-foot span{display:inline-flex; align-items:center; gap:4px}
+
+/* ---------- responsive ---------- */
+@media (min-width:1181px){ .toasts{right:calc(max(16px, env(safe-area-inset-right,0px)) + var(--iw,344px) + 18px)} }
+@media (min-width:761px) and (max-width:1180px){ .toasts{right:calc(max(16px, env(safe-area-inset-right,0px)) + var(--iw,304px) + 18px)} }
+@media (max-width:1180px){
+  .row{grid-template-columns:var(--gw,48px) minmax(0,1fr) 92px 74px}
+  .row .auth{display:none}
+  .insp{width:var(--iw,304px)}
+  .hint{display:none}
+}
+@media (max-width:760px){
+  html,body{height:auto}
+  .app{height:auto}
+  .top{flex-wrap:wrap; padding:8px; gap:6px}
+  .cmdk{order:10; flex-basis:100%; max-width:none}
+  .tb .lbl,.btn .kbds,.slash{display:none}
+  .vsep{display:none}
+  .main{flex-direction:column}
+  .rail{flex-direction:row; width:auto; padding:6px 8px; border-right:0; border-bottom:1px solid var(--line); overflow-x:auto}
+  .rail .sp{display:none}
+  .rb::after{display:none}
+  .drawer{width:auto; border-right:0; border-bottom:1px solid var(--line)}
+  .drawer.closed{display:none}
+  .drawer-in{width:auto; max-height:340px}
+  .center{overflow:visible}
+  .chead{flex-wrap:wrap; height:auto; padding-block:6px}
+  .graph{flex:none; max-height:440px}
+  .center.sheet-open .graph{padding-bottom:0}
+  .row{grid-template-columns:var(--gw,48px) minmax(0,1fr) 70px}
+  .row .time{display:none}
+  .sheet{position:relative; height:auto; transform:none; border-radius:0; box-shadow:none; border-top:1px solid var(--line)}
+  .center:not(.sheet-open) .sheet{display:none}
+  .grab{display:none}
+  .sh-head{padding-top:8px}
+  .diff{max-height:460px; flex:none}
+  .peek{position:static; transform:none; margin:10px auto; box-shadow:none}
+  .split{display:none}
+  .insp{width:auto; border-left:0; border-top:1px solid var(--line)}
+  .status{flex-wrap:wrap; padding-block:6px}
+  .toasts{width:auto; left:calc(max(16px, env(safe-area-inset-left,0px)) + 8px); right:calc(max(16px, env(safe-area-inset-right,0px)) + 8px); bottom:calc(env(safe-area-inset-bottom,0px) + 16px)}
+  .pal-wrap{padding-top:16px}
+  .pi .enter{display:none}
+}
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{animation-duration:.001ms!important; animation-iteration-count:1!important; transition-duration:.001ms!important}
+  .spin{animation:rot 1.4s linear infinite!important}
+}
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-logo" viewBox="0 0 16 16"><circle cx="4" cy="3.5" r="1.8"/><circle cx="4" cy="12.5" r="1.8"/><circle cx="12" cy="7" r="1.8"/><path d="M4 5.3v5.4M10.3 7.6C7 8.2 5 9 4 10.7"/></symbol>
+  <symbol id="i-repo" viewBox="0 0 16 16"><path d="M3.5 2.5h8.5a.5.5 0 0 1 .5.5v10H4.5a1 1 0 0 1-1-1z"/><path d="M3.5 11h9M6 2.5v4l1-.8 1 .8v-4"/></symbol>
+  <symbol id="i-branch" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.5"/><circle cx="4.5" cy="12.5" r="1.5"/><circle cx="11.5" cy="5" r="1.5"/><path d="M4.5 5v6M11.5 6.5c0 3-7 2.2-7 4.5"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 16 16"><path d="M2.5 2.5h5.2l6 6-5.2 5.2-6-6z"/><circle cx="5.5" cy="5.5" r=".9"/></symbol>
+  <symbol id="i-stash" viewBox="0 0 16 16"><rect x="2.5" y="3" width="11" height="3" rx="1"/><path d="M3.5 6v6.5h9V6M6.5 8.5h3"/></symbol>
+  <symbol id="i-remote" viewBox="0 0 16 16"><path d="M4.5 12.5a3 3 0 0 1-.3-6 4 4 0 0 1 7.7 1 2.5 2.5 0 0 1-.4 5z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></symbol>
+  <symbol id="i-pull" viewBox="0 0 16 16"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></symbol>
+  <symbol id="i-push" viewBox="0 0 16 16"><path d="M8 13.5v-8M4.5 9 8 5.5 11.5 9M3 2.5h10"/></symbol>
+  <symbol id="i-fetch" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.6M13 2.5v3h-3"/></symbol>
+  <symbol id="i-commit" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M1.5 8h3.9M10.6 8h3.9"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="m4.5 6 3.5 3.5L11.5 6"/></symbol>
+  <symbol id="i-chevr" viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5" y="5" width="8.5" height="8.5" rx="1.5"/><path d="M3 10.5v-7a1 1 0 0 1 1-1h7"/></symbol>
+  <symbol id="i-file" viewBox="0 0 16 16"><path d="M4 1.5h5l3.5 3.5v9.5H4z"/><path d="M9 1.5V5h3.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M1.5 4a1 1 0 0 1 1-1H6l1.5 1.5h6a1 1 0 0 1 1 1V12a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3.5v9M3.5 8h9"/></symbol>
+  <symbol id="i-minus" viewBox="0 0 16 16"><path d="M3.5 8h9"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.8"/><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13 9.5A5.5 5.5 0 0 1 6.5 3a5.5 5.5 0 1 0 6.5 6.5z"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 16 16"><path d="M2.5 4.5h6M11.5 4.5h2M2.5 11.5h2M7.5 11.5h6"/><circle cx="10" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/></symbol>
+  <symbol id="i-sync" viewBox="0 0 16 16"><path d="M3 6.5A5 5 0 0 1 12.2 5M13 9.5A5 5 0 0 1 3.8 11"/><path d="M12.5 2.5v2.7H9.8M3.5 13.5v-2.7h2.7"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="m3.5 8.5 3 3 6-7"/></symbol>
+  <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.5 14 13H2z"/><path d="M8 6.5v3M8 11.3v.2"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 7.5v3.5M8 5.3v.2"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h.5M2.5 8h.5M2.5 12h.5"/></symbol>
+  <symbol id="i-tree" viewBox="0 0 16 16"><path d="M2.5 3h4M4.5 3v9.5M4.5 7.5h3M4.5 12.5h3M10 7.5h3.5M10 12.5h3.5"/></symbol>
+  <symbol id="i-terminal" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="m4.5 6 2 2-2 2M8.5 10.5h3"/></symbol>
+  <symbol id="i-up" viewBox="0 0 16 16"><path d="M8 13V3.5M4.5 7 8 3.5 11.5 7"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><path d="M8 3v9.5M4.5 9 8 12.5 11.5 9"/></symbol>
+  <symbol id="i-diff" viewBox="0 0 16 16"><path d="M5 2.5v6M2 5.5h6M2.5 12.5h5.5M10.5 3.5l3 3-3 3"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 16 16"><path d="m8 2 6 3-6 3-6-3z"/><path d="m2 8 6 3 6-3M2 11l6 3 6-3"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="2" y="2.5" width="12" height="11" rx="1.5"/><path d="M6 2.5v11"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 16 16"><path d="m4.5 10 3.5-3.5 3.5 3.5"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <header class="top">
+    <span class="logo" title="GitStream"><svg class="ic" aria-hidden="true"><use href="#i-logo"></use></svg></span>
+    <button class="crumb" id="repoBtn" title="Репозитории">gitstream<svg class="ic s" aria-hidden="true"><use href="#i-chev"></use></svg></button>
+    <span class="slash" aria-hidden="true">/</span>
+    <button class="crumb" id="branchBtn" title="Ветки (палитра @)"><svg class="ic s" aria-hidden="true"><use href="#i-branch"></use></svg><span id="branchName">main</span><span class="ab" id="branchAB"></span><svg class="ic s" aria-hidden="true"><use href="#i-chev"></use></svg></button>
+    <button class="cmdk" id="cmdk" aria-haspopup="dialog" aria-controls="pal"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><span>Ветка, файл или действие…</span><span class="kbds"><kbd>Ctrl</kbd><kbd>K</kbd></span></button>
+    <div class="acts">
+      <button class="tb" id="fetchBtn" title="Fetch --prune"><span class="tbi"><svg class="ic" aria-hidden="true"><use href="#i-fetch"></use></svg></span><span class="lbl">Fetch</span></button>
+      <button class="tb" id="pullBtn" title="Pull"><span class="tbi"><svg class="ic" aria-hidden="true"><use href="#i-pull"></use></svg></span><span class="lbl">Pull</span><span class="badge behind" id="pullBadge"></span></button>
+      <button class="tb" id="pushBtn" title="Push"><span class="tbi"><svg class="ic" aria-hidden="true"><use href="#i-push"></use></svg></span><span class="lbl">Push</span><span class="badge" id="pushBadge"></span></button>
+      <span class="vsep" aria-hidden="true"></span>
+      <button class="btn primary" id="commitBtn"><svg class="ic" aria-hidden="true"><use href="#i-commit"></use></svg>Commit<span class="kbds"><kbd>Ctrl</kbd><kbd>⏎</kbd></span></button>
+    </div>
+  </header>
+
+  <div class="main">
+    <nav class="rail" id="rail" aria-label="Навигация">
+      <button class="rb" data-sec="repos" data-tip="Репозитории" aria-label="Репозитории"><svg class="ic" aria-hidden="true"><use href="#i-repo"></use></svg></button>
+      <button class="rb" data-sec="branches" data-tip="Ветки" aria-label="Ветки"><svg class="ic" aria-hidden="true"><use href="#i-branch"></use></svg><span class="ct">5</span></button>
+      <button class="rb" data-sec="tags" data-tip="Теги" aria-label="Теги"><svg class="ic" aria-hidden="true"><use href="#i-tag"></use></svg></button>
+      <button class="rb" data-sec="stash" data-tip="Stashes" aria-label="Stashes"><svg class="ic" aria-hidden="true"><use href="#i-stash"></use></svg><span class="ct" id="stashCt">2</span></button>
+      <button class="rb" data-sec="remotes" data-tip="Remotes" aria-label="Remotes"><svg class="ic" aria-hidden="true"><use href="#i-remote"></use></svg></button>
+      <span class="sp"></span>
+      <button class="rb" id="railPal" data-tip="Командная палитра · Ctrl K" aria-label="Командная палитра"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg></button>
+      <button class="rb" id="railSettings" data-tip="Настройки" aria-label="Настройки"><svg class="ic" aria-hidden="true"><use href="#i-sliders"></use></svg></button>
+    </nav>
+    <aside class="drawer" id="drawer" aria-label="Навигатор"><div class="drawer-in" id="drawerIn"></div></aside>
+
+    <section class="center sheet-open" id="center">
+      <div class="chead">
+        <h1>История</h1>
+        <span class="sub" id="csub"></span>
+        <span class="grow"></span>
+        <span class="hint"><kbd>↑</kbd><kbd>↓</kbd> по коммитам</span>
+        <div class="seg" role="group" aria-label="Область графа">
+          <button data-scope="all" aria-pressed="true">Все ветки</button>
+          <button data-scope="head" aria-pressed="false">Только HEAD</button>
+        </div>
+      </div>
+      <div class="graph" id="graph" tabindex="0" aria-label="Граф коммитов">
+        <div class="gin" id="gin"><svg id="lanes" aria-hidden="true"></svg><div id="rows" role="listbox" aria-label="Коммиты"></div></div>
+      </div>
+      <button class="peek" id="peek" hidden><svg class="ic s" aria-hidden="true"><use href="#i-expand"></use></svg><span id="peekTxt">Diff</span></button>
+      <div class="sheet" id="sheet" role="region" aria-label="Diff">
+        <div class="grab" id="grab" title="Потяните, чтобы изменить высоту"><span></span></div>
+        <div class="sh-head">
+          <div class="sh-file" id="shFile"></div>
+          <div class="sh-tools">
+            <span class="selbar" id="selbar" hidden></span>
+            <div class="seg" role="group" aria-label="Режим diff">
+              <button data-mode="unified" aria-pressed="true">Unified</button>
+              <button data-mode="sbs" aria-pressed="false">Side-by-side</button>
+            </div>
+            <button class="btn sm" id="shStage" hidden></button>
+            <button class="ib" id="shClose" title="Закрыть (Esc)" aria-label="Закрыть diff"><svg class="ic" aria-hidden="true"><use href="#i-close"></use></svg></button>
+          </div>
+        </div>
+        <div class="diff" id="diff"></div>
+      </div>
+    </section>
+
+    <div class="split" id="split" role="separator" aria-orientation="vertical" aria-label="Ширина инспектора"></div>
+    <aside class="insp" id="insp" aria-label="Инспектор"></aside>
+  </div>
+
+  <footer class="status" id="status"></footer>
+</div>
+
+<div class="toasts" id="toasts" aria-live="polite"><div id="notes"></div><div id="syncSlot"></div></div>
+
+<div class="pal-wrap" id="pal" hidden>
+  <div class="pal-scrim" id="palScrim"></div>
+  <div class="pal" role="dialog" aria-modal="true" aria-label="Командная палитра">
+    <div class="pal-in"><svg class="ic" aria-hidden="true"><use href="#i-search"></use></svg><input id="palQ" placeholder="Ветка, файл или действие…" autocomplete="off" spellcheck="false" role="combobox" aria-controls="palList" aria-expanded="true"><kbd>Esc</kbd></div>
+    <div class="pal-scope" id="palScope">
+      <button class="pscope" data-p="">Все</button>
+      <button class="pscope" data-p="@"><b>@</b>Ветки</button>
+      <button class="pscope" data-p="&gt;"><b>&gt;</b>Действия</button>
+      <button class="pscope" data-p="/"><b>/</b>Файлы</button>
+    </div>
+    <div class="pal-list" id="palList" role="listbox"></div>
+    <div class="pal-foot"><span><kbd>↑</kbd><kbd>↓</kbd> выбор</span><span><kbd>⏎</kbd> выполнить</span><span><kbd>Tab</kbd> область</span><span><kbd>Esc</kbd> закрыть</span></div>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const ic = (n, c = 'ic') => `<svg class="${c}" aria-hidden="true"><use href="#i-${n}"></use></svg>`;
+const plural = (n, a, b, c) => { const m = n % 10, h = n % 100; return m === 1 && h !== 11 ? a : (m >= 2 && m <= 4 && (h < 12 || h > 14) ? b : c); };
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const ROW = 30, LX = 15, LS = 16;
+const lx = l => LX + l * LS;
+const col = c => `var(--lane${c})`;
+const rnd7 = () => Array.from({ length: 7 }, () => '0123456789abcdef'[Math.random() * 16 | 0]).join('');
+
+/* ---------------- data ---------------- */
+const commits = [
+  { sha: 'WT', wt: true, p: ['e91c7a2'] },
+  { sha: 'e91c7a2', s: 'wip: sync toast copy', body: 'Тексты для двух сценариев: remote ушёл вперёд и коммит переписан.', t: '12 мин назад', d: '15 дек 2026, 10:41', p: ['4f02b8d'], refs: [{ k: 'head', n: 'main' }], up: true },
+  { sha: '4f02b8d', s: 'feat(sync): suggest force-with-lease for rewritten commits', body: 'Same tree, different SHA means amend or rebase.\nOffer --force-with-lease and keep a backup ref under refs/gitstream/backup/<branch>.', t: '2 ч назад', d: '15 дек 2026, 08:57', p: ['ad14091'], refs: [{ k: 'local', n: 'feature/sync-assistant' }], up: true },
+  { sha: 'ad14091', s: 'chore: bump version to 1.3.4', t: '3 дня назад', d: '12 дек 2026, 19:20', p: ['bf398d6'], refs: [{ k: 'remote', n: 'origin/main' }, { k: 'tag', n: 'v1.3.4' }] },
+  { sha: 'bf398d6', s: 'fix: confirm deletion of branches with linked worktrees', t: '3 дня назад', d: '12 дек 2026, 18:55', p: ['71212b1'] },
+  { sha: '71212b1', s: 'chore: bump version to 1.3.3', t: '3 дня назад', d: '12 дек 2026, 16:02', p: ['d88b3a0'], refs: [{ k: 'tag', n: 'v1.3.3' }] },
+  { sha: 'd88b3a0', s: 'fix: use a standard merge subject for pull', t: '3 дня назад', d: '12 дек 2026, 15:40', p: ['1ae4997'] },
+  { sha: '1ae4997', s: 'fix: match the deb desktop entry so the AppImage has one taskbar icon', t: '3 дня назад', d: '12 дек 2026, 11:17', p: ['563d35e'], refs: [{ k: 'local', n: 'docs/update-readme' }, { k: 'tag', n: 'v1.3.2' }] },
+  { sha: '563d35e', s: 'fix: render AppImage text like the system and keep tests out of real menus', t: '4 дня назад', d: '11 дек 2026, 23:05', p: ['576c7f6'], refs: [{ k: 'tag', n: 'v1.3.1' }] },
+  { sha: '576c7f6', s: 'feat: automatic updates and AppImage desktop integration', t: '4 дня назад', d: '11 дек 2026, 21:30', p: ['b1964f8'], refs: [{ k: 'tag', n: 'v1.3.0' }] },
+  { sha: 'b1964f8', s: 'fix(ci): allow many IPC arguments on do_fetch for clippy', t: '4 дня назад', d: '11 дек 2026, 18:12', p: ['36d6f02'], refs: [{ k: 'tag', n: 'v1.2.4' }] },
+  { sha: '36d6f02', s: 'fix: let Git hooks find node when GitStream is launched from the desktop', t: '4 дня назад', d: '11 дек 2026, 17:48', p: ['20a0811'], refs: [{ k: 'tag', n: 'v1.2.3' }] },
+  { sha: '20a0811', s: 'chore: bump version to 1.2.2', t: '4 дня назад', d: '11 дек 2026, 16:30', p: ['9e4b1d0'] },
+  { sha: '9e4b1d0', s: "Merge branch 'feature/blame-view'", t: '4 дня назад', d: '11 дек 2026, 16:22', p: ['d8ccb55', '3a91f0e'] },
+  { sha: '3a91f0e', s: 'feat(blame): jump to the commit from the blame gutter', t: '4 дня назад', d: '11 дек 2026, 15:10', p: ['5c2d84b'], lane: 1, c: 1 },
+  { sha: '5c2d84b', s: 'feat(blame): parse git blame --porcelain into line groups', t: '4 дня назад', d: '11 дек 2026, 13:44', p: ['6eeb7a1'], lane: 1, c: 1 },
+  { sha: 'd8ccb55', s: 'feat(ui): show notices as toasts in the bottom-right corner', t: '4 дня назад', d: '11 дек 2026, 14:05', p: ['6eeb7a1'] },
+  { sha: '6eeb7a1', s: 'chore: bump version to 1.2.1', t: '4 дня назад', d: '11 дек 2026, 12:50', p: ['4a633f0'], refs: [{ k: 'tag', n: 'v1.2.1' }] },
+  { sha: '4a633f0', s: 'fix(ui): show GitStream notices in modal dialogs', t: '4 дня назад', d: '11 дек 2026, 12:31', p: ['cfd9e1d'] },
+  { sha: 'cfd9e1d', s: 'feat: add safe pull and Git workflow recovery', t: '4 дня назад', d: '11 дек 2026, 11:02', p: ['a0ad9a4'] },
+  { sha: '14e328b', s: 'feat(v3): implement graphite design A', t: '9 недель назад', d: '13 окт 2026, 20:14', p: ['ccec1ba'], lane: 1, c: 2, refs: [{ k: 'remote', n: 'origin/feature/v2-graphite' }] },
+  { sha: 'ccec1ba', s: 'feat(v2): complete resolver search and branch workflows', t: '9 недель назад', d: '13 окт 2026, 17:40', p: ['cd5bf06'], lane: 1, c: 2 },
+  { sha: 'cd5bf06', s: 'fix(v2): close oplog recovery edge cases', t: '9 недель назад', d: '12 окт 2026, 22:03', p: ['9b0a59c'], lane: 1, c: 2 },
+  { sha: '9b0a59c', s: 'feat(v2): harden interactive rebase and worktrees', t: '9 недель назад', d: '12 окт 2026, 15:26', p: ['87cf8b7'], lane: 1, c: 2 },
+  { sha: '87cf8b7', s: 'feat(v2): add reflog panel and git grep', t: '9 недель назад', d: '11 окт 2026, 19:51', p: ['e524701'], lane: 1, c: 2 },
+  { sha: 'e524701', s: 'feat(v2): add three-way conflict resolver', t: '9 недель назад', d: '11 окт 2026, 12:18', p: ['a0ad9a4'], lane: 1, c: 2 },
+  { sha: 'a0ad9a4', s: 'chore: bump version to 1.1.36', t: '4 недели назад', d: '17 ноя 2026, 13:08', p: ['f3c19e2'] },
+  { sha: 'f3c19e2', s: 'fix: keep the diff scroll position after stage', t: '5 недель назад', d: '10 ноя 2026, 18:44', p: ['…'] },
+];
+for (const c of commits) { c.a = c.a || 'avv'; c.lane = c.lane || 0; if (c.c == null) c.c = c.lane; c.refs = c.refs || []; c.p = c.p || []; }
+
+const FILES = {
+  e91c7a2: [['M', 'src/components/toasts/SyncToast.vue'], ['M', 'src/i18n/en.json']],
+  '4f02b8d': [['M', 'src-tauri/src/git/mutation.rs'], ['M', 'src-tauri/src/commands.rs'], ['M', 'src/composables/useRemote.ts']],
+  bf398d6: [['M', 'src-tauri/src/git/mutation.rs'], ['M', 'src/components/BranchPanel.vue'], ['M', 'src/i18n/ru.json'], ['M', 'src/i18n/en.json']],
+  d88b3a0: [['M', 'src-tauri/src/git/mutation.rs'], ['M', 'src-tauri/src/git/query.rs']],
+  '1ae4997': [['M', 'src-tauri/src/desktop_entry.rs'], ['M', 'README.md']],
+  '563d35e': [['M', 'src-tauri/src/shell_env.rs'], ['M', 'src-tauri/src/desktop_entry.rs'], ['M', 'src-tauri/tests/menu.rs']],
+  '576c7f6': [['A', 'src-tauri/src/updater.rs'], ['A', 'src-tauri/src/desktop_entry.rs'], ['A', 'src/composables/useUpdate.ts'], ['A', 'src/components/toasts/UpdateToast.vue'], ['M', 'src-tauri/src/main.rs'], ['M', 'src-tauri/Cargo.toml']],
+  b1964f8: [['M', 'src-tauri/src/commands.rs']],
+  '36d6f02': [['A', 'src-tauri/src/shell_env.rs'], ['M', 'src-tauri/src/main.rs']],
+  '9e4b1d0': [['A', 'src/components/dialogs/BlameDialog.vue'], ['A', 'src/composables/useBlame.ts'], ['M', 'src-tauri/src/git/query.rs']],
+  '3a91f0e': [['M', 'src/components/dialogs/BlameDialog.vue'], ['M', 'src/composables/useBlame.ts']],
+  '5c2d84b': [['A', 'src/composables/useBlame.ts'], ['M', 'src-tauri/src/git/query.rs']],
+  d8ccb55: [['R', 'src/components/toasts/ToastCard.vue', 'src/components/NoticeBar.vue'], ['A', 'src/composables/useToast.ts'], ['M', 'src/App.vue']],
+  '4a633f0': [['M', 'src/components/dialogs/ConfirmDialog.vue'], ['M', 'src/App.vue']],
+  cfd9e1d: [['M', 'src-tauri/src/git/mutation.rs'], ['A', 'src/components/toasts/PullToast.vue'], ['M', 'src/composables/useRemote.ts']],
+  '14e328b': [['A', 'src/styles/graphite.css'], ['M', 'src/App.vue'], ['M', 'src/components/CommitGraph.vue']],
+  ccec1ba: [['M', 'src/components/dialogs/ConflictResolver.vue'], ['M', 'src/composables/useBranches.ts']],
+  cd5bf06: [['M', 'src-tauri/src/git/oplog.rs']],
+  '9b0a59c': [['M', 'src-tauri/src/git/rebase.rs'], ['A', 'src-tauri/src/git/worktree.rs']],
+  '87cf8b7': [['A', 'src/components/ReflogPanel.vue'], ['A', 'src-tauri/src/git/grep.rs'], ['M', 'src-tauri/src/commands.rs']],
+  e524701: [['A', 'src/components/dialogs/ConflictResolver.vue'], ['M', 'src/composables/useConflicts.ts']],
+  f3c19e2: [['M', 'src/composables/useDiff.ts']],
+};
+const BUMP = [['M', 'package.json'], ['M', 'src-tauri/Cargo.toml'], ['M', 'src-tauri/Cargo.lock'], ['M', 'src-tauri/tauri.conf.json']];
+function getFiles(c) {
+  if (!c.files) {
+    const raw = FILES[c.sha] || (/bump version/.test(c.s) ? BUMP : [['M', 'src/composables/useRemote.ts']]);
+    c.files = raw.map(([st, path, from]) => ({ st, path, from }));
+  }
+  return c.files;
+}
+
+const WT_DIFF = {
+  'src/composables/useSync.ts': { lang: 'ts', hunks: [
+    { o: 1, n: 1, ctx: '', l: [
+      " import { ref, computed } from 'vue'",
+      " import { invoke } from '@tauri-apps/api/core'",
+      "-import type { PushError } from '@/types'",
+      "+import type { Situation, Remedy } from '@/types'",
+      "+import { useProgress } from './useProgress'",
+      ' ',
+      '-const lastError = ref<PushError | null>(null)',
+      '+const situation = ref<Situation | null>(null)',
+      '+const busy = ref(false)',
+      ' ',
+      ' export function useSync(repoPath: string) {',
+      '-  const hasError = computed(() => lastError.value !== null)',
+      '+  const { logNotice } = useProgress()',
+      '+  const visible = computed(() => situation.value !== null)',
+      ' ',
+      '   async function diagnose() {',
+      "-    lastError.value = await invoke<PushError>('push_error', { repoPath })",
+      "+    situation.value = await invoke<Situation | null>('diagnose_push', {",
+      '+      repoPath,',
+      '+    })',
+      '   }',
+    ] },
+    { o: 38, n: 43, ctx: 'export function useSync(repoPath: string) {', l: [
+      '   async function apply(remedy: Remedy) {',
+      "-    await invoke('pull_rebase_push', { repoPath })",
+      '-    lastError.value = null',
+      '+    busy.value = true',
+      '+    try {',
+      "+      await invoke('apply_remedy', { repoPath, remedy: remedy.kind })",
+      '+      logNotice(`Sync: ${remedy.kind} выполнен`)',
+      '+      situation.value = null',
+      '+    } finally {',
+      '+      busy.value = false',
+      '+    }',
+      '   }',
+      ' ',
+      '-  return { lastError, hasError, diagnose, apply }',
+      '+  return { situation, busy, visible, diagnose, apply }',
+      ' }',
+    ] },
+  ] },
+  'src/components/toasts/SyncToast.vue': { lang: 'ts', hunks: [
+    { o: 4, n: 4, ctx: '<script setup lang="ts">', l: [
+      ' const props = defineProps<{ situation: Situation }>()',
+      ' const emit = defineEmits<{ apply: [remedy: Remedy]; close: [] }>()',
+      ' ',
+      "-const title = computed(() => t('sync.rejected'))",
+      '+const title = computed(() =>',
+      "+  props.situation.kind === 'rewritten'",
+      "+    ? t('sync.rewritten')",
+      "+    : t('sync.behind', { n: props.situation.behind }),",
+      '+)',
+      ' const primary = computed(() => props.situation.remedies[0])',
+    ] },
+    { o: 31, n: 35, ctx: '<template>', l: [
+      '     <div class="sync-actions">',
+      "-      <button @click=\"emit('apply', primary)\">{{ t('push.retry') }}</button>",
+      '+      <button',
+      '+        v-for="r in situation.remedies"',
+      '+        :key="r.kind"',
+      "+        :class=\"['btn', { primary: r === primary }]\"",
+      "+        @click=\"emit('apply', r)\"",
+      '+      >{{ t(r.label) }}</button>',
+      '     </div>',
+    ] },
+  ] },
+  'src-tauri/src/git/diagnose.rs': { lang: 'rs', hunks: [
+    { o: 0, n: 1, ctx: '', l: [
+      '+use std::path::Path;',
+      '+',
+      '+use serde::Serialize;',
+      '+',
+      '+use super::error::GitError;',
+      '+use super::query::{rev_list_count, tree_of};',
+      '+',
+      '+#[derive(Debug, Serialize)]',
+      '+#[serde(tag = "kind", rename_all = "snake_case")]',
+      '+pub enum Situation {',
+      '+    Behind { ahead: u32, behind: u32 },',
+      '+    Rewritten { local: String, remote: String },',
+      '+}',
+      '+',
+      '+pub fn diagnose_push(repo: &Path, branch: &str) -> Result<Option<Situation>, GitError> {',
+      '+    let upstream = format!("origin/{branch}");',
+      '+    if tree_of(repo, branch)? == tree_of(repo, &upstream)? {',
+      '+        return Ok(Some(Situation::Rewritten { local: branch.into(), remote: upstream }));',
+      '+    }',
+      '+    let (ahead, behind) = rev_list_count(repo, branch, &upstream)?;',
+      '+    Ok((behind > 0).then_some(Situation::Behind { ahead, behind }))',
+      '+}',
+    ] },
+  ] },
+  'src/i18n/ru.json': { lang: 'json', hunks: [
+    { o: 212, n: 212, ctx: '', l: [
+      '   "push.rejected": "Push отклонён",',
+      '   "push.retry": "Повторить",',
+      '+  "sync.behind": "Remote ушёл вперёд на {n} коммита",',
+      '+  "sync.rewritten": "Коммит переписан (amend или rebase)",',
+      '+  "sync.pullRebasePush": "Pull --rebase и Push",',
+      '+  "sync.merge": "Merge",',
+      '   "pull.title": "Pull",',
+      '   "pull.rebase": "Rebase вместо merge",',
+    ] },
+  ] },
+  'docs/sync-assistant.md': { lang: 'md', hunks: [
+    { o: 0, n: 1, ctx: '', l: [
+      '+# Sync Assistant',
+      '+',
+      '+Когда push отклонён, GitStream определяет ситуацию и предлагает решение в один клик.',
+      '+',
+      '+- **Remote ушёл вперёд**: Pull --rebase и Push или Merge.',
+      '+- **Коммит переписан**: Push --force-with-lease с резервной ссылкой.',
+      '+',
+      '+Резервная ссылка: `refs/gitstream/backup/<branch>`.',
+    ] },
+  ] },
+  'src/legacy/PushError.vue': { lang: 'ts', hunks: [
+    { o: 1, n: 0, ctx: '', l: [
+      '-<script setup lang="ts">',
+      "-import type { PushError } from '@/types'",
+      '-defineProps<{ error: PushError }>()',
+      '-<\/script>',
+      '-',
+      '-<template>',
+      '-  <div class="push-error">{{ error.message }}</div>',
+      '-</template>',
+    ] },
+  ] },
+};
+
+const REPOS = { Work: [['gitstream', 'main'], ['tauri-plugins', 'main'], ['infra-ansible', 'master']], Personal: [['dotfiles', 'main'], ['notes', 'main']] };
+const LOCAL = ['main', 'docs/update-readme', 'feature/sync-assistant'];
+const REMOTE = ['origin/main', 'origin/feature/v2-graphite'];
+const TAGS = ['v1.3.4', 'v1.3.3', 'v1.3.2', 'v1.3.1', 'v1.3.0'];
+
+const state = {
+  sel: 'WT', file: 'src/composables/useSync.ts', ctx: 'unstaged', mode: 'unified', tree: false, scope: 'all',
+  behind: 2, sync: 'offer', syncKind: null, step: 0, sheet: true, drawer: true, sec: 'branches',
+  lsel: new Set(), lastK: null, busy: null, amend: false,
+  msg: 'feat(sync): diagnose rejected pushes and offer a remedy\n\nAdds diagnose_push and wires SyncToast to useSync.',
+  staged: [{ st: 'M', path: 'src/components/toasts/SyncToast.vue' }, { st: 'A', path: 'src-tauri/src/git/diagnose.rs' }],
+  unstaged: [{ st: 'M', path: 'src/composables/useSync.ts' }, { st: 'M', path: 'src/i18n/ru.json' }, { st: '?', path: 'docs/sync-assistant.md' }, { st: 'D', path: 'src/legacy/PushError.vue' }],
+  stashes: [{ n: 'On main: sync toast experiments', t: '2 дня назад', meta: '3 файла' }, { n: 'WIP on docs/update-readme: 1ae4997', t: '5 дней назад', meta: '1 файл' }],
+};
+
+/* ---------------- helpers ---------------- */
+const byS = sha => commits.find(c => c.sha === sha);
+const headCommit = () => commits.find(c => c.refs.some(r => r.k === 'head'));
+const refTarget = n => commits.find(c => c.refs.some(r => r.n === n));
+const aheadN = () => commits.filter(c => c.up).length;
+const wtCount = () => state.staged.length + state.unstaged.length;
+const stCls = st => st === '?' ? 'U' : st;
+const split = p => { const i = p.lastIndexOf('/'); return i < 0 ? ['', p] : [p.slice(0, i), p.slice(i + 1)]; };
+const initials = a => a.slice(0, 2).toUpperCase();
+function fullSha(s) {
+  let out = s, h = 2166136261;
+  while (out.length < 40) { for (const ch of out.slice(-7)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); out += (h >>> 0).toString(16).padStart(8, '0'); }
+  return out.slice(0, 40);
+}
+function hash(s) { let h = 7; for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; }
+function moveRef(n, sha) { for (const c of commits) { const i = c.refs.findIndex(r => r.n === n); if (i >= 0) { const r = c.refs.splice(i, 1)[0]; const t = byS(sha); if (t) t.refs.unshift(r); return; } } }
+
+/* ---------------- syntax highlight ---------------- */
+const KW = new Set('import from export function const let async await return if else try finally type interface new pub fn use mut enum struct impl match for in of super self Self true false null as'.split(' '));
+const TOK = /(\/\/.*$|\/\*.*\*\/)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\]|\\.)*`)|(\b\d[\d.]*\b)|([A-Za-z_$][\w$]*)/g;
+function hl(s, lang) {
+  if (lang === 'md') return esc(s);
+  let out = '', last = 0;
+  for (const m of s.matchAll(TOK)) {
+    out += esc(s.slice(last, m.index));
+    const t = m[0];
+    if (m[1]) out += `<span class="t-c">${esc(t)}</span>`;
+    else if (m[2]) out += `<span class="t-s">${esc(t)}</span>`;
+    else if (m[3]) out += `<span class="t-n">${t}</span>`;
+    else if (KW.has(t)) out += `<span class="t-k">${t}</span>`;
+    else if (/^[A-Z]/.test(t)) out += `<span class="t-t">${t}</span>`;
+    else out += esc(t);
+    last = m.index + t.length;
+  }
+  return out + esc(s.slice(last));
+}
+
+/* ---------------- diffs for history ---------------- */
+const langOf = p => { const e = p.split('.').pop(); return e === 'rs' ? 'rs' : e === 'json' ? 'json' : e === 'md' ? 'md' : e === 'toml' || e === 'lock' ? 'toml' : e === 'css' ? 'css' : 'ts'; };
+function prevVer(v) { const a = v.split('.').map(Number); a[2] = Math.max(0, a[2] - 1); return a.join('.'); }
+function genDiff(c, f) {
+  if (c.wtDiff && WT_DIFF[f.path]) return WT_DIFF[f.path];
+  const lang = langOf(f.path), [, name] = split(f.path), stem = name.replace(/\.\w+$/, '');
+  const camel = stem.replace(/[-_](\w)/g, (_, x) => x.toUpperCase());
+  const subj = c.s, seed = hash(c.sha + f.path), o = 12 + seed % 180;
+  const bump = subj.match(/bump version to ([\d.]+)/);
+  if (bump) {
+    const nv = bump[1], ov = prevVer(nv);
+    if (name === 'package.json') return { lang, hunks: [{ o: 1, n: 1, l: [' {', '   "name": "gitstream",', '   "private": true,', `-  "version": "${ov}",`, `+  "version": "${nv}",`, '   "type": "module",'] }] };
+    if (name === 'Cargo.toml') return { lang, hunks: [{ o: 1, n: 1, l: [' [package]', ' name = "gitstream"', `-version = "${ov}"`, `+version = "${nv}"`, ' edition = "2021"'] }] };
+    if (name === 'Cargo.lock') return { lang, hunks: [{ o: 1840 + seed % 40, n: 1840 + seed % 40, l: [' [[package]]', ' name = "gitstream"', `-version = "${ov}"`, `+version = "${nv}"`, ' dependencies = ['] }] };
+    return { lang, hunks: [{ o: 2, n: 2, l: ['   "$schema": "https://schema.tauri.app/config/2",', '   "productName": "GitStream",', `-  "version": "${ov}",`, `+  "version": "${nv}",`, '   "identifier": "app.gitstream",'] }] };
+  }
+  if (f.st === 'A') {
+    const T = {
+      rs: ['use std::path::Path;', '', 'use super::error::GitError;', '', `/// ${subj}`, `pub fn ${stem}(repo: &Path) -> Result<String, GitError> {`, '    let out = super::query::run_git(repo, &["status", "--porcelain=v2"])?;', '    Ok(out)', '}'],
+      css: [`/* ${subj} */`, ':root {', '  --graph-row: 30px;', '  --graph-lane: 16px;', '}'],
+      ts: ["import { ref } from 'vue'", "import { invoke } from '@tauri-apps/api/core'", '', `// ${subj}`, `export function ${camel}() {`, '  const busy = ref(false)', '  return { busy }', '}'],
+    };
+    const body = stem[0] === stem[0].toUpperCase() && f.path.endsWith('.vue')
+      ? ['<script setup lang="ts">', "import { useI18n } from '@/composables/useI18n'", '', 'const { t } = useI18n()', `// ${subj}`, '<\/script>', '', '<template>', `  <div class="${stem.replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()}"><slot /></div>`, '</template>']
+      : (T[lang] || T.ts);
+    return { lang, hunks: [{ o: 0, n: 1, l: body.map(x => '+' + x) }] };
+  }
+  if (lang === 'rs') return { lang, hunks: [{ o, n: o, ctx: `impl Repo {`, l: [` pub fn ${stem === 'mutation' ? 'do_push' : stem}(repo: &Path) -> Result<(), GitError> {`, '     let args = build_args(repo)?;', '-    let out = run_git(repo, &args)?;', `+    // ${subj}`, '+    let out = run_git_logged(repo, &args)?;', '+    app_log::record(&args, &out);', '     parse(&out)', ' }'] }] };
+  if (lang === 'json') return { lang, hunks: [{ o, n: o, l: ['   "branch.delete": "Удалить ветку",', `+  "notice.${stem}.${seed % 97}": "${subj.replace(/"/g, "'")}",`, '   "branch.rename": "Переименовать",'] }] };
+  if (lang === 'md') return { lang, hunks: [{ o: 40 + seed % 40, n: 40 + seed % 40, l: [' ## Возможности', ' ', `+- ${subj}`, ' - Частичный stage строк и хунков'] }] };
+  return { lang, hunks: [{ o, n: o, ctx: `export function ${camel}()`, l: [`   const busy = ref(false)`, '-  const error = ref<string | null>(null)', `+  // ${subj}`, '+  const error = ref<GitError | null>(null)', '+  const { logNotice } = useProgress()', '   return { busy, error }'] }] };
+}
+function number(h) {
+  let o = h.o, n = h.n, oc = 0, nc = 0;
+  const rows = h.l.map((s, i) => {
+    const t = (s[0] === '+' || s[0] === '-') ? s[0] : ' ', text = s.slice(1);
+    let r;
+    if (t === ' ') { r = { t, o: o++, n: n++ }; oc++; nc++; }
+    else if (t === '-') { r = { t, o: o++, n: '' }; oc++; }
+    else { r = { t, o: '', n: n++ }; nc++; }
+    r.s = text; r.i = i; return r;
+  });
+  return { rows, head: `@@ -${h.o},${oc} +${h.n},${nc} @@` };
+}
+function stats(d) { let a = 0, x = 0; for (const h of d.hunks) for (const l of h.l) { if (l[0] === '+') a++; else if (l[0] === '-') x++; } return [a, x]; }
+
+/* ---------------- current file / diff ---------------- */
+function wtItem(path, ctx) {
+  const a = (ctx === 'staged' ? state.staged : state.unstaged).find(f => f.path === path);
+  return a ? { ...a, where: ctx } : (state.unstaged.find(f => f.path === path) ? { ...state.unstaged.find(f => f.path === path), where: 'unstaged' } : (state.staged.find(f => f.path === path) ? { ...state.staged.find(f => f.path === path), where: 'staged' } : null));
+}
+function currentDiff() {
+  if (!state.file) return null;
+  if (state.sel === 'WT') {
+    const f = wtItem(state.file, state.ctx); if (!f) return null;
+    return { ...WT_DIFF[state.file], path: f.path, st: f.st, wt: true, staged: f.where === 'staged', partial: f.partial };
+  }
+  const c = byS(state.sel); if (!c) return null;
+  const fs = getFiles(c), f = fs.find(x => x.path === state.file) || fs[0];
+  return { ...genDiff(c, f), path: f.path, st: f.st, from: f.from, sha: c.sha };
+}
+
+/* ---------------- render: top + status ---------------- */
+function renderTop() {
+  const a = aheadN(), b = state.behind;
+  $('#pushBadge').textContent = '↑' + a; $('#pushBadge').hidden = !a;
+  $('#pullBadge').textContent = '↓' + b; $('#pullBadge').hidden = !b;
+  $('#branchAB').textContent = [a ? '↑' + a : '', b ? '↓' + b : ''].filter(Boolean).join(' ');
+  for (const [id, k, icn] of [['#pushBtn', 'push', 'push'], ['#pullBtn', 'pull', 'pull'], ['#fetchBtn', 'fetch', 'fetch']]) {
+    const busy = state.busy === k || (state.sync === 'run' && k === (state.syncPush ? 'push' : 'pull'));
+    $(id + ' .tbi').innerHTML = busy ? '<span class="spin" aria-hidden="true"></span>' : ic(icn);
+    $(id).setAttribute('aria-busy', busy ? 'true' : 'false');
+  }
+}
+function effTheme() { const t = document.documentElement.dataset.theme; if (t) return t; return matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'; }
+function renderStatus() {
+  const a = aheadN(), b = state.behind, n = wtCount();
+  let chip;
+  if (state.sync === 'run' || state.busy) {
+    const what = state.sync === 'run' ? (state.syncPush ? 'Sync: Pull --rebase и Push' : 'Pull --rebase из origin') : ({ push: 'Push → origin/main', pull: 'Pull ← origin', fetch: 'Fetch origin --prune' })[state.busy];
+    chip = `<span class="schip busy"><span class="spin" aria-hidden="true"></span>${what}…</span>`;
+  } else if (b > 0) chip = `<button class="schip warn" id="sChip" title="Открыть Sync Assistant"><span class="dot"></span>Push отклонён · remote впереди на ${b}</button>`;
+  else if (a > 0) chip = `<span class="schip ok" style="color:var(--accent-hi)"><span class="dot"></span>${a} ${plural(a, 'коммит', 'коммита', 'коммитов')} не отправлено</span>`;
+  else chip = `<span class="schip ok"><span class="dot"></span>Синхронизировано с origin/main</span>`;
+  $('#status').innerHTML = `
+    <span class="sitem fg">${ic('branch', 'ic s')}main</span>
+    <span class="sitem mono" title="ahead / behind">↑${a} ↓${b}</span>
+    ${chip}
+    <span class="sitem">${n ? `${n} ${plural(n, 'изменение', 'изменения', 'изменений')} · ${state.staged.length} в индексе` : 'Рабочая копия чистая'}</span>
+    <span class="grow"></span>
+    <span class="sitem mono">~/projects/gitstream</span>
+    <button class="ib" id="sOutput" title="Git output (Alt O)" aria-label="Git output">${ic('terminal', 'ic s')}</button>
+    <button class="ib" id="sTheme" title="Сменить тему" aria-label="Сменить тему">${ic(effTheme() === 'dark' ? 'sun' : 'moon', 'ic s')}</button>`;
+}
+
+/* ---------------- render: drawer ---------------- */
+function renderDrawer() {
+  const a = aheadN(), b = state.behind;
+  const repoItem = ([n, br]) => `<button class="ditem${n === 'gitstream' ? ' cur' : ''}" data-repo="${n}">${ic('repo')}<span class="nm">${n}</span>${n === 'gitstream' && wtCount() ? '<span class="dirty" title="Есть изменения"></span>' : ''}<span class="meta">${br}</span></button>`;
+  const brItem = (n, remote) => {
+    const cur = n === 'main', t = refTarget(n);
+    const meta = cur ? [a ? '↑' + a : '', b ? '↓' + b : ''].filter(Boolean).join(' ') : (t ? t.sha : '');
+    return `<button class="ditem${cur ? ' cur' : ''}" data-ref="${n}" title="${cur ? 'Текущая ветка' : 'Показать в графе'}">${cur ? ic('chevr') : ic(remote ? 'remote' : 'branch')}<span class="nm">${remote ? n.replace('origin/', '') : n}</span><span class="meta">${meta}</span></button>`;
+  };
+  $('#drawerIn').innerHTML = `
+    <div class="dsec" id="sec-repos"><div class="dh"><span>Репозитории</span><button class="ib xs" title="Добавить репозиторий" aria-label="Добавить репозиторий" data-dact="add-repo">${ic('plus', 'ic s')}</button></div>
+      ${Object.entries(REPOS).map(([g, list]) => `<div class="dg">${g}</div>${list.map(repoItem).join('')}`).join('')}</div>
+    <div class="dsec" id="sec-branches"><div class="dh"><span>Ветки</span><button class="ib xs" title="Создать ветку (F7)" aria-label="Создать ветку" data-dact="new-branch">${ic('plus', 'ic s')}</button></div>
+      <div class="dg">Локальные</div>${LOCAL.map(n => brItem(n, false)).join('')}
+      <div class="dg">origin</div>${REMOTE.map(n => brItem(n, true)).join('')}</div>
+    <div class="dsec" id="sec-tags"><div class="dh"><span>Теги</span><button class="ib xs" title="Создать тег (Shift F7)" aria-label="Создать тег" data-dact="new-tag">${ic('plus', 'ic s')}</button></div>
+      ${TAGS.map(n => { const t = refTarget(n); return `<button class="ditem" data-ref="${n}">${ic('tag')}<span class="nm">${n}</span><span class="meta">${t ? t.sha : ''}</span></button>`; }).join('')}</div>
+    <div class="dsec" id="sec-stash"><div class="dh"><span>Stashes</span><button class="ib xs" title="Сохранить изменения в stash" aria-label="Stash" data-dact="stash">${ic('plus', 'ic s')}</button></div>
+      ${state.stashes.length ? state.stashes.map((s, i) => `<button class="ditem two" data-stash="${i}">${ic('stash')}<span class="nm">${esc(s.n)}<small>stash@{${i}} · ${s.t}</small></span></button>`).join('') : '<div class="dg">Нет сохранённых изменений</div>'}</div>
+    <div class="dsec" id="sec-remotes"><div class="dh"><span>Remotes</span><button class="ib xs" title="Добавить remote" aria-label="Добавить remote" data-dact="add-remote">${ic('plus', 'ic s')}</button></div>
+      <button class="ditem two" data-ref="origin/main">${ic('remote')}<span class="nm">origin<small>git@github.com:avv/gitstream.git</small></span></button></div>`;
+  $('#stashCt').textContent = state.stashes.length; $('#stashCt').hidden = !state.stashes.length;
+  renderRail();
+}
+function renderRail() { $$('#rail [data-sec]').forEach(b => { const on = state.drawer && b.dataset.sec === state.sec; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); }); }
+function setDrawer(open) { state.drawer = open; $('#drawer').classList.toggle('closed', !open); renderRail(); }
+
+/* ---------------- render: graph ---------------- */
+function visibleCommits() {
+  if (state.scope === 'all') return commits;
+  const seen = new Set(), st = ['WT'];
+  while (st.length) { const s = st.pop(); const c = byS(s); if (!c || seen.has(s)) continue; seen.add(s); st.push(...c.p); }
+  return commits.filter(c => seen.has(c.sha));
+}
+function refHtml(r) {
+  if (r.k === 'head') return `<span class="ref head" title="HEAD → ${r.n}"><span class="hd">HEAD</span>${ic('branch')}${r.n}</span>`;
+  if (r.k === 'tag') return `<span class="ref tag">${ic('tag')}${r.n}</span>`;
+  if (r.k === 'remote') return `<span class="ref remote">${ic('remote')}${r.n}</span>`;
+  return `<span class="ref local">${ic('branch')}${r.n}</span>`;
+}
+function renderGraph() {
+  const rows = visibleCommits(), idx = new Map(rows.map((c, i) => [c.sha, i]));
+  const maxLane = Math.max(...rows.map(c => c.lane)), gw = lx(maxLane) + 15;
+  $('#gin').style.setProperty('--gw', gw + 'px');
+  const H = rows.length * ROW;
+  let paths = '', nodes = '';
+  rows.forEach((c, i) => {
+    const x = lx(c.lane), y = i * ROW + ROW / 2;
+    c.p.forEach((ps, k) => {
+      const j = idx.get(ps);
+      if (j == null) { paths += `<path d="M${x} ${y}V${H}" stroke="${col(c.c)}" stroke-opacity=".5" fill="none"/>`; return; }
+      const p = rows[j], px = lx(p.lane), py = j * ROW + ROW / 2;
+      let d, color;
+      if (px === x) { d = `M${x} ${y}V${py}`; color = col(k === 0 ? c.c : p.c); }
+      else if (k > 0) { const y2 = y + ROW; d = `M${x} ${y}C${x} ${y + ROW * .55} ${px} ${y + ROW * .45} ${px} ${y2}V${py}`; color = col(p.c); }
+      else { const y1 = py - ROW; d = `M${x} ${y}V${y1}C${x} ${y1 + ROW * .55} ${px} ${py - ROW * .45} ${px} ${py}`; color = col(c.c); }
+      paths += `<path d="${d}" stroke="${color}" fill="none"${c.wt ? ' stroke-dasharray="2 3" stroke-opacity=".7"' : ''}/>`;
+    });
+    if (c.wt) nodes += `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--surface)" stroke="var(--fg-3)" stroke-width="1.5" stroke-dasharray="2 2"/>`;
+    else if (c.up) nodes += `<circle cx="${x}" cy="${y}" r="8" fill="var(--accent-soft)"/><circle cx="${x}" cy="${y}" r="4.5" fill="${col(c.c)}"/>`;
+    else if (c.p.length > 1) nodes += `<circle cx="${x}" cy="${y}" r="4.5" fill="var(--surface)" stroke="${col(c.c)}" stroke-width="2"/><circle cx="${x}" cy="${y}" r="1.6" fill="${col(c.c)}"/>`;
+    else nodes += `<circle cx="${x}" cy="${y}" r="4" fill="var(--surface)" stroke="${col(c.c)}" stroke-width="2"/>`;
+    if (c.refs.some(r => r.k === 'head')) nodes += `<circle cx="${x}" cy="${y}" r="7.5" fill="none" stroke="var(--accent)" stroke-width="1" stroke-opacity=".7"/>`;
+  });
+  const svg = $('#lanes');
+  svg.setAttribute('width', gw); svg.setAttribute('height', H); svg.setAttribute('viewBox', `0 0 ${gw} ${H}`);
+  svg.innerHTML = `<g stroke-width="2" stroke-linecap="round">${paths}</g>${nodes}`;
+  const n = wtCount();
+  $('#rows').innerHTML = rows.map(c => {
+    const sel = c.sha === state.sel;
+    if (c.wt) return `<div class="row wt${sel ? ' sel' : ''}" data-sha="WT" role="option" aria-selected="${sel}">
+      <div></div><div class="subj"><span class="msg">${n ? 'Незакоммиченные изменения' : 'Рабочая копия чистая'}</span>${n ? `<span class="wtc"><b>${state.staged.length} в индексе</b> · <i>${state.unstaged.length} не в индексе</i></span>` : ''}</div>
+      <div class="auth"></div><div class="time">сейчас</div><div class="sha">—</div></div>`;
+    const refs = c.refs.map(refHtml).join('');
+    return `<div class="row${sel ? ' sel' : ''}${c.up ? ' up' : ''}${c.p.length > 1 ? ' merge' : ''}" data-sha="${c.sha}" role="option" aria-selected="${sel}" title="${esc(c.s)}">
+      <div></div><div class="subj">${refs}<span class="msg">${esc(c.s)}</span></div>
+      <div class="auth"><span class="av${c.a !== 'avv' ? ' o' : ''}">${initials(c.a)}</span>${c.a}</div>
+      <div class="time">${c.t}</div>
+      <div class="sha">${c.up ? `<span title="Не отправлен в origin">${ic('up', 'ic s')}</span>` : ''}${c.sha}</div></div>`;
+  }).join('');
+  const total = commits.filter(c => !c.wt).length;
+  $('#csub').textContent = state.scope === 'all' ? `${total} коммитов · 3 ветки` : `main · ${rows.length - 1} коммитов`;
+  $$('.chead [data-scope]').forEach(b => b.setAttribute('aria-pressed', b.dataset.scope === state.scope));
+}
+function scrollToRow(sha) {
+  const el = $(`#rows [data-sha="${sha}"]`); if (!el) return;
+  const g = $('#graph'), top = el.offsetTop, pad = state.sheet && innerWidth > 760 ? (parseFloat(getComputedStyle($('#center')).getPropertyValue('--sh')) || 380) : 0;
+  const visH = g.clientHeight - pad;
+  if (top < g.scrollTop || top + ROW > g.scrollTop + visH) g.scrollTo({ top: Math.max(0, top - visH / 3), behavior: reduce ? 'auto' : 'smooth' });
+}
+
+/* ---------------- render: inspector ---------------- */
+function fileRow(f, opts) {
+  const [dir, name] = split(f.path);
+  const on = state.file === f.path && (opts.ctx ? state.ctx === opts.ctx : true) && opts.selOk;
+  let st = '';
+  if (opts.stat) { const s = stats(opts.stat); st = `<span class="fst"><span style="color:var(--add)">+${s[0]}</span> <span style="color:var(--del)">−${s[1]}</span></span>`; }
+  const act = opts.ctx === 'unstaged' ? `<button class="ib xs fact" data-stage="${esc(f.path)}" title="Stage (Ctrl T)" aria-label="Stage ${esc(name)}">${ic('plus', 'ic s')}</button>`
+    : opts.ctx === 'staged' ? `<button class="ib xs fact" data-unstage="${esc(f.path)}" title="Unstage (Shift Ctrl T)" aria-label="Unstage ${esc(name)}">${ic('minus', 'ic s')}</button>` : '';
+  const label = f.from ? `${esc(split(f.from)[1])} → ${esc(name)}` : esc(name);
+  return `<div class="frow${on ? ' on' : ''}${f.st === 'D' ? ' del' : ''}${opts.indent ? ' in' : ''}" tabindex="0" role="button" data-file="${esc(f.path)}" data-ctx="${opts.ctx || ''}" title="${esc(f.path)}">
+    <span class="st ${stCls(f.st)}">${f.st}</span><span class="fname">${label}</span>${f.partial ? '<span class="fpart">частично</span>' : ''}<span class="fdir">${opts.indent ? '' : esc(dir)}</span>${st}${act}</div>`;
+}
+function fileList(list, opts) {
+  if (!state.tree) return list.map(f => fileRow(f, opts)).join('');
+  const groups = new Map();
+  for (const f of list) { const d = split(f.path)[0] || '.'; if (!groups.has(d)) groups.set(d, []); groups.get(d).push(f); }
+  return [...groups.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([d, fs]) => `<div class="tdir">${ic('folder', 'ic s')}${esc(d)}</div>${fs.map(f => fileRow(f, { ...opts, indent: true })).join('')}`).join('');
+}
+const viewToggle = () => `<div class="seg" role="group" aria-label="Вид списка"><button data-view="list" aria-pressed="${!state.tree}" title="Плоский список">${ic('list', 'ic s')}</button><button data-view="tree" aria-pressed="${state.tree}" title="Дерево">${ic('tree', 'ic s')}</button></div>`;
+function renderInsp() {
+  const el = $('#insp');
+  if (state.sel === 'WT') {
+    const n = wtCount(), first = (state.msg.split('\n')[0] || '').length;
+    el.innerHTML = `
+      <div class="ih"><span class="eyebrow">Рабочая копия <span class="mono">main</span></span>${viewToggle()}</div>
+      <div class="iscroll">
+        ${n ? '' : '<div class="empty">Нет изменений. Отредактируйте файл или примените stash.</div>'}
+        ${state.staged.length ? `<div class="fgrp"><div class="fgh">В индексе <span class="cnt">${state.staged.length}</span><span class="r"><button class="lnk" data-act="unstage-all">Unstage все</button></span></div>${fileList(state.staged, { ctx: 'staged', selOk: true })}</div>` : ''}
+        ${state.unstaged.length ? `<div class="fgrp"><div class="fgh">Не в индексе <span class="cnt">${state.unstaged.length}</span><span class="r"><button class="lnk" data-act="stage-all">Stage все</button></span></div>${fileList(state.unstaged, { ctx: 'unstaged', selOk: true })}</div>` : ''}
+      </div>
+      <div class="composer">
+        <label for="cmsg" class="eyebrow">Сообщение коммита</label>
+        <textarea id="cmsg" rows="3" placeholder="Кратко: что и зачем">${esc(state.msg)}</textarea>
+        <div class="crow"><label><input type="checkbox" id="amend"${state.amend ? ' checked' : ''}> Amend</label><span class="len${first > 72 ? ' over' : ''}" id="clen">${first}/72</span>
+          <button class="btn primary sm" data-act="commit"${state.staged.length ? '' : ' disabled'}>Commit · ${state.staged.length}</button></div>
+      </div>`;
+    return;
+  }
+  const c = byS(state.sel); if (!c) return;
+  const fs = getFiles(c);
+  const parents = c.p.filter(p => byS(p)).map(p => `<button class="pchip" data-jump="${p}">${p}</button>`).join('') || '<span class="dim">нет (root)</span>';
+  el.innerHTML = `
+    <div class="ih"><span class="eyebrow">Коммит <span class="mono">${c.sha}</span>${c.up ? `<span class="pill">${ic('up', 'ic s')}не отправлен</span>` : ''}</span>
+      <button class="ib" data-act="copy" title="Копировать SHA" aria-label="Копировать SHA">${ic('copy')}</button></div>
+    <div class="iscroll">
+      <h2 class="csubj">${esc(c.s)}</h2>
+      ${c.body ? `<p class="cbody">${esc(c.body)}</p>` : ''}
+      <dl class="meta">
+        <dt>SHA</dt><dd><span class="fullsha">${fullSha(c.sha)}</span></dd>
+        <dt>Автор</dt><dd><span class="av${c.a !== 'avv' ? ' o' : ''}">${initials(c.a)}</span>${c.a}</dd>
+        <dt>Дата</dt><dd><span class="mono">${c.d}</span><span class="dim">· ${c.t}</span></dd>
+        <dt>${c.p.length > 1 ? 'Родители' : 'Родитель'}</dt><dd>${parents}</dd>
+        ${c.refs.length ? `<dt>Refs</dt><dd>${c.refs.map(refHtml).join('')}</dd>` : ''}
+      </dl>
+      <div class="fgrp"><div class="fgh">Файлы <span class="cnt">${fs.length}</span><span class="r">${viewToggle()}</span></div>
+        ${fileList(fs, { selOk: true })}
+      </div>
+    </div>`;
+  // stats per file
+  $$('.frow', el).forEach(r => { const f = fs.find(x => x.path === r.dataset.file); if (!f) return; const s = stats(genDiff(c, f)); r.insertAdjacentHTML('beforeend', `<span class="fst"><span style="color:var(--add)">+${s[0]}</span> <span style="color:var(--del)">−${s[1]}</span></span>`); });
+}
+
+/* ---------------- render: diff ---------------- */
+function renderDiff() {
+  const d = currentDiff(), box = $('#diff');
+  $$('#sheet [data-mode]').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === state.mode));
+  if (!d) {
+    $('#shFile').innerHTML = '<span class="dim">Файл не выбран</span>';
+    box.innerHTML = '<div class="empty">Выберите файл в инспекторе, чтобы увидеть diff.</div>';
+    $('#shStage').hidden = true; $('#selbar').hidden = true; $('#peek').hidden = true; return;
+  }
+  const [dir, name] = split(d.path), [ad, dl] = stats(d);
+  $('#shFile').innerHTML = `<span class="st ${stCls(d.st)}">${d.st}</span><span class="pth">${d.from ? `<span class="d">${esc(d.from)} → </span>` : ''}${dir ? `<span class="d">${esc(dir)}/</span>` : ''}<b>${esc(name)}</b></span><span class="stat"><span class="a">+${ad}</span><span class="x">−${dl}</span></span>${d.wt ? `<span class="ctxnote">${d.staged ? 'в индексе' : 'рабочая копия'}</span>` : `<span class="ctxnote">в ${d.sha}</span>`}`;
+  $('#peekTxt').textContent = `Diff · ${name}`;
+  $('#peek').hidden = state.sheet;
+  const st = $('#shStage');
+  st.hidden = !d.wt; st.textContent = d.staged ? 'Unstage файл' : 'Stage файл';
+  const n = state.lsel.size, sb = $('#selbar');
+  sb.hidden = !(d.wt && n);
+  if (d.wt && n) sb.innerHTML = `${n} ${plural(n, 'строка', 'строки', 'строк')}<button class="btn sm primary" id="selStage">${d.staged ? 'Unstage' : 'Stage'} выбранное</button><button class="ib xs" id="selClear" aria-label="Снять выделение">${ic('close', 'ic s')}</button>`;
+  let html = '';
+  d.hunks.forEach((h, hi) => {
+    const { rows, head } = number(h);
+    html += `<div class="hunk"><span class="hh">${head}</span><span class="hc">${esc(h.ctx || '')}</span>${d.wt ? `<button class="lnk" data-hunk="${hi}">${d.staged ? 'Unstage' : 'Stage'} хунк</button>` : ''}</div>`;
+    if (state.mode === 'unified') {
+      for (const r of rows) {
+        const k = hi + ':' + r.i, cls = r.t === '+' ? ' add' : r.t === '-' ? ' del' : '', pick = d.wt && r.t !== ' ';
+        html += `<div class="dl${cls}${pick ? ' pick' : ''}${state.lsel.has(k) ? ' sel' : ''}"${pick ? ` data-k="${k}"` : ''}><span class="no">${r.o}</span><span class="no">${r.n}</span><span class="sg">${r.t === ' ' ? '' : r.t}</span><span class="code">${hl(r.s, d.lang) || ' '}</span></div>`;
+      }
+    } else {
+      const out = []; let dels = [], adds = [];
+      const flush = () => { const m = Math.max(dels.length, adds.length); for (let i = 0; i < m; i++) out.push([dels[i] || null, adds[i] || null]); dels = []; adds = []; };
+      for (const r of rows) { if (r.t === '-') dels.push(r); else if (r.t === '+') adds.push(r); else { flush(); out.push([r, r]); } }
+      flush();
+      const cell = (r, side) => {
+        if (!r) return `<span class="no e"></span><span class="c2 e${side === 'o' ? ' l' : ''}"></span>`;
+        const cls = r.t === '-' ? ' del' : r.t === '+' ? ' add' : '', k = hi + ':' + r.i, pick = d.wt && r.t !== ' ';
+        return `<span class="no${cls}">${side === 'o' ? r.o : r.n}</span><span class="c2${cls}${side === 'o' ? ' l' : ''}${pick ? ' pick' : ''}${state.lsel.has(k) && pick ? ' sel' : ''}"${pick ? ` data-k="${k}"` : ''}>${hl(r.s, d.lang) || ' '}</span>`;
+      };
+      for (const [L, R] of out) html += `<div class="d2">${cell(L, 'o')}${cell(R, 'n')}</div>`;
+    }
+  });
+  box.innerHTML = html;
+}
+function setSheet(open) { state.sheet = open; $('#center').classList.toggle('sheet-open', open); $('#peek').hidden = open || !state.file; }
+
+/* ---------------- selection ---------------- */
+function select(sha, o = {}) {
+  state.sel = sha; state.lsel.clear(); state.lastK = null;
+  if (sha === 'WT') {
+    if (o.file) { state.file = o.file; state.ctx = o.ctx || 'unstaged'; }
+    else if (!wtItem(state.file, state.ctx)) { const f = state.unstaged[0] || state.staged[0]; state.file = f ? f.path : null; state.ctx = state.unstaged[0] ? 'unstaged' : 'staged'; }
+  } else {
+    const fs = getFiles(byS(sha));
+    state.file = o.file && fs.some(f => f.path === o.file) ? o.file : fs[0].path;
+  }
+  renderGraph(); renderInsp(); renderDiff();
+  if (o.scroll) scrollToRow(sha);
+}
+function jumpRef(n) {
+  const t = refTarget(n); if (!t) return;
+  if (!visibleCommits().includes(t)) state.scope = 'all';
+  select(t.sha, { scroll: true });
+}
+
+/* ---------------- stage / unstage ---------------- */
+function stage(path) {
+  const i = state.unstaged.findIndex(f => f.path === path); if (i < 0) return;
+  const f = state.unstaged.splice(i, 1)[0];
+  const ex = state.staged.find(x => x.path === path);
+  if (ex) delete ex.partial; else state.staged.push({ st: f.st === '?' ? 'A' : f.st, path, orig: f.st });
+  if (state.file === path) state.ctx = 'staged';
+  state.lsel.clear(); afterWT();
+}
+function unstage(path) {
+  const i = state.staged.findIndex(f => f.path === path); if (i < 0) return;
+  const f = state.staged.splice(i, 1)[0];
+  if (!state.unstaged.some(x => x.path === path)) state.unstaged.push({ st: f.orig || f.st, path });
+  if (state.file === path) state.ctx = 'unstaged';
+  state.lsel.clear(); afterWT();
+}
+function afterWT() { renderGraph(); renderInsp(); renderDiff(); renderStatus(); renderDrawer(); }
+
+/* ---------------- notices ---------------- */
+function notice(html, kind = 'info') {
+  const el = document.createElement('div');
+  el.className = 'toast note ' + kind; el.setAttribute('role', 'status');
+  el.innerHTML = `<span class="nic">${ic(kind === 'ok' ? 'check' : kind === 'warn' ? 'warn' : 'info', 'ic s')}</span><span class="nt">${html}</span><button class="ib xs" aria-label="Закрыть">${ic('close', 'ic s')}</button>`;
+  const kill = () => { el.classList.add('out'); setTimeout(() => el.remove(), 220); };
+  el.querySelector('button').onclick = kill;
+  $('#notes').append(el);
+  const all = $$('#notes .toast'); if (all.length > 3) all[0].remove();
+  setTimeout(kill, kind === 'warn' ? 5200 : 3600);
+}
+
+/* ---------------- sync assistant ---------------- */
+const STEPS = {
+  rebase: ['Fetch origin', 'Rebase 2 коммитов на origin/main', 'Push main → origin/main'],
+  merge: ['Fetch origin', 'Merge origin/main в main', 'Push main → origin/main'],
+  pull: ['Fetch origin', 'Rebase локальных коммитов на origin/main'],
+};
+function renderSync() {
+  const slot = $('#syncSlot');
+  if (state.sync === 'hidden') { slot.innerHTML = ''; return; }
+  const a = aheadN(), b = state.behind;
+  const head = `<div class="st-head"><span class="badge-ic">${ic('sync', 'ic s')}</span><span class="nm">Sync Assistant</span><span>· только что</span><button class="ib xs" data-st="close" aria-label="Скрыть (Esc)" title="Скрыть (Esc)">${ic('close', 'ic s')}</button></div>`;
+  let body = '';
+  if (state.sync === 'offer') {
+    body = `<div class="st-title">Push отклонён</div>
+      <p class="st-text">Remote ушёл вперёд на ${b} ${plural(b, 'коммит', 'коммита', 'коммитов')}. Ваши ${a} ${plural(a, 'локальный коммит', 'локальных коммита', 'локальных коммитов')} не пересекаются с ними по файлам.</p>
+      <svg class="divviz" viewBox="0 0 320 56" role="img" aria-label="main впереди на ${a}, origin/main впереди на ${b}">
+        <path d="M12 28C40 28 40 13 70 13H140" stroke="var(--accent)" stroke-width="2" fill="none"/>
+        <path d="M12 28C40 28 40 43 70 43H140" stroke="var(--lane3)" stroke-width="2" stroke-dasharray="3 3" fill="none"/>
+        <circle cx="12" cy="28" r="4" fill="var(--elev)" stroke="var(--fg-3)" stroke-width="2"/>
+        <circle cx="94" cy="13" r="4.5" fill="var(--accent)"/><circle cx="134" cy="13" r="4.5" fill="var(--accent)"/>
+        <circle cx="94" cy="43" r="4" fill="var(--elev)" stroke="var(--lane3)" stroke-width="2"/><circle cx="134" cy="43" r="4" fill="var(--elev)" stroke="var(--lane3)" stroke-width="2"/>
+        <text x="154" y="17">main  ↑${a}</text><text x="154" y="47">origin/main  ↓${b}</text>
+      </svg>
+      <div class="st-acts"><button class="btn primary" data-st="rebase">${ic('sync', 'ic s')}Pull --rebase и Push</button><button class="btn" data-st="merge">Merge</button></div>
+      <div class="st-foot">${ic('check', 'ic s')}Без force-push. Откат через reflog.</div>`;
+  } else if (state.sync === 'run') {
+    const steps = STEPS[state.syncKind];
+    body = `<div class="st-title">${state.syncKind === 'pull' ? 'Pull --rebase' : 'Синхронизация main'}</div>
+      <ol class="steps">${steps.map((s, i) => `<li class="${i < state.step ? 'done' : i === state.step ? 'doing' : ''}"><span class="mk">${i < state.step ? ic('check', 'ic s') : i === state.step ? '<span class="spin"></span>' : '<span class="pd"></span>'}</span>${s}</li>`).join('')}</ol>`;
+  } else if (state.sync === 'done') {
+    body = `<div class="st-title">Готово</div><p class="st-text">${state.doneText}</p>
+      <div class="st-acts"><button class="btn sm" data-st="show">Показать в графе</button></div>`;
+  }
+  const nudge = state.nudge; state.nudge = false;
+  slot.innerHTML = `<div class="toast sync${nudge ? ' nudge' : ''}" role="${state.sync === 'offer' ? 'alert' : 'status'}">${head}${body}</div>`;
+}
+function showSync(nudge) { if (state.behind <= 0) return; if (state.sync !== 'run') state.sync = 'offer'; state.nudge = !!nudge; renderSync(); }
+function hideSync() { state.sync = 'hidden'; renderSync(); renderStatus(); }
+function runSync(kind) {
+  if (state.sync === 'run' || state.busy) return;
+  state.sync = 'run'; state.syncKind = kind; state.syncPush = kind !== 'pull'; state.step = 0;
+  renderSync(); renderTop(); renderStatus();
+  const steps = STEPS[kind];
+  const tick = () => {
+    state.step++;
+    if (state.step < steps.length) { renderSync(); setTimeout(tick, 800); return; }
+    const pushed = applyRemote(kind);
+    state.behind = 0; state.sync = 'done';
+    state.doneText = kind === 'pull' ? `В main подтянуто 2 коммита из origin/main. ${aheadN()} ${plural(aheadN(), 'коммит ждёт', 'коммита ждут', 'коммитов ждут')} Push.` : `main и origin/main совпадают. Отправлено ${pushed} ${plural(pushed, 'коммит', 'коммита', 'коммитов')}.`;
+    renderAll();
+    setTimeout(() => { if (state.sync === 'done') hideSync(); }, 6000);
+  };
+  setTimeout(tick, 800);
+}
+function applyRemote(kind) {
+  const wt = commits[0], ad = 'ad14091';
+  const r1 = { sha: 'b7e2a19', s: 'fix(ui): keep focus in the toast after Esc', a: 'lena', t: '5 ч назад', d: '15 дек 2026, 05:48', lane: 0, c: 0, p: [ad], refs: [], files: [{ st: 'M', path: 'src/components/toasts/ToastCard.vue' }] };
+  const r2 = { sha: 'c40d6f3', s: 'docs: describe Sync Assistant remedies in README', a: 'lena', t: '1 ч назад', d: '15 дек 2026, 09:36', lane: 0, c: 0, p: ['b7e2a19'], refs: [], files: [{ st: 'M', path: 'README.md' }] };
+  const ups = commits.filter(c => c.up);
+  const selWasUp = ups.some(c => c.sha === state.sel);
+  for (const c of commits) c.refs = c.refs.filter(r => r.n !== 'origin/main');
+  commits.splice(1, ups.length);
+  let pushed = 0;
+  if (kind === 'merge') {
+    r1.lane = r2.lane = 1; r1.c = r2.c = 3;
+    const head = ups[0];
+    const m = { sha: rnd7(), s: "Merge remote-tracking branch 'origin/main'", a: 'avv', t: 'только что', d: 'сегодня', lane: 0, c: 0, p: [head.sha, r2.sha], refs: [{ k: 'head', n: 'main' }, { k: 'remote', n: 'origin/main' }], files: [{ st: 'M', path: 'README.md' }, { st: 'M', path: 'src/components/toasts/ToastCard.vue' }] };
+    head.refs = head.refs.filter(r => r.k !== 'head');
+    ups.forEach(c => { c.up = false; });
+    commits.splice(1, 0, m, ...ups, r2, r1);
+    wt.p = [m.sha]; pushed = ups.length + 1;
+  } else {
+    const fresh = ups.map(c => ({ ...c, files: getFiles(c), refs: [...c.refs], sha: rnd7(), orig: c.sha, t: 'только что' }));
+    for (let i = 0; i < fresh.length; i++) fresh[i].p = [i + 1 < fresh.length ? fresh[i + 1].sha : r2.sha];
+    if (kind === 'rebase') { fresh.forEach(c => { c.up = false; }); if (fresh[0]) fresh[0].refs.push({ k: 'remote', n: 'origin/main' }); pushed = fresh.length; }
+    else r2.refs.push({ k: 'remote', n: 'origin/main' });
+    commits.splice(1, 0, ...fresh, r2, r1);
+    wt.p = [fresh[0] ? fresh[0].sha : r2.sha];
+    if (selWasUp) { const f = fresh.find(c => c.orig === state.sel); if (f) state.sel = f.sha; }
+  }
+  if (!byS(state.sel)) state.sel = 'WT';
+  return pushed;
+}
+
+/* ---------------- network ops ---------------- */
+function net(kind, ms, done) { state.busy = kind; renderTop(); renderStatus(); setTimeout(() => { state.busy = null; done(); renderAll(); }, ms); }
+function doPush() {
+  if (state.busy || state.sync === 'run') return;
+  if (state.behind > 0) { showSync(true); return; }
+  const a = aheadN();
+  if (!a) { notice('Нечего отправлять: <code>main</code> совпадает с <code>origin/main</code>.'); return; }
+  net('push', 1300, () => {
+    commits.forEach(c => { c.up = false; c.refs = c.refs.filter(r => r.n !== 'origin/main'); });
+    headCommit().refs.push({ k: 'remote', n: 'origin/main' });
+    notice(`Push: отправлено ${a} ${plural(a, 'коммит', 'коммита', 'коммитов')} в <code>origin/main</code>.`, 'ok');
+  });
+}
+function doPull() {
+  if (state.busy || state.sync === 'run') return;
+  if (state.behind > 0) { runSync('pull'); return; }
+  net('pull', 1100, () => notice('Pull: <code>main</code> уже актуальна.', 'ok'));
+}
+function doFetch() {
+  if (state.busy || state.sync === 'run') return;
+  net('fetch', 1100, () => notice(state.behind ? `Fetch origin: <code>origin/main</code> впереди на ${state.behind} ${plural(state.behind, 'коммит', 'коммита', 'коммитов')}.` : 'Fetch origin: новых коммитов нет.', state.behind ? 'info' : 'ok'));
+}
+function doCommit() {
+  const msg = state.msg.trim();
+  if (!state.staged.length) { notice('Нечего коммитить: добавьте файлы в индекс.', 'warn'); return; }
+  if (!msg) { notice('Введите сообщение коммита.', 'warn'); $('#cmsg') && $('#cmsg').focus(); return; }
+  const [subj, ...rest] = msg.split('\n'), sha = rnd7();
+  const files = state.staged.map(f => ({ st: f.st, path: f.path }));
+  const head = headCommit();
+  const now = new Date(), hhmm = now.toTimeString().slice(0, 5);
+  if (state.amend && head) {
+    const old = head.sha; head.sha = sha; head.s = subj; head.body = rest.join('\n').trim(); head.files = [...getFiles(head), ...files]; head.wtDiff = true; head.up = true; head.t = 'только что';
+    commits[0].p = [sha]; commits.forEach(c => { c.p = c.p.map(p => p === old ? sha : p); });
+  } else {
+    const c = { sha, s: subj, body: rest.join('\n').trim(), a: 'avv', t: 'только что', d: `сегодня, ${hhmm}`, lane: 0, c: 0, p: [head.sha], refs: [{ k: 'head', n: 'main' }], up: true, files, wtDiff: true };
+    head.refs = head.refs.filter(r => r.k !== 'head');
+    commits.splice(1, 0, c); commits[0].p = [sha];
+  }
+  const wasAmend = state.amend;
+  state.staged = []; state.msg = ''; state.amend = false;
+  if (!wtItem(state.file, state.ctx)) { const f = state.unstaged[0]; state.file = f ? f.path : null; state.ctx = 'unstaged'; }
+  notice(`${wasAmend ? 'Amend' : 'Коммит'} <code>${sha}</code> создан в <code>main</code>.`, 'ok');
+  renderAll();
+}
+function stashSave() {
+  if (!wtCount()) { notice('Нечего сохранять: рабочая копия чистая.'); return; }
+  const files = [...state.staged, ...state.unstaged];
+  state.stashes.unshift({ n: `WIP on main: ${headCommit().sha} ${headCommit().s.slice(0, 28)}…`, t: 'только что', saved: { staged: state.staged, unstaged: state.unstaged } });
+  state.staged = []; state.unstaged = []; state.file = null;
+  notice(`Сохранено в <code>stash@{0}</code>: ${files.length} ${plural(files.length, 'файл', 'файла', 'файлов')}.`, 'ok');
+  if (state.sel === 'WT') select('WT'); renderAll();
+}
+function stashClick(i) {
+  const s = state.stashes[i]; if (!s) return;
+  if (s.saved && !wtCount()) {
+    state.staged = s.saved.staged; state.unstaged = s.saved.unstaged; state.stashes.splice(i, 1);
+    notice(`Stash pop: изменения из <code>stash@{${i}}</code> возвращены.`, 'ok'); select('WT'); renderAll();
+  } else notice(`<code>stash@{${i}}</code> · ${esc(s.n)} · ${s.meta || 'сохранён ' + s.t}`);
+}
+function toggleTheme() { document.documentElement.dataset.theme = effTheme() === 'dark' ? 'light' : 'dark'; renderStatus(); }
+function setMode(m) { state.mode = m; renderDiff(); }
+function focusComposer() { if (state.sel !== 'WT') select('WT', { scroll: true }); const t = $('#cmsg'); if (t) { t.focus(); t.setSelectionRange(t.value.length, t.value.length); } }
+
+function renderAll() { renderTop(); renderDrawer(); renderGraph(); renderInsp(); renderDiff(); renderStatus(); renderSync(); }
+
+/* ---------------- palette ---------------- */
+const pal = { open: false, list: [], active: 0, prev: null };
+function palItems() {
+  const a = aheadN(), items = [];
+  for (const n of [...LOCAL, ...REMOTE]) {
+    const t = refTarget(n), cur = n === 'main';
+    items.push({ g: 'Ветки', label: n, mono: true, icon: REMOTE.includes(n) ? 'remote' : 'branch', hint: cur ? 'текущая · HEAD' : (t ? `${t.sha} · ${t.s}` : ''), go: 'показать', run: () => jumpRef(n) });
+  }
+  for (const n of TAGS) { const t = refTarget(n); items.push({ g: 'Ветки', label: n, mono: true, icon: 'tag', hint: `тег · ${t ? t.sha : ''}`, go: 'показать', run: () => jumpRef(n), kw: 'tag тег' }); }
+  const acts = [
+    { label: 'Push', icon: 'push', hint: a ? `↑${a} → origin/main` : 'нечего отправлять', kw: 'отправить upload', run: doPush },
+    { label: 'Pull --rebase', icon: 'pull', hint: state.behind ? `↓${state.behind} из origin/main` : 'origin/main', kw: 'получить обновить', run: doPull },
+    { label: 'Fetch --prune', icon: 'fetch', hint: 'origin', kw: 'обновить remote', run: doFetch },
+    { label: 'Commit…', icon: 'commit', hint: `${state.staged.length} в индексе`, keys: ['Ctrl', '⏎'], kw: 'коммит сохранить', run: focusComposer },
+    { label: 'Stage все изменения', icon: 'plus', hint: `${state.unstaged.length} файлов`, keys: ['Ctrl', 'T'], kw: 'добавить индекс add', run: () => [...state.unstaged].forEach(f => stage(f.path)) },
+    { label: state.mode === 'unified' ? 'Diff: Side-by-side' : 'Diff: Unified', icon: 'diff', hint: 'режим просмотра', kw: 'вид split', run: () => { setMode(state.mode === 'unified' ? 'sbs' : 'unified'); setSheet(true); } },
+    { label: 'Stash: сохранить изменения', icon: 'stash', hint: '--include-untracked', kw: 'спрятать', run: stashSave },
+    { label: 'Создать ветку…', icon: 'branch', hint: `от ${headCommit().sha}`, keys: ['F7'], kw: 'branch new', run: () => notice(`Create Branch: start point <code>main</code> (${headCommit().sha}).`) },
+    { label: 'Создать тег…', icon: 'tag', hint: 'lightweight / annotated', keys: ['Shift', 'F7'], kw: 'tag', run: () => notice(`Create Tag на <code>${headCommit().sha}</code>: следующий — <code>v1.3.5</code>.`) },
+    { label: state.drawer ? 'Скрыть навигатор' : 'Показать навигатор', icon: 'sidebar', hint: 'ветки, теги, stash', keys: ['Ctrl', 'B'], kw: 'панель sidebar', run: () => setDrawer(!state.drawer) },
+    { label: effTheme() === 'dark' ? 'Тема: светлая' : 'Тема: тёмная', icon: effTheme() === 'dark' ? 'sun' : 'moon', hint: 'оформление', kw: 'theme цвет', run: toggleTheme },
+    { label: 'Git output', icon: 'terminal', hint: 'лог git-команд', keys: ['Alt', 'O'], kw: 'лог журнал', run: () => notice('Git output: <code>git push origin main</code> → rejected (fetch first).', 'warn') },
+  ];
+  if (state.behind) acts.unshift({ label: 'Sync Assistant: Pull --rebase и Push', icon: 'sync', hint: 'push отклонён', kw: 'синхронизировать', run: () => runSync('rebase') });
+  acts.forEach(x => items.push({ g: 'Действия', ...x }));
+  for (const f of state.unstaged) items.push({ g: 'Файлы', label: f.path, mono: true, icon: 'file', st: f.st, hint: 'не в индексе', go: 'открыть diff', run: () => openFile(f.path, 'unstaged') });
+  for (const f of state.staged) items.push({ g: 'Файлы', label: f.path, mono: true, icon: 'file', st: f.st, hint: 'в индексе', go: 'открыть diff', run: () => openFile(f.path, 'staged') });
+  const seen = new Set([...state.unstaged, ...state.staged].map(f => f.path));
+  for (const c of commits) if (!c.wt) for (const f of getFiles(c)) if (!seen.has(f.path)) { seen.add(f.path); items.push({ g: 'Файлы', label: f.path, mono: true, icon: 'file', hint: `последний коммит ${c.sha}`, go: 'открыть diff', run: () => { select(c.sha, { file: f.path, scroll: true }); setSheet(true); } }); }
+  return items;
+}
+function openFile(path, ctx) { select('WT', { file: path, ctx, scroll: true }); setSheet(true); }
+function fuzzy(q, s) {
+  const t = s.toLowerCase(); q = q.toLowerCase();
+  const sub = t.indexOf(q);
+  if (sub >= 0) { const b = sub === 0 || /[\s/\-_.:(@]/.test(t[sub - 1]); return { score: 40 + q.length * 6 + (b ? 12 : 0) - t.length * .02, idx: Array.from({ length: q.length }, (_, i) => sub + i) }; }
+  let qi = 0, score = 0, prev = -2; const idx = [];
+  for (let i = 0; i < t.length && qi < q.length; i++) {
+    if (t[i] === q[qi]) { let sc = 1; if (i === prev + 1) sc += 5; if (i === 0 || /[\s/\-_.:(@]/.test(t[i - 1])) sc += 4; score += sc; idx.push(i); prev = i; qi++; }
+  }
+  if (qi < q.length) return null;
+  return { score: score - (idx[idx.length - 1] - idx[0]) * .05 - t.length * .01, idx };
+}
+function markup(s, idx) { if (!idx || !idx.length) return esc(s); const set = new Set(idx); let out = ''; for (let i = 0; i < s.length; i++) out += set.has(i) ? `<mark>${esc(s[i])}</mark>` : esc(s[i]); return out.replace(/<\/mark><mark>/g, ''); }
+function renderPal() {
+  let q = $('#palQ').value; let scope = null;
+  const pref = { '@': 'Ветки', '>': 'Действия', '/': 'Файлы' };
+  if (pref[q[0]]) { scope = pref[q[0]]; q = q.slice(1); }
+  q = q.trim();
+  $$('#palScope .pscope').forEach(b => b.classList.toggle('on', (b.dataset.p ? pref[b.dataset.p] : null) === scope));
+  const all = palItems(), order = ['Ветки', 'Действия', 'Файлы'], lim = { 'Ветки': 5, 'Действия': 7, 'Файлы': 5 };
+  pal.list = []; let html = '';
+  for (const g of order) {
+    if (scope && scope !== g) continue;
+    let res = all.filter(it => it.g === g).map(it => {
+      if (!q) return { it, m: { score: 0, idx: [] } };
+      let m = fuzzy(q, it.label);
+      if (!m && it.kw) { const k = fuzzy(q, it.kw); if (k) m = { score: k.score * .5, idx: [] }; }
+      return m && { it, m };
+    }).filter(Boolean);
+    if (q) res.sort((a, b) => b.m.score - a.m.score);
+    const total = res.length;
+    res = res.slice(0, scope ? 40 : (q ? 6 : lim[g]));
+    if (!res.length) continue;
+    html += `<div class="pg" role="presentation"><span>${g}</span><span>${total > res.length ? res.length + ' из ' + total : total}</span></div>`;
+    for (const { it, m } of res) {
+      const n = pal.list.length; pal.list.push(it);
+      const keys = it.keys ? `<span class="kbds">${it.keys.map(k => `<kbd>${k}</kbd>`).join('')}</span>` : '';
+      const pic = it.st ? `<span class="st ${stCls(it.st)}">${it.st}</span>` : ic(it.icon);
+      html += `<div class="pi" role="option" id="pi-${n}" data-n="${n}" aria-selected="false"><span class="pic">${pic}</span><span class="pl${it.mono ? ' mono' : ''}">${markup(it.label, m.idx)}</span><span class="ph">${esc(it.hint || '')}</span>${keys || `<span class="enter">⏎ ${it.go || 'выполнить'}</span>`}</div>`;
+    }
+  }
+  $('#palList').innerHTML = html || `<div class="pal-empty">Ничего не найдено по «${esc(q)}». Попробуйте часть имени ветки или файла.</div>`;
+  pal.active = Math.min(pal.active, Math.max(0, pal.list.length - 1));
+  setActive(pal.active, false);
+}
+function setActive(n, scroll = true) {
+  pal.active = n;
+  $$('#palList .pi').forEach(el => { const on = +el.dataset.n === n; el.classList.toggle('on', on); el.setAttribute('aria-selected', on); if (on && scroll) el.scrollIntoView({ block: 'nearest' }); });
+  $('#palQ').setAttribute('aria-activedescendant', pal.list.length ? 'pi-' + n : '');
+}
+function openPal(prefix = '') {
+  if (pal.open) { $('#palQ').value = prefix; renderPal(); return; }
+  pal.open = true; pal.prev = document.activeElement; pal.active = 0;
+  $('#pal').hidden = false; $('#palQ').value = prefix; renderPal(); $('#palQ').focus();
+}
+function closePal() { if (!pal.open) return; pal.open = false; $('#pal').hidden = true; if (pal.prev && pal.prev.focus && document.contains(pal.prev)) pal.prev.focus(); }
+function runPal(n) { const it = pal.list[n]; if (!it) return; closePal(); it.run(); }
+
+$('#palQ').addEventListener('input', () => { pal.active = 0; renderPal(); });
+$('#palQ').addEventListener('keydown', e => {
+  if (e.key === 'ArrowDown') { e.preventDefault(); setActive(Math.min(pal.active + 1, pal.list.length - 1)); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); setActive(Math.max(pal.active - 1, 0)); }
+  else if (e.key === 'Enter') { e.preventDefault(); runPal(pal.active); }
+  else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePal(); }
+  else if (e.key === 'Tab') {
+    e.preventDefault(); const seq = ['', '@', '>', '/'], v = $('#palQ').value, cur = seq.indexOf(['@', '>', '/'].includes(v[0]) ? v[0] : '');
+    const nx = seq[(cur + (e.shiftKey ? 3 : 1)) % 4], rest = ['@', '>', '/'].includes(v[0]) ? v.slice(1) : v;
+    $('#palQ').value = nx + rest; pal.active = 0; renderPal();
+  }
+});
+$('#palList').addEventListener('mousemove', e => { const el = e.target.closest('.pi'); if (el && +el.dataset.n !== pal.active) setActive(+el.dataset.n, false); });
+$('#palList').addEventListener('click', e => { const el = e.target.closest('.pi'); if (el) runPal(+el.dataset.n); });
+$('#palScrim').addEventListener('click', closePal);
+$('#palScope').addEventListener('click', e => { const b = e.target.closest('.pscope'); if (!b) return; const v = $('#palQ').value; const rest = ['@', '>', '/'].includes(v[0]) ? v.slice(1) : v; $('#palQ').value = b.dataset.p + rest; pal.active = 0; renderPal(); $('#palQ').focus(); });
+$('#pal').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closePal(); } });
+
+/* ---------------- events ---------------- */
+$('#cmdk').onclick = () => openPal();
+$('#railPal').onclick = () => openPal();
+$('#branchBtn').onclick = () => openPal('@');
+$('#repoBtn').onclick = () => { state.sec = 'repos'; setDrawer(true); $('#sec-repos').scrollIntoView({ block: 'start' }); };
+$('#pushBtn').onclick = doPush;
+$('#pullBtn').onclick = doPull;
+$('#fetchBtn').onclick = doFetch;
+$('#commitBtn').onclick = () => { if (state.sel === 'WT' && document.activeElement === $('#cmsg')) doCommit(); else focusComposer(); };
+$('#railSettings').onclick = () => notice('Настройки: тема, шрифты, таймаут сети 60 с, язык RU.');
+
+$('#rail').addEventListener('click', e => {
+  const b = e.target.closest('[data-sec]'); if (!b) return;
+  const sec = b.dataset.sec;
+  if (state.drawer && state.sec === sec) { setDrawer(false); return; }
+  state.sec = sec; setDrawer(true);
+  const el = $('#sec-' + sec); if (el) el.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+});
+$('#drawer').addEventListener('click', e => {
+  const r = e.target.closest('[data-ref]'), repo = e.target.closest('[data-repo]'), st = e.target.closest('[data-stash]'), da = e.target.closest('[data-dact]');
+  if (da) { const a = da.dataset.dact; if (a === 'stash') stashSave(); else if (a === 'new-branch') notice(`Create Branch: start point <code>main</code> (${headCommit().sha}).`); else if (a === 'new-tag') notice(`Create Tag на <code>${headCommit().sha}</code>.`); else if (a === 'add-repo') notice('Add Repository: выберите папку или выполните git init.'); else notice('Add Remote: имя и URL.'); return; }
+  if (r) jumpRef(r.dataset.ref);
+  else if (repo) { if (repo.dataset.repo !== 'gitstream') notice(`<code>${repo.dataset.repo}</code>: рабочая копия чистая, ветка совпадает с origin.`); }
+  else if (st) stashClick(+st.dataset.stash);
+});
+$('#rows').addEventListener('click', e => { const r = e.target.closest('.row'); if (r) select(r.dataset.sha); });
+$('#rows').addEventListener('dblclick', e => { const r = e.target.closest('.row'); if (r) setSheet(true); });
+$('#graph').addEventListener('keydown', e => {
+  if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Enter') return;
+  e.preventDefault();
+  if (e.key === 'Enter') { setSheet(true); return; }
+  const rows = visibleCommits(), i = rows.findIndex(c => c.sha === state.sel);
+  const j = Math.max(0, Math.min(rows.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1)));
+  select(rows[j].sha, { scroll: true });
+});
+$$('.chead [data-scope]').forEach(b => b.onclick = () => { state.scope = b.dataset.scope; if (!visibleCommits().some(c => c.sha === state.sel)) state.sel = 'WT'; renderGraph(); renderInsp(); renderDiff(); });
+
+$('#insp').addEventListener('click', e => {
+  const t = e.target;
+  const sb = t.closest('[data-stage]'), ub = t.closest('[data-unstage]');
+  if (sb) { e.stopPropagation(); stage(sb.dataset.stage); return; }
+  if (ub) { e.stopPropagation(); unstage(ub.dataset.unstage); return; }
+  const v = t.closest('[data-view]'); if (v) { state.tree = v.dataset.view === 'tree'; renderInsp(); return; }
+  const j = t.closest('[data-jump]'); if (j) { select(j.dataset.jump, { scroll: true }); return; }
+  const a = t.closest('[data-act]');
+  if (a) {
+    const act = a.dataset.act;
+    if (act === 'stage-all') [...state.unstaged].forEach(f => stage(f.path));
+    else if (act === 'unstage-all') [...state.staged].forEach(f => unstage(f.path));
+    else if (act === 'commit') doCommit();
+    else if (act === 'copy') { const s = fullSha(state.sel); const ok = () => notice(`SHA <code>${state.sel}</code> скопирован.`, 'ok'); try { navigator.clipboard.writeText(s).then(ok, () => notice(`SHA: <code>${s}</code>`)); } catch (_) { notice(`SHA: <code>${s}</code>`); } }
+    return;
+  }
+  const f = t.closest('[data-file]');
+  if (f) { state.file = f.dataset.file; if (f.dataset.ctx) state.ctx = f.dataset.ctx; state.lsel.clear(); setSheet(true); renderInsp(); renderDiff(); }
+});
+$('#insp').addEventListener('keydown', e => {
+  const f = e.target.closest && e.target.closest('.frow');
+  if (f && (e.key === 'Enter' || e.key === ' ') && e.target === f) { e.preventDefault(); f.click(); }
+  if (e.target.id === 'cmsg' && e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); doCommit(); }
+  if (e.target.id === 'cmsg' && e.key === 'Escape') { e.stopPropagation(); e.target.blur(); }
+});
+$('#insp').addEventListener('input', e => {
+  if (e.target.id === 'cmsg') { state.msg = e.target.value; const n = (state.msg.split('\n')[0] || '').length; const l = $('#clen'); l.textContent = n + '/72'; l.classList.toggle('over', n > 72); }
+});
+$('#insp').addEventListener('change', e => { if (e.target.id === 'amend') state.amend = e.target.checked; });
+
+$('#sheet').addEventListener('click', e => {
+  const m = e.target.closest('[data-mode]'); if (m) { setMode(m.dataset.mode); return; }
+  if (e.target.closest('#shClose')) { setSheet(false); return; }
+  if (e.target.closest('#shStage')) { const d = currentDiff(); if (d) (d.staged ? unstage : stage)(d.path); return; }
+  if (e.target.closest('#selClear')) { state.lsel.clear(); renderDiff(); return; }
+  if (e.target.closest('#selStage')) {
+    const d = currentDiff(), n = state.lsel.size;
+    if (d && !d.staged) { if (!state.staged.some(f => f.path === d.path)) state.staged.push({ st: d.st === '?' ? 'A' : d.st, path: d.path, orig: d.st, partial: true }); notice(`${n} ${plural(n, 'строка добавлена', 'строки добавлены', 'строк добавлено')} в индекс · <code>${esc(split(d.path)[1])}</code>`, 'ok'); }
+    else if (d) notice(`${n} ${plural(n, 'строка убрана', 'строки убраны', 'строк убрано')} из индекса · <code>${esc(split(d.path)[1])}</code>`, 'ok');
+    state.lsel.clear(); afterWT(); return;
+  }
+  const h = e.target.closest('[data-hunk]');
+  if (h) {
+    const d = currentDiff(); if (!d) return;
+    if (!d.staged && !state.staged.some(f => f.path === d.path)) state.staged.push({ st: d.st === '?' ? 'A' : d.st, path: d.path, orig: d.st, partial: d.hunks.length > 1 });
+    notice(`Хунк ${+h.dataset.hunk + 1} ${d.staged ? 'убран из индекса' : 'добавлен в индекс'} · <code>${esc(split(d.path)[1])}</code>`, 'ok');
+    afterWT(); return;
+  }
+  const k = e.target.closest('[data-k]');
+  if (k) {
+    const key = k.dataset.k;
+    if (e.shiftKey && state.lastK) {
+      const keys = [...new Set($$('#diff [data-k]').map(x => x.dataset.k))];
+      let a = keys.indexOf(state.lastK), b = keys.indexOf(key); if (a > b) [a, b] = [b, a];
+      for (let i = a; i <= b; i++) state.lsel.add(keys[i]);
+    } else if (state.lsel.has(key)) state.lsel.delete(key); else state.lsel.add(key);
+    state.lastK = key;
+    const sc = $('#diff').scrollTop; renderDiff(); $('#diff').scrollTop = sc;
+  }
+});
+$('#peek').onclick = () => setSheet(true);
+$('#status').addEventListener('click', e => {
+  if (e.target.closest('#sChip')) showSync(true);
+  else if (e.target.closest('#sTheme')) toggleTheme();
+  else if (e.target.closest('#sOutput')) notice('Git output: <code>git push origin main</code> → rejected (fetch first).', 'warn');
+});
+$('#toasts').addEventListener('click', e => {
+  const b = e.target.closest('[data-st]'); if (!b) return;
+  const a = b.dataset.st;
+  if (a === 'close') hideSync();
+  else if (a === 'rebase' || a === 'merge') runSync(a);
+  else if (a === 'show') { select(headCommit().sha, { scroll: true }); hideSync(); }
+});
+
+document.addEventListener('keydown', e => {
+  const k = e.key, mod = e.ctrlKey || e.metaKey, typing = /^(INPUT|TEXTAREA)$/.test(e.target.tagName);
+  if (mod && !e.altKey && k.toLowerCase() === 'k') { e.preventDefault(); pal.open ? closePal() : openPal(); return; }
+  if (pal.open) return;
+  if (k === 'Escape') {
+    if (state.sync === 'offer' || state.sync === 'done') { hideSync(); return; }
+    if (state.sheet) { setSheet(false); return; }
+    if (state.drawer) { setDrawer(false); return; }
+    return;
+  }
+  if (mod && k.toLowerCase() === 'b') { e.preventDefault(); setDrawer(!state.drawer); return; }
+  if (mod && k === 'Enter' && !typing) { e.preventDefault(); focusComposer(); return; }
+  if (typing) return;
+  if (mod && k.toLowerCase() === 't' && state.sel === 'WT' && state.file) { e.preventDefault(); (e.shiftKey ? unstage : stage)(state.file); return; }
+  if (e.altKey && k.toLowerCase() === 'o') { e.preventDefault(); notice('Git output: <code>git push origin main</code> → rejected (fetch first).', 'warn'); }
+  if (k === 'F7') { e.preventDefault(); notice(e.shiftKey ? `Create Tag на <code>${headCommit().sha}</code>.` : `Create Branch: start point <code>main</code> (${headCommit().sha}).`); }
+});
+
+/* ---------------- resizers ---------------- */
+function drag(handle, onMove) {
+  handle.addEventListener('pointerdown', e => {
+    if (innerWidth <= 760) return;
+    e.preventDefault(); handle.setPointerCapture(e.pointerId);
+    const mv = ev => onMove(ev), up = () => { handle.removeEventListener('pointermove', mv); handle.removeEventListener('pointerup', up); };
+    handle.addEventListener('pointermove', mv); handle.addEventListener('pointerup', up);
+  });
+}
+drag($('#split'), e => { const r = $('.main').getBoundingClientRect(); document.documentElement.style.setProperty('--iw', Math.max(260, Math.min(560, r.right - e.clientX)) + 'px'); });
+drag($('#grab'), e => { const r = $('#center').getBoundingClientRect(); $('#center').style.setProperty('--sh', Math.max(150, Math.min(r.height - 70, r.bottom - e.clientY)) + 'px'); });
+
+/* ---------------- init ---------------- */
+if (innerWidth < 1180) state.drawer = false;
+$('#drawer').classList.toggle('closed', !state.drawer);
+const ch = $('#center').clientHeight;
+if (ch > 300 && innerWidth > 760) $('#center').style.setProperty('--sh', Math.round(ch * .5) + 'px');
+renderAll();
+})();
+</script>
+</body>
+</html>
