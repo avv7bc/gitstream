@@ -9,7 +9,34 @@ permissions:
   contents: write
 
 jobs:
+  # Черновик релиза создаётся заранее, все платформы грузят в него файлы по
+  # releaseId (без гонки «каждая сборка создала свой черновик»). Публичным его
+  # делает job publish, когда загружены файлы всех платформ: приложение ищет
+  # обновление в «последнем» релизе и не должно увидеть его без своего
+  # AppImage/deb/rpm.
+  create-release:
+    runs-on: ubuntu-latest
+    outputs:
+      release_id: ${{ steps.draft.outputs.release_id }}
+    steps:
+      - name: Create draft release
+        id: draft
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # Повторный запуск workflow для того же тега — берём уже созданный релиз.
+          id=$(gh api "repos/$REPO/releases" --paginate \
+            --jq ".[] | select(.tag_name == \"$TAG\") | .id" | head -n1)
+          if [ -z "$id" ]; then
+            id=$(gh api -X POST "repos/$REPO/releases" \
+              -f tag_name="$TAG" -f name="$TAG" -F draft=true -F prerelease=false --jq .id)
+          fi
+          echo "release_id=$id" >> "$GITHUB_OUTPUT"
+
   release:
+    needs: create-release
     strategy:
       fail-fast: false
       matrix:
@@ -84,8 +111,18 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: ${{ github.ref_name }}
-          releaseDraft: false
-          prerelease: false
+          releaseId: ${{ needs.create-release.outputs.release_id }}
           args: --bundles ${{ matrix.bundles }}
+
+  publish:
+    needs: [create-release, release]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          RELEASE_ID: ${{ needs.create-release.outputs.release_id }}
+        run: |
+          gh api -X PATCH "repos/$REPO/releases/$RELEASE_ID" \
+            -F draft=false -f make_latest=true --jq .html_url

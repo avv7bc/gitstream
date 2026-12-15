@@ -37,6 +37,9 @@ pub struct UpdateInfo {
     pub version: String,
     pub release_url: String,
     pub install_kind: InstallKind,
+    /// Релиз уже опубликован, но файла под этот способ установки в нём ещё нет
+    /// (сборка платформы не закончилась). Уведомлять рано — проверить позже.
+    pub assets_pending: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -199,11 +202,7 @@ pub async fn check(current: &str) -> Result<Option<UpdateInfo>, String> {
     let version = tag.trim_start_matches('v').to_string();
     let detected = INSTALL.0;
     let asset = pick_asset(&json, detected);
-    let install_kind = if asset.is_some() {
-        detected
-    } else {
-        InstallKind::Manual
-    };
+    let (install_kind, assets_pending) = classify(detected, asset.is_some());
     *lock(&LATEST) = Some(Release {
         version: version.clone(),
         asset,
@@ -212,7 +211,18 @@ pub async fn check(current: &str) -> Result<Option<UpdateInfo>, String> {
         version,
         release_url: release_url.to_string(),
         install_kind,
+        assets_pending,
     }))
+}
+
+/// Способ обновления по найденному файлу релиза. Нет файла для автоустановки
+/// (AppImage/deb/rpm) — значит, сборка ещё выкладывается: `assets_pending`.
+fn classify(detected: InstallKind, has_asset: bool) -> (InstallKind, bool) {
+    match (detected, has_asset) {
+        (InstallKind::Manual, _) => (InstallKind::Manual, false),
+        (kind, true) => (kind, false),
+        (_, false) => (InstallKind::Manual, true),
+    }
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -545,6 +555,15 @@ mod tests {
         // Ссылки не на github.com не принимаются.
         assert!(pick_asset(&json, InstallKind::Rpm).is_none());
         assert!(pick_asset(&json, InstallKind::Manual).is_none());
+    }
+
+    #[test]
+    fn missing_asset_for_auto_install_is_pending_not_manual() {
+        assert_eq!(classify(InstallKind::AppImage, true), (InstallKind::AppImage, false));
+        assert_eq!(classify(InstallKind::AppImage, false), (InstallKind::Manual, true));
+        assert_eq!(classify(InstallKind::Deb, false), (InstallKind::Manual, true));
+        assert_eq!(classify(InstallKind::Manual, false), (InstallKind::Manual, false));
+        assert_eq!(classify(InstallKind::Manual, true), (InstallKind::Manual, false));
     }
 
     #[test]

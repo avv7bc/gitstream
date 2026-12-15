@@ -205,4 +205,6 @@ export interface UpdateInfo {
   version: string;
   release_url: string;
   install_kind: InstallKind;
+  /** Релиз опубликован, но файл для автообновления ещё выкладывается. */
+  assets_pending: boolean;
 }

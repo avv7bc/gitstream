@@ -15,12 +15,15 @@ import { useI18n } from "@/composables/useI18n";
 export type UpdateStage = "available" | "downloading" | "ready" | "installing" | "installed";
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
+// Релиз уже виден, но файл для автообновления ещё собирается — проверяем чаще.
+const PENDING_RETRY_MS = 15 * 60 * 1000;
 
 const updateInfo = ref<UpdateInfo | null>(null);
 const updateStage = ref<UpdateStage>("available");
 const updateError = ref("");
 const updateDismissed = ref(false);
 let timer: ReturnType<typeof setInterval> | null = null;
+let pendingRetry: ReturnType<typeof setTimeout> | null = null;
 
 export function useUpdate() {
   const { i18n } = useI18n();
@@ -39,6 +42,17 @@ export function useUpdate() {
       return; // нет сети или ошибка API — молча, проверка фоновая
     }
     if (!info) return;
+    if (info.assets_pending) {
+      // Не показываем «Скачать» вручную: AppImage/deb/rpm появится в релизе
+      // через несколько минут, тогда обновление скачается само.
+      if (!pendingRetry) {
+        pendingRetry = setTimeout(() => {
+          pendingRetry = null;
+          void checkForUpdate();
+        }, PENDING_RETRY_MS);
+      }
+      return;
+    }
     const isNew = info.version !== updateInfo.value?.version;
     updateInfo.value = info;
     updateError.value = "";
