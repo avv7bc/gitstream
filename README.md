@@ -95,7 +95,21 @@ A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individu
 - **Ctrl+A** — select all files in the file panel
 - **Alt+O / Ctrl+O** — toggle the Git output window
 - **Alt+P** — toggle the parameters panel (layout-independent)
+- **Ctrl+P** — command palette (Focus skin; in other skins it toggles the parameters panel)
+- **Ctrl+B** — show/hide the navigator (Focus skin)
 - **Esc** — close only the topmost dialog/window
+
+### Skins
+Six skins change the whole look of the app — palette, fonts, panel shapes and, for some, the panel layout. Pick one in **Settings → Appearance: Skin**; every skin except Default has its own light and dark variant (or follows the OS).
+
+![GitStream skins](docs/skins.jpg)
+
+- **Default** — the classic GitStream interface with all color themes
+- **Fjord** — frosted panel islands over a misty fjord, icy teal accent
+- **Focus** — minimal chrome: icon rail with a slide-out navigator (**Ctrl+B**), diff as a bottom sheet, command palette (**Ctrl+P**) for actions, branches, commits and files
+- **Moss** — calm forest tones for long sessions, a commit graph of twigs and buds
+- **Riverline** — the history flows left to right as a river along a time axis, with a minimap; details, files and diff below; the classic commit list slides out on demand
+- **Workbench** — built around the commit: drag file cards between **Changed → Staged → Commit** lanes, with a 50/72 subject ruler, Amend and Commit & Push
 
 ### Interface
 - Toolbar with **Repository▾**, **Local▾**, **Branch▾** dropdown menus and color-coded Pull/Fetch (greenish) / Push (reddish) buttons in the center
@@ -103,7 +117,7 @@ A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individu
 - **Settings**, **Stats**, and **File Compare** (diff any two revisions of a file) dialogs
 - Branch creator tooltip when the local Git reflog records the creation
 - Binary-file and image preview in the diff panel
-- **Multiple light and dark themes** — System (follows the OS), Dark+ (VSCode), Light, Material / Material Light, SmartGit, Catppuccin Mocha / Latte, Solarized Light, GitHub Dark / Light, Dracula, Sublime (Monokai Pro)
+- **Multiple light and dark color themes** (Default skin) — System (follows the OS), Dark+ (VSCode), Light, Material / Material Light, SmartGit, Catppuccin Mocha / Latte, Solarized Light, GitHub Dark / Light, Dracula, Sublime (Monokai Pro)
 - Draggable modal dialogs
 - Resizable panels
 - Status bar: current branch, ahead/behind, operation progress
@@ -189,6 +203,8 @@ npm run tauri dev
 On Linux, `npm run tauri:dev` starts the app with the WebKit DMA-BUF renderer disabled.
 
 The first run is slow — Rust compiles all dependencies. Subsequent runs are fast.
+
+To work on the UI without Tauri, run `npm run dev` and open http://localhost:1420 in a browser: in dev mode outside Tauri a mock backend with a sample repository is installed (`src/dev/`, never included in production builds). `?skin=<id>&variant=<light|dark>` and `?preset=<name>` select a skin and a scripted state; `scripts/skin-shot.sh` takes headless Chrome screenshots of them.
 
 ### Production build
 

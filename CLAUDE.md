@@ -55,6 +55,9 @@ src/                          # Vue.js frontend
 │   ├── RefIcon.vue           # Иконки веток/тегов/HEAD
 │   ├── toasts/               # Уведомления-тосты (правый нижний угол): ToastCard, Conflict/Pull/Sync/UpdateToast
 │   └── dialogs/              # Модальные диалоги (см. ниже)
+├── layouts/                  # Раскладки панелей скинов (Classic/Focus/Workbench/Riverline), README.md — контракт слотов и хуков
+├── skins/                    # Реестр скинов (registry.ts), превью, компоненты скинов (focus/, riverline/, workbench/)
+├── dev/                      # Мок Tauri для запуска фронтенда в браузере (только dev, не попадает в prod)
 ├── composables/              # State management
 │   ├── useRepo.ts            # Текущий репозиторий
 │   ├── useFiles.ts           # Статус файлов, stage/unstage/discard, частичный stage, дерево
@@ -74,9 +77,10 @@ src/                          # Vue.js frontend
 │   ├── useProgress.ts        # Прогресс/лог git-команд (Git output)
 │   ├── useI18n.ts            # Локализация RU/EN
 │   ├── useSettings.ts        # Настройки приложения
+│   ├── useSkin.ts            # Активный скин и его вариант (data-skin / data-skin-variant на <html>)
 │   └── ...                   # useDraggable, useTheme, useUpdate, useVirtualList и др.
 ├── types/index.ts            # TypeScript-типы (snake_case, как в Rust JSON)
-└── styles/                   # CSS (тёмная тема, Catppuccin-inspired)
+└── styles/                   # CSS: main.css (темы Default), dialogs, toasts; skins/<id>.css — скины (README.md — контракт токенов)
 
 src-tauri/src/                # Rust backend
 ├── main.rs                   # Tauri bootstrap, регистрация commands
@@ -142,7 +146,7 @@ src-tauri/src/                # Rust backend
 - Stash: save (с сообщением, `--include-untracked`), apply, pop, drop
 - Reset (soft / mixed / hard), Revert, Cherry-pick — из контекстного меню CommitGraph
 - Разрешение конфликтов: accept ours/theirs, abort/continue для merge/rebase/cherry-pick/revert
-- Settings dialog (тема, шрифты, таймаут сети, язык RU/EN)
+- Settings dialog (скин и его вариант, цветовая тема, шрифты, таймаут сети, язык RU/EN)
 
 ### Горячие клавиши
 - **Ctrl+K** — открыть диалог коммита
@@ -154,7 +158,8 @@ src-tauri/src/                # Rust backend
 - **F7** — открыть Create Branch
 - **Shift+F7** — открыть Create Tag
 - **Alt+O / Ctrl+O** — открыть/закрыть окно Git output (лог git-команд)
-- **Alt+P** — тоггл панели параметров (любая раскладка)
+- **Alt+P** — тоггл панели параметров (любая раскладка); **Ctrl+P** — тоже, кроме скина Focus
+- **Ctrl+P** (скин Focus) — командная палитра; **Ctrl+B** — показать/скрыть навигатор
 - **Esc** — закрыть только верхнее окно/диалог
 
 ### Просмотр
@@ -200,6 +205,15 @@ src-tauri/src/                # Rust backend
 - **File History** — история коммитов файла (`git log --follow`), diff файла на выбранном коммите, фильтр, переход к коммиту в графе (из контекстного меню FileList)
 - **Blame** — авторы по строкам (`git blame --porcelain`), gutter с sha/автором/датой на старте группы коммита, клик по строке → переход к коммиту (из контекстного меню FileList)
 - Все диалоги draggable за header и закрываются по Esc
+
+### Скины (2.0)
+- Скин = палитра (свои light/dark варианты) + шрифты (@fontsource, латиница+кириллица) + форма панелей + опционально раскладка. Выбор — Settings → Appearance: Skin (карточки с превью), вариант — «Appearance: Вариант скина»; цветовые темы (`data-theme`) работают только в Default
+- Скины: **Default** (прежний интерфейс), **Fjord** (матовые острова), **Focus** (иконочная рейка, выдвижной навигатор, diff-лист, палитра Ctrl+P), **Moss** (лесные тона, граф-«веточки»), **Riverline** (горизонтальный граф-река по оси времени + мини-карта, выдвижной «Список»), **Workbench** (дорожки Изменено → Подготовлено → Коммит с drag-and-drop)
+- `useSkin` ставит `data-skin`/`data-skin-variant` на `<html>`, выбор в localStorage (`gitstream-skin`, `gitstream-skin-variant:<id>`); `?skin=&variant=` — только в dev
+- CSS скина — только под `:root[data-skin="<id>"]` (`src/styles/skins/README.md`); App.vue передаёт панели слотами в `<component :is="LAYOUTS[layout]">` (`src/layouts/README.md`): события `commit`/`discard`/`action`, `GRAPH_API` (контекстное меню графа), `LAYOUT_HOOKS` (перехват запроса коммита и возврата фокуса)
+- Хуки для стилей в общих компонентах: классы строк/узлов/линий графа, CSS-переменные `--graph-lane-step`/`--graph-curve`/`--graph-node-fill`/`--lane-1..6`, `data-state` в FileList, `.toolbar-brand`, сводка рабочей копии в CommitDetails
+- Шрифты в настройках: пустое значение = «шрифт скина»; явный выбор перекрывает скин
+- Dev: `npm run dev` в браузере → мок Tauri (`src/dev/`) с репозиторием-образцом; `?preset=`/`?act=` — сценарии; `scripts/skin-shot.sh <port> <skin> <variant> <out.png> [preset]` — скриншоты headless Chrome
 
 ### Архитектура
 - **Tauri IPC** — `#[tauri::command]` endpoints (query + mutation)

@@ -123,6 +123,8 @@
 .toast-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .toast-btn.danger { color: var(--red); }
 .toast-btn.muted { color: var(--text-secondary); font-weight: 500; }
+/* Пояснение к решению Sync Assistant — по умолчанию скрыто (есть в title), скины могут показать. */
+.toast-btn-detail { display: none; }
 
 /* Анимация: выезд справа, уход вправо с затуханием */
 .toast-enter-active,

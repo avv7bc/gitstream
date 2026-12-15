@@ -2,9 +2,27 @@
 import { computed } from "vue";
 import { useLog } from "@/composables/useLog";
 import { useI18n } from "@/composables/useI18n";
+import { useFiles } from "@/composables/useFiles";
+import { useBranches } from "@/composables/useBranches";
 
 const { commits, selectedCommit } = useLog();
 const { i18n } = useI18n();
+const { files } = useFiles();
+const { branches } = useBranches();
+
+// Выбрана рабочая копия — показываем сводку вместо пустой панели.
+const isWorkingTree = computed(() => selectedCommit.value === "__worktree__");
+const currentBranch = computed(() => branches.value.find((b) => b.is_current && !b.is_remote) ?? null);
+const stagedCount = computed(() => files.value.filter((f) => f.staged === "staged" || f.staged === "partial").length);
+const unstagedCount = computed(() => files.value.filter((f) => f.staged === "unstaged" || f.staged === "partial").length);
+
+// Первая строка сообщения — тема, остальное — тело (скины оформляют их по-разному).
+const subject = computed(() => commit.value?.message.split("\n", 1)[0] ?? "");
+const body = computed(() => {
+  const msg = commit.value?.message ?? "";
+  const i = msg.indexOf("\n");
+  return i < 0 ? "" : msg.slice(i);
+});
 
 const commit = computed(() => {
   if (!selectedCommit.value || selectedCommit.value === "__worktree__") return null;
@@ -64,7 +82,33 @@ const formattedDate = computed(() => {
         </div>
       </div>
 
-      <p class="commit-msg">{{ commit.message }}</p>
+      <p class="commit-msg"><span class="commit-subject">{{ subject }}</span><span v-if="body" class="commit-body">{{ body }}</span></p>
+    </div>
+
+    <div v-else-if="isWorkingTree" class="details-body wt-summary">
+      <div class="details-info">
+        <div class="wt-summary-title">{{ i18n.commitDetails.workingTree }}</div>
+        <div v-if="currentBranch" class="detail-row">
+          <span class="detail-label">{{ i18n.commitDetails.branch }}</span>
+          <span class="detail-value">{{ currentBranch.name }}</span>
+        </div>
+        <div v-if="currentBranch?.upstream" class="detail-row">
+          <span class="detail-label">{{ i18n.commitDetails.upstream }}</span>
+          <span class="detail-value">
+            {{ currentBranch.upstream }}
+            <span v-if="currentBranch.ahead" class="wt-ahead">↑{{ currentBranch.ahead }}</span>
+            <span v-if="currentBranch.behind" class="wt-behind">↓{{ currentBranch.behind }}</span>
+          </span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">{{ i18n.commitDetails.staged }}</span>
+          <span class="detail-value wt-count">{{ stagedCount }}</span>
+        </div>
+        <div class="detail-row">
+          <span class="detail-label">{{ i18n.commitDetails.unstaged }}</span>
+          <span class="detail-value wt-count">{{ unstagedCount }}</span>
+        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -155,6 +199,22 @@ const formattedDate = computed(() => {
   line-height: 1.4;
   margin-top: 8px;
   flex: 1;
+}
+
+.wt-summary-title {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+.wt-count {
+  font-variant-numeric: tabular-nums;
+}
+.wt-ahead {
+  color: var(--unpushed);
+  margin-left: 6px;
+}
+.wt-behind {
+  color: var(--accent);
+  margin-left: 4px;
 }
 
 .commit-refs {

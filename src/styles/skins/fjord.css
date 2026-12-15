@@ -1,0 +1,352 @@
+/* Скин «fjord». Все правила — только внутри :root[data-skin="fjord"].
+   Контракт токенов и правила написания — src/styles/skins/README.md.
+
+   Спокойный северный интерфейс: панели — матовые полупрозрачные «острова»
+   со скруглениями и зазорами, висящие над туманным силуэтом фьорда.
+   Тёмный вариант — «полярная ночь», светлый — «утренний фьорд».
+   Акцент — ледяной бирюзовый, незапушенные коммиты — мягкий лососевый.
+
+   Раскладка — ClassicLayout как есть; «островной» вид делается только CSS:
+   отступы у .app-body, прозрачные зазоры вместо ручек ресайза (ручки
+   остаются рабочими и подсвечиваются на hover), панели — карточки.
+
+   Файлы:
+     fjord/scene.css    — фон-сцена (горы, туман) на .app-layout
+     fjord/layout.css   — острова, зазоры-ручки, тулбар, строка состояния
+     fjord/panels.css   — репозитории, ветки, граф, детали, файлы
+     fjord/diff.css     — diff и Git output
+     fjord/overlays.css — меню, тултипы, тосты, диалоги, Settings */
+
+@import "@fontsource/manrope/latin-400.css";
+@import "@fontsource/manrope/latin-ext-400.css";
+@import "@fontsource/manrope/cyrillic-400.css";
+@import "@fontsource/manrope/latin-500.css";
+@import "@fontsource/manrope/latin-ext-500.css";
+@import "@fontsource/manrope/cyrillic-500.css";
+@import "@fontsource/manrope/latin-600.css";
+@import "@fontsource/manrope/latin-ext-600.css";
+@import "@fontsource/manrope/cyrillic-600.css";
+@import "@fontsource/manrope/latin-700.css";
+@import "@fontsource/manrope/latin-ext-700.css";
+@import "@fontsource/manrope/cyrillic-700.css";
+@import "@fontsource/manrope/latin-800.css";
+@import "@fontsource/manrope/latin-ext-800.css";
+@import "@fontsource/manrope/cyrillic-800.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-ext-400.css";
+@import "@fontsource/jetbrains-mono/cyrillic-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+@import "@fontsource/jetbrains-mono/latin-ext-500.css";
+@import "@fontsource/jetbrains-mono/cyrillic-500.css";
+@import "@fontsource/jetbrains-mono/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-ext-600.css";
+@import "@fontsource/jetbrains-mono/cyrillic-600.css";
+@import "@fontsource/jetbrains-mono/latin-700.css";
+@import "@fontsource/jetbrains-mono/latin-ext-700.css";
+@import "@fontsource/jetbrains-mono/cyrillic-700.css";
+
+@import "./fjord/scene.css";
+@import "./fjord/layout.css";
+@import "./fjord/panels.css";
+@import "./fjord/diff.css";
+@import "./fjord/overlays.css";
+
+/* ---------- общее для обоих вариантов ---------- */
+:root[data-skin="fjord"] {
+  --font-sans: "Manrope", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --radius: 7px;
+  --radius-lg: 12px;
+  --toolbar-height: 46px;
+  --statusbar-height: 28px;
+
+  /* геометрия островов */
+  --fj-r-island: 14px;
+  --fj-r-md: 10px;
+  --fj-r-sm: 8px;
+  --fj-gap: 10px;
+  --fj-pad-x: 16px;
+  --fj-head-h: 34px;
+  --fj-blur: blur(18px) saturate(1.3);
+}
+
+/* Узкое / низкое окно: острова плотнее, чтобы содержимому хватало места. */
+@media (max-width: 1100px) {
+  :root[data-skin="fjord"] {
+    --fj-gap: 8px;
+    --fj-pad-x: 10px;
+    --fj-r-island: 12px;
+  }
+}
+@media (max-height: 760px) {
+  :root[data-skin="fjord"] {
+    --fj-gap: 8px;
+    --fj-head-h: 30px;
+  }
+}
+
+/* ---------- «полярная ночь» ---------- */
+:root[data-skin="fjord"][data-skin-variant="dark"] {
+  color-scheme: dark;
+
+  /* сцена */
+  --fj-sky-1: #0a131c;
+  --fj-sky-2: #1b2d3c;
+  --fj-glow: rgba(150, 205, 225, 0.16);
+  --fj-mist: rgba(160, 196, 216, 0.10);
+
+  /* стекло */
+  --fj-glass: rgba(17, 30, 42, 0.6);
+  --fj-glass-2: rgba(21, 36, 50, 0.9);
+  --fj-glass-solid: #15283a;
+  --fj-glass-hi: rgba(200, 230, 245, 0.055);
+  --fj-glass-hi-2: rgba(200, 230, 245, 0.09);
+  --fj-input: rgba(200, 230, 245, 0.06);
+  --fj-edge: rgba(170, 210, 230, 0.11);
+  --fj-edge-2: rgba(170, 210, 230, 0.2);
+  --fj-shadow: 0 14px 40px rgba(3, 10, 16, 0.38), inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  --fj-shadow-pop: 0 22px 60px rgba(3, 10, 16, 0.45);
+  --fj-overlay: rgba(6, 12, 18, 0.5);
+
+  /* акценты */
+  --fj-accent-2: rgba(127, 222, 214, 0.13);
+  --fj-accent-3: rgba(127, 222, 214, 0.22);
+  --fj-accent-ink: #06211f;
+  --fj-salmon: #f5a98c;
+  --fj-salmon-2: rgba(245, 169, 140, 0.15);
+  --fj-mark: rgba(231, 199, 128, 0.32);
+
+  /* контракт */
+  --bg-primary: #142330;
+  --bg-secondary: #172939;
+  --bg-tertiary: #1b2e3f;
+  --bg-surface: #1f3447;
+  --bg-hover: rgba(200, 230, 245, 0.07);
+  --bg-active: rgba(127, 222, 214, 0.16);
+  --bg-tooltip: #1c3042;
+
+  --text-primary: #e2ecf2;
+  --text-secondary: #a3b7c4;
+  --text-muted: #7a92a3;
+
+  --border: rgba(170, 210, 230, 0.2);
+  --border-subtle: rgba(170, 210, 230, 0.11);
+
+  --accent: #7fded6;
+  --accent-hover: #9be7e0;
+
+  --green: #8fd9ae;
+  --red: #ef8fa0;
+  --yellow: #e7c780;
+  --blue: #94b9f2;
+  --purple: #b7a5ee;
+  --teal: #7fded6;
+  --orange: #f3c08a;
+
+  --unpushed: #f5a98c;
+
+  --diff-added-bg: rgba(143, 217, 174, 0.1);
+  --diff-added-line: rgba(143, 217, 174, 0.06);
+  --diff-removed-bg: rgba(239, 143, 160, 0.1);
+  --diff-removed-line: rgba(239, 143, 160, 0.06);
+  --diff-word-added-bg: rgba(143, 217, 174, 0.3);
+  --diff-word-removed-bg: rgba(239, 143, 160, 0.3);
+
+  --statusbar-bg: transparent;
+  --statusbar-fg: #c9d8e1;
+  --statusbar-fg-muted: #a3b7c4;
+  --statusbar-hover: rgba(200, 230, 245, 0.08);
+
+  --lane-1: #7fded6;
+  --lane-2: #b7a5ee;
+  --lane-3: #c6d58a;
+  --lane-4: #94b9f2;
+  --lane-5: #8fd9ae;
+  --lane-6: #a9c4d4;
+}
+
+/* ---------- «утренний фьорд» ---------- */
+:root[data-skin="fjord"][data-skin-variant="light"] {
+  color-scheme: light;
+
+  --fj-sky-1: #f4ece3;
+  --fj-sky-2: #d4e3ec;
+  --fj-glow: rgba(255, 210, 175, 0.5);
+  --fj-mist: rgba(255, 255, 255, 0.5);
+
+  --fj-glass: rgba(250, 253, 255, 0.66);
+  --fj-glass-2: rgba(252, 254, 255, 0.94);
+  --fj-glass-solid: #f8fbfd;
+  --fj-glass-hi: rgba(30, 80, 110, 0.05);
+  --fj-glass-hi-2: rgba(30, 80, 110, 0.085);
+  --fj-input: rgba(255, 255, 255, 0.72);
+  --fj-edge: rgba(40, 80, 110, 0.12);
+  --fj-edge-2: rgba(40, 80, 110, 0.22);
+  --fj-shadow: 0 14px 40px rgba(40, 70, 95, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.7);
+  --fj-shadow-pop: 0 22px 60px rgba(40, 70, 95, 0.22);
+  --fj-overlay: rgba(70, 96, 111, 0.28);
+
+  --fj-accent-2: rgba(12, 124, 119, 0.12);
+  --fj-accent-3: rgba(12, 124, 119, 0.2);
+  --fj-accent-ink: #ffffff;
+  --fj-salmon: #c25a3b;
+  --fj-salmon-2: rgba(207, 98, 66, 0.13);
+  --fj-mark: rgba(231, 180, 60, 0.38);
+
+  --bg-primary: #f6fafc;
+  --bg-secondary: #eef4f8;
+  --bg-tertiary: #e6eef3;
+  --bg-surface: #dde8ef;
+  --bg-hover: rgba(30, 80, 110, 0.06);
+  --bg-active: rgba(12, 124, 119, 0.14);
+  --bg-tooltip: #ffffff;
+
+  --text-primary: #12222e;
+  --text-secondary: #46606f;
+  --text-muted: #5b7180;
+
+  --border: rgba(40, 80, 110, 0.22);
+  --border-subtle: rgba(40, 80, 110, 0.12);
+
+  --accent: #0c7c77;
+  --accent-hover: #0a6a66;
+
+  --green: #1f7d4f;
+  --red: #b93a52;
+  --yellow: #8a6208;
+  --blue: #2f62b5;
+  --purple: #7452c4;
+  --teal: #0e7d78;
+  --orange: #b3591f;
+
+  --unpushed: #cf6242;
+
+  --diff-added-bg: rgba(31, 125, 79, 0.09);
+  --diff-added-line: rgba(31, 125, 79, 0.05);
+  --diff-removed-bg: rgba(185, 58, 82, 0.09);
+  --diff-removed-line: rgba(185, 58, 82, 0.05);
+  --diff-word-added-bg: rgba(31, 125, 79, 0.24);
+  --diff-word-removed-bg: rgba(185, 58, 82, 0.22);
+
+  --statusbar-bg: transparent;
+  --statusbar-fg: #1d3442;
+  --statusbar-fg-muted: #3f5867;
+  --statusbar-hover: rgba(30, 80, 110, 0.08);
+
+  --lane-1: #0e8a84;
+  --lane-2: #7452c4;
+  --lane-3: #6f7f12;
+  --lane-4: #2f62b5;
+  --lane-5: #1f7d4f;
+  --lane-6: #5d7a8c;
+}
+
+/* ---------- база ---------- */
+:root[data-skin="fjord"] body {
+  font-weight: 500;
+  -webkit-font-smoothing: antialiased;
+  background: var(--fj-sky-1);
+}
+
+:root[data-skin="fjord"] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--fj-edge-2) transparent;
+}
+:root[data-skin="fjord"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-skin="fjord"] ::-webkit-scrollbar-thumb {
+  background: var(--fj-edge-2);
+  border: 3px solid transparent;
+  border-radius: 6px;
+  background-clip: padding-box;
+}
+:root[data-skin="fjord"] ::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--accent) 55%, transparent);
+  background-clip: padding-box;
+}
+:root[data-skin="fjord"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Фокус-кольцо — только для клавиатурной навигации. Диалоги фокусируются
+   программно (tabindex=-1), им кольцо не нужно. */
+:root[data-skin="fjord"] :focus-visible:not([tabindex="-1"]):not(.modal-dialog) {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+:root[data-skin="fjord"] input:focus-visible,
+:root[data-skin="fjord"] textarea:focus-visible,
+:root[data-skin="fjord"] select:focus-visible {
+  outline: none;
+}
+
+/* Поля ввода */
+:root[data-skin="fjord"] input,
+:root[data-skin="fjord"] textarea,
+:root[data-skin="fjord"] select {
+  background-color: var(--fj-input);
+  border: 1px solid var(--fj-edge-2);
+  border-radius: var(--fj-r-sm);
+  color: var(--text-primary);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+:root[data-skin="fjord"] input:hover:not(:disabled):not(:focus),
+:root[data-skin="fjord"] textarea:hover:not(:disabled):not(:focus),
+:root[data-skin="fjord"] select:hover:not(:disabled):not(:focus) {
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--fj-edge-2));
+}
+:root[data-skin="fjord"] input:focus,
+:root[data-skin="fjord"] textarea:focus,
+:root[data-skin="fjord"] select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--fj-accent-2);
+}
+:root[data-skin="fjord"] input::placeholder,
+:root[data-skin="fjord"] textarea::placeholder {
+  color: var(--text-muted);
+}
+:root[data-skin="fjord"] input:disabled,
+:root[data-skin="fjord"] textarea:disabled,
+:root[data-skin="fjord"] select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+:root[data-skin="fjord"] input[type="checkbox"],
+:root[data-skin="fjord"] input[type="radio"] {
+  accent-color: var(--accent);
+  box-shadow: none;
+}
+:root[data-skin="fjord"] select option {
+  background: var(--fj-glass-solid);
+  color: var(--text-primary);
+}
+
+/* Подсветка совпадений фильтра */
+:root[data-skin="fjord"] mark.hl {
+  background: var(--fj-mark);
+  color: inherit;
+  border-radius: 3px;
+}
+
+/* Общий заголовок панели */
+:root[data-skin="fjord"] .panel-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Переходы скина (hover, раскрытие) — мгновенные. Функциональные
+     индикаторы (крутилки сетевых операций) не трогаем. */
+  :root[data-skin="fjord"] *,
+  :root[data-skin="fjord"] *::before,
+  :root[data-skin="fjord"] *::after {
+    transition-duration: 0s !important;
+  }
+}

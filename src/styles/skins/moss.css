@@ -1,0 +1,2145 @@
+/* Скин «moss» — природный, тёплый и спокойный для долгой работы.
+   Тёмный вариант «Мох»: лесная подстилка, мох, лишайник, кора; добавленное —
+   свежая зелень, удалённое — ржавчина/брусника; акцент — тёплый свет
+   светлячка; незапушенное — янтарь. Светлый вариант «Лишайник» — бледный шалфей.
+   Панели — мягкие пласты коры со скруглениями и просветами 8px, в просветах
+   живут ручки ресайза («семечки»). Граф — веточки с почками, HEAD светится.
+
+   Все правила — только внутри :root[data-skin="moss"].
+   Контракт токенов и правила написания — src/styles/skins/README.md. */
+
+@import "@fontsource/nunito-sans/latin-400.css";
+@import "@fontsource/nunito-sans/latin-ext-400.css";
+@import "@fontsource/nunito-sans/cyrillic-400.css";
+@import "@fontsource/nunito-sans/latin-400-italic.css";
+@import "@fontsource/nunito-sans/latin-ext-400-italic.css";
+@import "@fontsource/nunito-sans/cyrillic-400-italic.css";
+@import "@fontsource/nunito-sans/latin-600.css";
+@import "@fontsource/nunito-sans/latin-ext-600.css";
+@import "@fontsource/nunito-sans/cyrillic-600.css";
+@import "@fontsource/nunito-sans/latin-700.css";
+@import "@fontsource/nunito-sans/latin-ext-700.css";
+@import "@fontsource/nunito-sans/cyrillic-700.css";
+@import "@fontsource/nunito-sans/latin-800.css";
+@import "@fontsource/nunito-sans/latin-ext-800.css";
+@import "@fontsource/nunito-sans/cyrillic-800.css";
+@import "@fontsource/fira-code/latin-400.css";
+@import "@fontsource/fira-code/latin-ext-400.css";
+@import "@fontsource/fira-code/cyrillic-400.css";
+@import "@fontsource/fira-code/latin-500.css";
+@import "@fontsource/fira-code/latin-ext-500.css";
+@import "@fontsource/fira-code/cyrillic-500.css";
+
+/* =====================================================================
+   Шрифты и форма (общие для обоих вариантов)
+   ===================================================================== */
+:root[data-skin="moss"] {
+  --font-sans: "Nunito Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Fira Code", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+
+  --radius: 7px;
+  --radius-lg: 12px;
+  --toolbar-height: 54px;
+  --statusbar-height: 30px;
+
+  /* Граф: веточки пошире и с плавными S-изгибами */
+  --graph-lane-step: 16;
+  --graph-curve: organic;
+  --graph-node-fill: var(--m-bark);
+
+  /* Собственные токены скина */
+  --m-panel-radius: 12px;
+  --m-gap: 8px;
+}
+
+/* =====================================================================
+   Тёмный вариант «Мох»
+   ===================================================================== */
+:root[data-skin="moss"][data-skin-variant="dark"] {
+  color-scheme: dark;
+
+  /* лес */
+  --m-floor: #141a15;
+  --m-floor-glow: rgba(140, 170, 90, 0.07);
+  --m-bark: #1c231d;
+  --m-bark-2: #212922;
+  --m-stone: #283128;
+  --m-stone-2: #313c30;
+  --m-rule: #354134;
+  --m-rule-soft: #273027;
+  --m-ink: #e1e5d4;
+  --m-ink-2: #a9b39b;
+  --m-ink-3: #87937b;
+  --m-firefly: #d3db7c;
+  --m-firefly-ink: #1a2011;
+  --m-firefly-glow: rgba(211, 219, 124, 0.18);
+  --m-moss: #a4bf70;
+  --m-sprout: #93c46e;
+  --m-sprout-bg: rgba(147, 196, 110, 0.11);
+  --m-sprout-bg-2: rgba(147, 196, 110, 0.26);
+  --m-berry: #de7a64;
+  --m-berry-bg: rgba(218, 117, 96, 0.11);
+  --m-berry-bg-2: rgba(218, 117, 96, 0.26);
+  --m-amber: #e4ab52;
+  --m-amber-bg: rgba(228, 171, 82, 0.15);
+  --m-lichen: #86c0ae;
+  --m-barktone: #c49d70;
+  --m-heather: #c890ae;
+  --m-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6), 0 2px 6px rgba(0, 0, 0, 0.3);
+  --m-shadow-sm: 0 8px 22px -8px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --m-scrim: rgba(8, 12, 8, 0.58);
+  --m-hatch: rgba(53, 65, 52, 0.55);
+
+  /* контракт */
+  --bg-primary: var(--m-bark);
+  --bg-secondary: var(--m-bark-2);
+  --bg-tertiary: var(--m-stone);
+  --bg-surface: var(--m-stone-2);
+  --bg-hover: var(--m-stone);
+  --bg-active: #3a4738;
+  --bg-tooltip: #2a332a;
+
+  --text-primary: var(--m-ink);
+  --text-secondary: var(--m-ink-2);
+  --text-muted: var(--m-ink-3);
+
+  --border: var(--m-rule);
+  --border-subtle: var(--m-rule-soft);
+
+  --accent: var(--m-firefly);
+  --accent-hover: #e0e69c;
+  --accent-soft: rgba(211, 219, 124, 0.16);
+
+  --green: var(--m-sprout);
+  --red: var(--m-berry);
+  --yellow: var(--m-amber);
+  --blue: #8fb3c4;
+  --purple: var(--m-heather);
+  --teal: var(--m-lichen);
+  --orange: var(--m-barktone);
+
+  --unpushed: var(--m-amber);
+
+  --diff-added-bg: var(--m-sprout-bg);
+  --diff-added-line: rgba(147, 196, 110, 0.06);
+  --diff-removed-bg: var(--m-berry-bg);
+  --diff-removed-line: rgba(218, 117, 96, 0.06);
+  --diff-word-added-bg: rgba(147, 196, 110, 0.32);
+  --diff-word-removed-bg: rgba(218, 117, 96, 0.34);
+
+  --statusbar-bg: transparent;
+  --statusbar-fg: var(--m-ink-2);
+  --statusbar-fg-muted: var(--m-ink-3);
+  --statusbar-hover: var(--m-stone);
+
+  /* веточки графа: мох, лишайник, кора, вереск, папоротник, колокольчик */
+  --lane-1: var(--m-moss);
+  --lane-2: var(--m-lichen);
+  --lane-3: var(--m-barktone);
+  --lane-4: var(--m-heather);
+  --lane-5: #6fae7e;
+  --lane-6: #98add2;
+}
+
+/* =====================================================================
+   Светлый вариант «Лишайник»
+   ===================================================================== */
+:root[data-skin="moss"][data-skin-variant="light"] {
+  color-scheme: light;
+
+  --m-floor: #d6dece;
+  --m-floor-glow: rgba(255, 255, 245, 0.55);
+  --m-bark: #eef2e7;
+  --m-bark-2: #f3f6ee;
+  --m-stone: #dfe6d4;
+  --m-stone-2: #d1dbc4;
+  --m-rule: #c2cdb5;
+  --m-rule-soft: #d7e0cb;
+  --m-ink: #222b1d;
+  --m-ink-2: #4c5843;
+  --m-ink-3: #5f6b54;
+  --m-firefly: #62720c;
+  --m-firefly-ink: #f5f8e8;
+  --m-firefly-glow: rgba(98, 114, 12, 0.16);
+  --m-moss: #5a7a2a;
+  --m-sprout: #3b7a28;
+  --m-sprout-bg: rgba(59, 122, 40, 0.10);
+  --m-sprout-bg-2: rgba(59, 122, 40, 0.22);
+  --m-berry: #ad4430;
+  --m-berry-bg: rgba(173, 68, 48, 0.09);
+  --m-berry-bg-2: rgba(173, 68, 48, 0.20);
+  --m-amber: #955d06;
+  --m-amber-bg: rgba(151, 95, 7, 0.13);
+  --m-lichen: #2c705f;
+  --m-barktone: #85602f;
+  --m-heather: #94476e;
+  --m-shadow: 0 18px 40px -14px rgba(48, 66, 36, 0.35), 0 2px 6px rgba(48, 66, 36, 0.12);
+  --m-shadow-sm: 0 8px 22px -10px rgba(48, 66, 36, 0.35), 0 1px 3px rgba(48, 66, 36, 0.12);
+  --m-scrim: rgba(40, 52, 32, 0.30);
+  --m-hatch: rgba(194, 205, 181, 0.6);
+
+  --bg-primary: var(--m-bark);
+  --bg-secondary: var(--m-bark-2);
+  --bg-tertiary: #e6ecdd;
+  --bg-surface: var(--m-stone-2);
+  --bg-hover: var(--m-stone);
+  --bg-active: #c5d1b6;
+  --bg-tooltip: #f7f9f3;
+
+  --text-primary: var(--m-ink);
+  --text-secondary: var(--m-ink-2);
+  --text-muted: var(--m-ink-3);
+
+  --border: var(--m-rule);
+  --border-subtle: var(--m-rule-soft);
+
+  --accent: var(--m-firefly);
+  --accent-hover: #55640a;
+  --accent-soft: rgba(98, 114, 12, 0.14);
+
+  --green: var(--m-sprout);
+  --red: var(--m-berry);
+  --yellow: var(--m-amber);
+  --blue: #3c6577;
+  --purple: var(--m-heather);
+  --teal: var(--m-lichen);
+  --orange: var(--m-barktone);
+
+  --unpushed: #b8770c;
+
+  --diff-added-bg: var(--m-sprout-bg);
+  --diff-added-line: rgba(59, 122, 40, 0.05);
+  --diff-removed-bg: var(--m-berry-bg);
+  --diff-removed-line: rgba(173, 68, 48, 0.05);
+  --diff-word-added-bg: rgba(59, 122, 40, 0.26);
+  --diff-word-removed-bg: rgba(173, 68, 48, 0.24);
+
+  --statusbar-bg: transparent;
+  --statusbar-fg: var(--m-ink-2);
+  --statusbar-fg-muted: var(--m-ink-3);
+  --statusbar-hover: var(--m-stone);
+
+  --lane-1: var(--m-moss);
+  --lane-2: var(--m-lichen);
+  --lane-3: var(--m-barktone);
+  --lane-4: var(--m-heather);
+  --lane-5: #3f7f4e;
+  --lane-6: #4f6a9a;
+}
+
+/* =====================================================================
+   База: фон-подстилка, текст, скроллбары, фокус, выделение текста
+   ===================================================================== */
+:root[data-skin="moss"] body,
+:root[data-skin="moss"] #app {
+  -webkit-font-smoothing: antialiased;
+  background: var(--m-floor);
+}
+:root[data-skin="moss"] .app-layout {
+  background:
+    radial-gradient(1100px 520px at 18% -8%, var(--m-floor-glow), transparent 62%),
+    var(--m-floor);
+}
+
+:root[data-skin="moss"] ::selection {
+  background: var(--m-firefly-glow);
+}
+
+:root[data-skin="moss"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-skin="moss"] ::-webkit-scrollbar-thumb {
+  background: var(--m-rule);
+  border: 2px solid transparent;
+  background-clip: padding-box;
+  border-radius: 8px;
+}
+:root[data-skin="moss"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--m-ink-3);
+  background-clip: padding-box;
+}
+:root[data-skin="moss"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Фокус-кольцо светлячка — только для клавиатуры */
+:root[data-skin="moss"] :is(button, a, [role="button"], .skin-card, .vs-cat, summary):focus-visible {
+  outline: 2px solid var(--m-firefly);
+  outline-offset: 2px;
+}
+:root[data-skin="moss"] :where(input, textarea, select):focus {
+  border-color: var(--m-firefly);
+  box-shadow: 0 0 0 3px var(--m-firefly-glow);
+}
+:root[data-skin="moss"] :where(input[type="checkbox"], input[type="radio"]) {
+  accent-color: var(--m-firefly);
+}
+:root[data-skin="moss"] :where(input[type="checkbox"], input[type="radio"]):focus {
+  box-shadow: none;
+}
+:root[data-skin="moss"] :where(input, textarea)::placeholder {
+  color: var(--m-ink-3);
+  opacity: 1;
+}
+
+/* Подсветка совпадений поиска */
+:root[data-skin="moss"] mark.hl {
+  background: var(--m-amber-bg);
+  color: var(--m-ink);
+  box-shadow: inset 0 -1px 0 var(--m-amber);
+}
+
+/* Тултипы */
+:root[data-skin="moss"] .vscode-tooltip {
+  background: var(--bg-tooltip);
+  color: var(--m-ink);
+  border: 1px solid var(--m-rule);
+  border-radius: 9px;
+  padding: 6px 10px;
+  box-shadow: var(--m-shadow-sm);
+}
+
+/* Заголовки панелей: вместо капса — живой гротеск с весом (характер Fraunces
+   передаём весом/кеглем/трекингом; у Nunito Sans есть кириллица). */
+:root[data-skin="moss"] .panel-title {
+  font-family: var(--font-sans);
+  font-size: calc(var(--font-size-sm) + 1.5px);
+  font-weight: 800;
+  text-transform: none;
+  letter-spacing: -0.005em;
+  color: var(--m-ink);
+}
+
+:root[data-skin="moss"] .panel-title-bar {
+  height: 42px;
+  padding: 0 12px;
+  gap: 8px;
+  background: transparent;
+  border-bottom: 1px solid var(--m-rule-soft);
+}
+
+/* Поле фильтра с лупой (ветки, граф, файлы) */
+:root[data-skin="moss"] .filter-input,
+:root[data-skin="moss"] .graph-filter,
+:root[data-skin="moss"] .file-filter-input {
+  height: 28px;
+  padding: 0 8px 0 27px;
+  border-radius: 8px;
+  background-color: var(--m-stone);
+  border: 1px solid var(--m-rule);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 16 16' fill='none' stroke='%2387937b' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 8px center;
+  font-size: var(--font-size-xs);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .filter-input:hover,
+:root[data-skin="moss"] .graph-filter:hover,
+:root[data-skin="moss"] .file-filter-input:hover {
+  border-color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .filter-input:focus,
+:root[data-skin="moss"] .graph-filter:focus,
+:root[data-skin="moss"] .file-filter-input:focus {
+  border-color: var(--m-firefly);
+}
+:root[data-skin="moss"] .graph-filter {
+  width: 200px;
+}
+
+/* =====================================================================
+   Раскладка classic: пласты коры с просветами 8px, ручки-«семечки»
+   ===================================================================== */
+:root[data-skin="moss"] .layout-classic {
+  padding: 0 12px;
+  background: transparent;
+}
+:root[data-skin="moss"] .layout-classic .left-sidebar {
+  background: transparent;
+  border-right: 0;
+}
+:root[data-skin="moss"] .layout-classic .right-pane {
+  border-left: 0;
+}
+:root[data-skin="moss"] .layout-classic .branches-section,
+:root[data-skin="moss"] .layout-classic .files-pane {
+  border-top: 0;
+}
+:root[data-skin="moss"] .layout-classic :is(.repos-section, .branches-section, .graph-pane, .details-pane, .files-pane, .diff-pane) {
+  background: var(--m-bark);
+  border: 1px solid var(--m-rule-soft);
+  border-radius: var(--m-panel-radius);
+  overflow: hidden;
+}
+
+/* Ручки ресайза — просвет 8px с «семечком» по центру */
+:root[data-skin="moss"] .resize-handle-v {
+  width: var(--m-gap);
+  background: transparent;
+}
+:root[data-skin="moss"] .resize-handle-h {
+  height: var(--m-gap);
+  background: transparent;
+}
+:root[data-skin="moss"] .resize-handle-v:hover,
+:root[data-skin="moss"] .resize-handle-h:hover {
+  background: transparent;
+}
+:root[data-skin="moss"] .resize-handle-v::after,
+:root[data-skin="moss"] .resize-handle-h::after {
+  content: "";
+  position: absolute;
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  border-radius: 3px;
+  background: var(--m-rule);
+  transform: translate(-50%, -50%);
+  transition: background 0.15s, box-shadow 0.15s;
+}
+:root[data-skin="moss"] .resize-handle-v::after {
+  width: 3px;
+  height: 28px;
+}
+:root[data-skin="moss"] .resize-handle-h::after {
+  width: 28px;
+  height: 3px;
+}
+:root[data-skin="moss"] .resize-handle-v:hover::after,
+:root[data-skin="moss"] .resize-handle-h:hover::after,
+:root[data-skin="moss"] .resize-handle-v:active::after,
+:root[data-skin="moss"] .resize-handle-h:active::after {
+  background: var(--m-firefly);
+  box-shadow: 0 0 0 3px var(--m-firefly-glow);
+}
+
+/* =====================================================================
+   Тулбар
+   ===================================================================== */
+:root[data-skin="moss"] .toolbar {
+  height: var(--toolbar-height);
+  padding: 0 12px;
+  gap: 0;
+  background: transparent;
+  border-bottom: 0;
+}
+
+/* Марка: веточка светлячка + «GitStream» (хук .toolbar-brand) */
+:root[data-skin="moss"] .toolbar-brand {
+  display: flex;
+  gap: 7px;
+  margin-right: 14px;
+}
+:root[data-skin="moss"] .toolbar-brand-mark {
+  flex: none;
+  width: 22px;
+  height: 22px;
+  background: var(--m-firefly);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22V9M12 14c-4 0-7-2.5-7.5-7 4.5 0 7.5 2.8 7.5 7zM12 11c.3-4.4 3-7.3 7.5-7.5-.2 4.6-3 7.3-7.5 7.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 22V9M12 14c-4 0-7-2.5-7.5-7 4.5 0 7.5 2.8 7.5 7zM12 11c.3-4.4 3-7.3 7.5-7.5-.2 4.6-3 7.3-7.5 7.5z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:root[data-skin="moss"] .toolbar-brand-name {
+  font-family: var(--font-sans);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--m-ink);
+}
+/* На узком окне — только веточка */
+@media (max-width: 1100px) {
+  :root[data-skin="moss"] .toolbar-brand-name {
+    display: none;
+  }
+  :root[data-skin="moss"] .toolbar-brand {
+    margin-right: 10px;
+  }
+}
+
+/* Левые меню (Меню · Локально · Ветка) — одна «связка» как в макете */
+:root[data-skin="moss"] .toolbar > .toolbar-group {
+  gap: 2px;
+  padding: 3px;
+  background: var(--m-bark);
+  border: 1px solid var(--m-rule-soft);
+  border-radius: 10px;
+}
+:root[data-skin="moss"] .toolbar > .toolbar-group:nth-child(2) {
+  border-right: 0;
+  border-radius: 10px 0 0 10px;
+  padding-right: 0;
+}
+:root[data-skin="moss"] .toolbar > .toolbar-group:nth-child(3) {
+  border-left: 0;
+  border-right: 0;
+  border-radius: 0;
+  padding-inline: 0;
+}
+:root[data-skin="moss"] .toolbar > .toolbar-group:nth-child(4) {
+  border-left: 0;
+  border-radius: 0 10px 10px 0;
+  padding-left: 0;
+}
+:root[data-skin="moss"] .toolbar-btn {
+  height: 30px;
+  padding: 0 10px;
+  gap: 7px;
+  border-radius: 7px;
+  color: var(--m-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+:root[data-skin="moss"] .toolbar-btn:hover:not(:disabled) {
+  background: var(--m-stone);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .toolbar-btn:active:not(:disabled) {
+  background: var(--m-stone-2);
+}
+:root[data-skin="moss"] .toolbar-btn > svg:first-child {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .toolbar-btn.icon-only {
+  width: 30px;
+  padding: 0;
+  justify-content: center;
+  color: var(--m-ink-2);
+  opacity: 1;
+}
+:root[data-skin="moss"] .toolbar-btn.icon-only:hover:not(:disabled) {
+  color: var(--m-firefly);
+}
+
+/* Pull / Push / Fetch — группа по центру */
+:root[data-skin="moss"] .toolbar-group-center {
+  gap: 2px;
+  padding: 3px;
+  background: var(--m-bark);
+  border: 1px solid var(--m-rule-soft);
+  border-radius: 10px;
+}
+:root[data-skin="moss"] .toolbar-btn-action,
+:root[data-skin="moss"] .toolbar-btn-action.action-green,
+:root[data-skin="moss"] .toolbar-btn-action.action-red {
+  min-width: 0;
+  height: 30px;
+  padding: 0 12px;
+  gap: 7px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--m-ink);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+:root[data-skin="moss"] .toolbar-btn-action.fetch-split {
+  padding-left: 10px;
+  padding-right: 26px;
+}
+:root[data-skin="moss"] .toolbar-btn-action.action-green svg {
+  color: var(--m-lichen);
+}
+:root[data-skin="moss"] .toolbar-btn-action.action-red svg {
+  color: var(--m-amber);
+}
+:root[data-skin="moss"] .toolbar-btn-action .fetch-caret svg {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .toolbar-btn-action:hover:not(:disabled),
+:root[data-skin="moss"] .toolbar-btn-action.action-green:hover:not(:disabled),
+:root[data-skin="moss"] .toolbar-btn-action.action-red:hover:not(:disabled) {
+  background: var(--m-stone);
+  color: var(--m-ink);
+  border-color: transparent;
+}
+:root[data-skin="moss"] .toolbar-btn-action:active:not(:disabled) {
+  background: var(--m-stone-2);
+}
+:root[data-skin="moss"] .fetch-caret {
+  border-radius: 5px;
+}
+:root[data-skin="moss"] .fetch-caret:hover {
+  background: var(--m-stone-2);
+}
+:root[data-skin="moss"] .toolbar-btn-action[data-shortcut]::after {
+  top: calc(100% + 8px);
+  padding: 3px 7px;
+  border-radius: 6px;
+  border: 1px solid var(--m-rule);
+  background: var(--bg-tooltip);
+  color: var(--m-ink-2);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  box-shadow: var(--m-shadow-sm);
+}
+
+/* Выпадающие меню тулбара и контекстные меню */
+:root[data-skin="moss"] .dropdown-menu,
+:root[data-skin="moss"] .ctx-menu {
+  padding: 6px;
+  background: var(--m-bark-2);
+  border: 1px solid var(--m-rule);
+  border-radius: 12px;
+  box-shadow: var(--m-shadow);
+}
+:root[data-skin="moss"] .dropdown-menu {
+  top: calc(100% + 8px);
+  min-width: 220px;
+}
+:root[data-skin="moss"] .dropdown-item,
+:root[data-skin="moss"] .ctx-item {
+  min-height: 30px;
+  padding: 5px 10px;
+  border-radius: 8px;
+  color: var(--m-ink);
+  font-size: var(--font-size-sm);
+}
+:root[data-skin="moss"] .dropdown-item svg {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .dropdown-item:hover:not(:disabled),
+:root[data-skin="moss"] .ctx-item:hover:not(:disabled) {
+  background: var(--m-stone-2);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .dropdown-item:hover:not(:disabled) svg {
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .dropdown-item:disabled,
+:root[data-skin="moss"] .ctx-item:disabled {
+  color: var(--m-ink-3);
+  opacity: 0.5;
+}
+:root[data-skin="moss"] .dropdown-shortcut,
+:root[data-skin="moss"] .ctx-shortcut,
+:root[data-skin="moss"] .ctx-hotkey {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--m-ink-3);
+  opacity: 1;
+}
+:root[data-skin="moss"] .dropdown-separator,
+:root[data-skin="moss"] .ctx-separator {
+  height: 0;
+  margin: 5px 4px;
+  background: none;
+  border-top: 1px solid var(--m-rule-soft);
+}
+:root[data-skin="moss"] .ctx-danger,
+:root[data-skin="moss"] .ctx-item.ctx-danger {
+  color: var(--m-berry);
+}
+:root[data-skin="moss"] .ctx-danger:hover:not(:disabled) {
+  background: var(--m-berry-bg);
+  color: var(--m-berry);
+}
+
+/* =====================================================================
+   Репозитории
+   ===================================================================== */
+:root[data-skin="moss"] .repos-tree {
+  padding: 6px;
+}
+:root[data-skin="moss"] .tree-node {
+  min-height: 28px;
+  padding: 3px 8px;
+  gap: 7px;
+  border-radius: 7px;
+}
+:root[data-skin="moss"] .tree-node:hover {
+  background: var(--m-stone);
+}
+:root[data-skin="moss"] .tree-node.selected {
+  background: var(--m-stone);
+}
+:root[data-skin="moss"] .tree-node.indented {
+  padding-left: 26px;
+}
+:root[data-skin="moss"] .tree-node.active {
+  background: var(--m-stone-2);
+  box-shadow: none;
+}
+:root[data-skin="moss"] .tree-node.active .node-name {
+  color: var(--m-ink);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .tree-node.active .repo-icon {
+  color: var(--m-firefly);
+  filter: drop-shadow(0 0 3px var(--m-firefly-glow));
+}
+:root[data-skin="moss"] .repo-node .node-name {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .repo-icon {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .repo-icon.changes {
+  color: var(--m-amber);
+}
+/* Папки — как группы в макете: капитель, приглушённо */
+:root[data-skin="moss"] .folder-node .node-name {
+  color: var(--m-ink-3);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+:root[data-skin="moss"] .folder-icon {
+  color: var(--m-barktone);
+}
+:root[data-skin="moss"] .repos-panel .chevron {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .repo-branch {
+  color: var(--m-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .repo-incoming {
+  color: var(--m-lichen);
+  font-weight: 600;
+}
+:root[data-skin="moss"] .repo-fetch-error {
+  color: var(--m-berry);
+}
+:root[data-skin="moss"] .changes-dot {
+  background: var(--m-amber);
+  box-shadow: 0 0 0 3px var(--m-amber-bg);
+}
+:root[data-skin="moss"] .net-op.push {
+  color: var(--m-amber);
+}
+:root[data-skin="moss"] .net-op.pull {
+  color: var(--m-lichen);
+}
+:root[data-skin="moss"] .net-op.fetch {
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .tree-node.drop-before::before,
+:root[data-skin="moss"] .tree-node.drop-after::after {
+  background: var(--m-firefly);
+}
+:root[data-skin="moss"] .tree-node.drop-inside {
+  outline-color: var(--m-firefly);
+  border-radius: 7px;
+}
+
+/* =====================================================================
+   Ветки / теги / stashes / remotes
+   ===================================================================== */
+:root[data-skin="moss"] .branch-panel .filter-input {
+  flex: 1;
+  width: auto;
+  min-width: 0;
+  max-width: 180px;
+}
+:root[data-skin="moss"] .branch-panel .sections {
+  padding: 4px 6px 8px;
+}
+:root[data-skin="moss"] .section-header {
+  gap: 6px;
+  padding: 8px 8px 4px;
+  border-radius: 7px;
+  color: var(--m-ink-3);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+:root[data-skin="moss"] .section-header:hover {
+  background: transparent;
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .section-count {
+  color: var(--m-ink-3);
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .section-action,
+:root[data-skin="moss"] .section-add-btn {
+  width: 20px;
+  height: 20px;
+  line-height: 18px;
+  border-radius: 6px;
+  border: 1px solid var(--m-rule);
+  background: transparent;
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .section-action:hover,
+:root[data-skin="moss"] .section-add-btn:hover {
+  border-color: var(--m-firefly);
+  color: var(--m-firefly);
+  background: transparent;
+}
+:root[data-skin="moss"] .section-fetch-btn {
+  border: 0;
+}
+:root[data-skin="moss"] .branch-item {
+  min-height: 27px;
+  padding: 3px 8px 3px 20px;
+  gap: 7px;
+  border-radius: 7px;
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .branch-item:hover {
+  background: var(--m-stone);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .branch-item.selected {
+  background: var(--m-stone-2);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .branch-item.current {
+  color: var(--m-ink);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .branch-item.current .branch-arrow {
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .branch-item.current .bp-icon--branch {
+  color: var(--m-firefly);
+  filter: drop-shadow(0 0 3px var(--m-firefly-glow));
+}
+:root[data-skin="moss"] .bp-icon--branch {
+  color: var(--m-moss);
+}
+:root[data-skin="moss"] .bp-icon--remote {
+  color: var(--m-lichen);
+}
+:root[data-skin="moss"] .bp-icon--tag {
+  color: var(--m-barktone);
+}
+:root[data-skin="moss"] .bp-icon--stash {
+  color: var(--m-heather);
+}
+:root[data-skin="moss"] .ahead-badge,
+:root[data-skin="moss"] .behind-badge,
+:root[data-skin="moss"] .tag-sync-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .ahead-badge {
+  background: var(--m-amber-bg);
+  color: var(--m-amber);
+}
+:root[data-skin="moss"] .behind-badge {
+  background: color-mix(in srgb, var(--m-lichen) 16%, transparent);
+  color: var(--m-lichen);
+}
+:root[data-skin="moss"] .tag-sync--diverged {
+  background: var(--m-amber-bg);
+  color: var(--m-amber);
+}
+:root[data-skin="moss"] .tag-sync--local_only {
+  background: color-mix(in srgb, var(--m-moss) 16%, transparent);
+  color: var(--m-moss);
+}
+:root[data-skin="moss"] .tag-sync--remote_only {
+  background: color-mix(in srgb, var(--m-lichen) 16%, transparent);
+  color: var(--m-lichen);
+}
+:root[data-skin="moss"] .remote-url {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--m-ink-3);
+}
+
+/* Stash — карточки-«листья» (скруглены три угла) */
+:root[data-skin="moss"] .stash-item {
+  margin: 4px 2px 6px 8px;
+  padding: 9px 11px;
+  gap: 9px;
+  background: var(--m-stone);
+  border: 1px solid var(--m-rule-soft);
+  border-radius: 14px 14px 14px 4px;
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .stash-item:hover {
+  background: var(--m-stone-2);
+  border-color: var(--m-rule);
+}
+:root[data-skin="moss"] .stash-item.selected {
+  background: var(--m-stone-2);
+  border-color: color-mix(in srgb, var(--m-firefly) 55%, transparent);
+  box-shadow: 0 0 0 3px var(--m-firefly-glow);
+}
+:root[data-skin="moss"] .stash-item .bp-icon {
+  margin-top: 2px;
+}
+:root[data-skin="moss"] .stash-info {
+  gap: 3px;
+  min-width: 0;
+}
+:root[data-skin="moss"] .stash-info .branch-name {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  white-space: normal;
+  line-height: 1.35;
+  font-weight: 600;
+}
+:root[data-skin="moss"] .stash-date {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--m-ink-3);
+}
+
+:root[data-skin="moss"] .worktree-delete-preview {
+  background: var(--m-stone);
+  border-color: var(--m-rule-soft);
+  border-radius: 9px;
+}
+
+/* =====================================================================
+   Граф коммитов: веточки и почки
+   ===================================================================== */
+:root[data-skin="moss"] .commit-graph .panel-title-bar {
+  justify-content: space-between;
+}
+:root[data-skin="moss"] .graph-body {
+  padding-bottom: 4px;
+}
+:root[data-skin="moss"] .graph-body:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--m-firefly) 45%, transparent);
+}
+:root[data-skin="moss"] .graph-row {
+  font-size: var(--font-size-sm);
+}
+:root[data-skin="moss"] .graph-row:hover {
+  background: color-mix(in srgb, var(--m-stone) 75%, transparent);
+}
+:root[data-skin="moss"] .graph-row.selected {
+  background: var(--m-stone-2);
+}
+:root[data-skin="moss"] .graph-row.in-range {
+  background: color-mix(in srgb, var(--m-firefly) 11%, transparent);
+}
+:root[data-skin="moss"] .graph-row.selected.in-range {
+  background: color-mix(in srgb, var(--m-firefly) 18%, var(--m-stone-2));
+}
+:root[data-skin="moss"] .commit-message {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .graph-row.selected .commit-message {
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .author-col {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .date-col {
+  color: var(--m-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .wt-label {
+  color: var(--m-ink);
+  font-style: italic;
+  font-weight: 600;
+}
+:root[data-skin="moss"] .load-more-sentinel {
+  color: var(--m-ink-3);
+  font-style: italic;
+}
+
+/* Линии — гибкие стебли со скруглёнными концами */
+:root[data-skin="moss"] .graph-svg path,
+:root[data-skin="moss"] .graph-svg line {
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Узлы-почки (path.graph-bud). Заливка из атрибута — цвет своей веточки
+   (у незапушенных — --unpushed). Круг graph-node как самостоятельный узел
+   не нужен: у обычной почки он служит тёмной сердцевиной (почка выглядит
+   полой, как в макете), у merge — кольцом вокруг маленькой почки-точки. */
+:root[data-skin="moss"] .graph-svg path.graph-bud {
+  display: inline;
+  stroke: none;
+  transform-box: fill-box;
+  transform-origin: center;
+  transform: scale(1.28);
+}
+:root[data-skin="moss"] .graph-svg circle.graph-node:not(.is-merge) {
+  r: 2.5px;
+  fill: var(--m-bark);
+  stroke: none;
+  pointer-events: none;
+}
+/* Незапушенное — янтарная почка, сплошная */
+:root[data-skin="moss"] .graph-svg path.graph-bud.is-unpushed {
+  fill: var(--unpushed);
+  filter: drop-shadow(0 0 2px color-mix(in srgb, var(--unpushed) 50%, transparent));
+}
+:root[data-skin="moss"] .graph-svg circle.graph-node.is-unpushed,
+:root[data-skin="moss"] .graph-svg circle.graph-node.is-head {
+  display: none;
+}
+/* HEAD светится, как светлячок */
+:root[data-skin="moss"] .graph-svg path.graph-bud.is-head {
+  fill: var(--m-firefly);
+  transform: scale(1.4);
+  filter: drop-shadow(0 0 2.5px var(--m-firefly)) drop-shadow(0 0 6px var(--m-firefly-glow));
+}
+:root[data-skin="moss"] .graph-row.is-head .commit-message,
+:root[data-skin="moss"] .graph-row.unpushed .commit-message {
+  color: var(--m-ink);
+}
+
+:root[data-skin="moss"][data-skin-variant="light"] .graph-svg path.graph-bud.is-head {
+  /* на светлом лишайнике тёмно-оливковое свечение выглядит грязным — мягче */
+  filter: drop-shadow(0 0 3px color-mix(in srgb, var(--m-firefly) 35%, transparent));
+}
+/* Merge — кольцо с точкой: почка сжимается в точку с ореолом коры
+   (ореол перекрывает линии внутри кольца), сверху — кольцо цвета веточки. */
+:root[data-skin="moss"] .graph-svg path.graph-bud.is-merge {
+  transform: scale(0.45);
+  stroke: var(--m-bark);
+  stroke-width: 8px;
+  paint-order: stroke;
+  filter: none;
+}
+:root[data-skin="moss"] .graph-svg circle.graph-node.is-merge {
+  display: inline;
+  r: 5px;
+  fill: none;
+  stroke-width: 2px;
+}
+:root[data-skin="moss"] .graph-svg circle.graph-node.is-merge.is-unpushed {
+  stroke: var(--unpushed);
+}
+:root[data-skin="moss"] .graph-svg circle.graph-node.is-merge.is-head {
+  stroke: var(--m-firefly);
+  filter: drop-shadow(0 0 2.5px var(--m-firefly)) drop-shadow(0 0 6px var(--m-firefly-glow));
+}
+:root[data-skin="moss"] .graph-svg path.graph-bud.is-merge.is-head {
+  fill: var(--m-firefly);
+  filter: none;
+}
+/* Выбранная строка: сердцевина и ореол — под цвет фона строки */
+:root[data-skin="moss"] .graph-row.selected .graph-svg circle.graph-node:not(.is-merge) {
+  fill: var(--m-stone-2);
+}
+:root[data-skin="moss"] .graph-row.selected .graph-svg path.graph-bud.is-merge {
+  stroke: var(--m-stone-2);
+}
+
+/* Рабочая копия — пунктирное «зерно», ещё не проросшее */
+:root[data-skin="moss"] .wt-row .graph-svg circle {
+  r: 5px;
+  fill: var(--m-bark);
+  stroke: var(--m-ink-2);
+  stroke-width: 1.6;
+  stroke-dasharray: 2.2 2;
+  filter: none;
+}
+:root[data-skin="moss"] .wt-row .graph-svg line {
+  stroke: var(--m-ink-3);
+  stroke-opacity: 0.8;
+  stroke-dasharray: 2 4;
+}
+:root[data-skin="moss"] .graph-row.wt-row.selected .graph-svg circle {
+  stroke: var(--m-firefly);
+}
+
+/* Ref-бейджи */
+:root[data-skin="moss"] .ref-label,
+:root[data-skin="moss"] .ref-badge {
+  height: 19px;
+  padding: 0 6px;
+  gap: 4px;
+  border-radius: 5px;
+  border: 1px solid transparent;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+}
+:root[data-skin="moss"] .ref-current-branch {
+  background: var(--m-firefly);
+  color: var(--m-firefly-ink);
+  font-weight: 800;
+  box-shadow: 0 0 10px -2px var(--m-firefly-glow);
+}
+:root[data-skin="moss"] .ref-head {
+  background: transparent;
+  color: var(--m-firefly);
+  border-color: color-mix(in srgb, var(--m-firefly) 55%, transparent);
+  font-weight: 800;
+}
+:root[data-skin="moss"] .ref-local-branch {
+  background: transparent;
+  color: var(--m-moss);
+  border-color: color-mix(in srgb, var(--m-moss) 45%, transparent);
+}
+:root[data-skin="moss"] .ref-remote-branch {
+  background: color-mix(in srgb, var(--m-lichen) 13%, transparent);
+  color: var(--m-lichen);
+}
+:root[data-skin="moss"] .ref-tag {
+  background: color-mix(in srgb, var(--m-barktone) 14%, transparent);
+  color: var(--m-barktone);
+}
+:root[data-skin="moss"] .ref-stash {
+  background: color-mix(in srgb, var(--m-heather) 14%, transparent);
+  color: var(--m-heather);
+}
+:root[data-skin="moss"] .ref-ahead {
+  background: var(--m-amber-bg);
+  color: var(--m-amber);
+}
+:root[data-skin="moss"] .ref-behind {
+  background: color-mix(in srgb, var(--m-lichen) 16%, transparent);
+  color: var(--m-lichen);
+}
+
+/* =====================================================================
+   Детали коммита
+   ===================================================================== */
+:root[data-skin="moss"] .panel-title-date {
+  color: var(--m-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .details-body {
+  padding: 12px 14px 14px;
+}
+:root[data-skin="moss"] .detail-row {
+  gap: 10px;
+  margin-bottom: 5px;
+}
+:root[data-skin="moss"] .detail-label {
+  color: var(--m-ink-3);
+  min-width: 56px;
+}
+:root[data-skin="moss"] .detail-value {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .detail-value.author {
+  color: var(--m-ink);
+  font-weight: 600;
+}
+:root[data-skin="moss"] .detail-value.hash {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .detail-value.hash.link {
+  color: var(--m-firefly);
+  padding: 0 5px;
+  border: 1px solid var(--m-rule);
+  border-radius: 5px;
+  text-decoration: none;
+}
+:root[data-skin="moss"] .detail-value.hash.link:hover {
+  border-color: var(--m-firefly);
+}
+:root[data-skin="moss"] .commit-msg {
+  margin-top: 10px;
+  color: var(--m-ink);
+  font-size: calc(var(--font-size-sm) + 1px);
+  line-height: 1.45;
+}
+:root[data-skin="moss"] .commit-subject {
+  /* inline: тело начинается с "\n" — блочная тема дала бы лишнюю пустую строку */
+  font-size: calc(var(--font-size-sm) + 1.5px);
+  font-weight: 700;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  color: var(--m-ink);
+  overflow-wrap: anywhere;
+}
+:root[data-skin="moss"] .commit-body {
+  color: var(--m-ink-2);
+  font-size: var(--font-size-sm);
+  line-height: 1.5;
+}
+
+/* Сводка рабочей копии — «зерно», ещё не проросшее */
+:root[data-skin="moss"] .wt-summary {
+  padding-top: 9px;
+}
+/* Компактная сетка: ветка и upstream — во всю ширину, счётчики
+   «в индексе / не в индексе» — двумя колонками в последней строке */
+:root[data-skin="moss"] .wt-summary .details-info {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: 12px;
+  row-gap: 4px;
+}
+:root[data-skin="moss"] .wt-summary .details-info > * {
+  grid-column: 1 / -1;
+}
+:root[data-skin="moss"] .wt-summary .details-info > .detail-row:nth-last-child(-n+2) {
+  grid-column: auto;
+}
+:root[data-skin="moss"] .wt-summary-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+  color: var(--m-ink);
+  font-size: calc(var(--font-size-sm) + 2.5px);
+  line-height: 1.3;
+  font-weight: 700;
+  font-style: italic;
+  letter-spacing: -0.005em;
+}
+:root[data-skin="moss"] .wt-summary-title::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 1.6px dashed var(--m-ink-2);
+}
+:root[data-skin="moss"] .wt-summary .detail-row {
+  align-items: center;
+  min-height: 20px;
+  margin-bottom: 0;
+}
+:root[data-skin="moss"] .wt-summary .detail-label {
+  min-width: 64px;
+}
+:root[data-skin="moss"] .wt-summary .detail-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .wt-ahead,
+:root[data-skin="moss"] .wt-behind {
+  display: inline-block;
+  min-width: 18px;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 9px;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .wt-ahead {
+  background: var(--m-amber-bg);
+  color: var(--m-amber);
+}
+:root[data-skin="moss"] .wt-behind {
+  background: color-mix(in srgb, var(--m-lichen) 16%, transparent);
+  color: var(--m-lichen);
+}
+:root[data-skin="moss"] .wt-summary .detail-value.wt-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 22px;
+  height: 19px;
+  padding: 0 6px;
+  border-radius: 6px;
+  background: var(--m-stone);
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* =====================================================================
+   Файлы
+   ===================================================================== */
+:root[data-skin="moss"] .file-list-header {
+  min-height: 42px;
+  padding: 6px 8px 6px 12px;
+  background: transparent;
+  border-bottom: 1px solid var(--m-rule-soft);
+}
+:root[data-skin="moss"] .files-hidden {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .file-filter-input {
+  flex: 1 1 40px;
+  width: 40px;
+  min-width: 40px;
+  max-width: 150px;
+}
+:root[data-skin="moss"] .file-list-header .header-right {
+  min-width: 0;
+  gap: 4px;
+}
+:root[data-skin="moss"] .file-list-header .header-left {
+  gap: 6px;
+}
+:root[data-skin="moss"] .filter-tabs {
+  flex-shrink: 0;
+  gap: 1px;
+  padding: 2px;
+  background: var(--m-stone);
+  border-radius: 8px;
+}
+:root[data-skin="moss"] .state-filter {
+  width: 20px;
+  height: 22px;
+  border-radius: 6px;
+  font-size: 11.5px;
+}
+:root[data-skin="moss"] .state-filter:hover {
+  background: var(--m-bark);
+}
+:root[data-skin="moss"] .state-filter.active {
+  background: var(--m-bark);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+:root[data-skin="moss"] .tree-toggle,
+:root[data-skin="moss"] .tree-tool-btn {
+  border-radius: 6px;
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .tree-toggle:hover,
+:root[data-skin="moss"] .tree-tool-btn:hover {
+  background: var(--m-stone);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .tree-toggle.active {
+  background: var(--m-stone-2);
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .file-list-body {
+  padding: 4px 6px 8px;
+}
+:root[data-skin="moss"] .file-list-main.split .file-list-body {
+  padding-left: 6px;
+}
+:root[data-skin="moss"] .folder-tree {
+  padding: 0 0 6px 4px;
+}
+:root[data-skin="moss"] .tree-toolbar {
+  background: var(--m-bark);
+  border-bottom: 1px solid var(--m-rule-soft);
+  padding: 4px;
+}
+:root[data-skin="moss"] .tree-resizer {
+  border-left-color: var(--m-rule-soft);
+}
+:root[data-skin="moss"] .tree-resizer:hover {
+  border-left-color: var(--m-firefly);
+}
+:root[data-skin="moss"] .tree-row,
+:root[data-skin="moss"] .file-item {
+  min-height: 27px;
+  border-radius: 7px;
+}
+:root[data-skin="moss"] .tree-row:hover,
+:root[data-skin="moss"] .file-item:hover {
+  background: var(--m-stone);
+}
+:root[data-skin="moss"] .tree-row.selected,
+:root[data-skin="moss"] .file-item.selected {
+  background: var(--m-stone-2);
+}
+:root[data-skin="moss"] .tree-name {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .tree-row.has-changes .tree-name {
+  color: var(--m-ink);
+  font-weight: 500;
+}
+:root[data-skin="moss"] .tree-chevron,
+:root[data-skin="moss"] .tree-chevron-spacer,
+:root[data-skin="moss"] .tree-count {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .file-item {
+  gap: 8px;
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .file-item.selected .file-name {
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .file-name {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .file-dir {
+  color: var(--m-ink-3);
+}
+/* Буквенный статус — квадратная «семечка» в своём цвете */
+:root[data-skin="moss"] .state-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+/* Modified в лесной палитре — янтарь (как в макете), а не синий */
+/* Цвет — по data-state (inline style=color перекрывается только !important) */
+:root[data-skin="moss"] :is(.state-badge, .state-text, .state-filter)[data-state="modified"] {
+  color: var(--m-amber) !important;
+}
+:root[data-skin="moss"] :is(.state-badge, .state-text)[data-state="added"],
+:root[data-skin="moss"] .state-filter[data-state="staged"] {
+  color: var(--m-sprout) !important;
+}
+:root[data-skin="moss"] :is(.state-badge, .state-text)[data-state="deleted"],
+:root[data-skin="moss"] :is(.state-badge, .state-text, .state-filter)[data-state="conflicted"] {
+  color: var(--m-berry) !important;
+}
+:root[data-skin="moss"] :is(.state-badge, .state-text)[data-state="renamed"] {
+  color: var(--m-heather) !important;
+}
+:root[data-skin="moss"] :is(.state-badge, .state-text, .state-filter)[data-state="untracked"] {
+  color: var(--m-lichen) !important;
+}
+:root[data-skin="moss"] :is(.state-badge, .state-text)[data-state="unchanged"] {
+  color: var(--m-ink-3) !important;
+}
+/* Конфликт — заметная «ягода»: залитый бейдж */
+:root[data-skin="moss"] .state-badge[data-state="conflicted"] {
+  background: var(--m-berry-bg-2);
+}
+/* Удалённые файлы — имя зачёркнуто тонко, как опавший лист */
+:root[data-skin="moss"] .file-item[data-state="deleted"] .file-name {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--m-berry) 55%, transparent);
+}
+:root[data-skin="moss"] .file-item[data-state="unchanged"] .file-name {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .state-text {
+  font-size: 11px;
+}
+:root[data-skin="moss"] .staged-dot {
+  background: var(--m-sprout);
+  box-shadow: 0 0 0 2px var(--m-sprout-bg-2);
+}
+:root[data-skin="moss"] .staged-dot.partial {
+  background: var(--m-amber);
+  box-shadow: 0 0 0 2px var(--m-amber-bg);
+}
+:root[data-skin="moss"] .file-stats {
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .stat-add {
+  color: var(--m-sprout);
+}
+:root[data-skin="moss"] .stat-del {
+  color: var(--m-berry);
+}
+
+/* =====================================================================
+   Diff (unified и side-by-side)
+   ===================================================================== */
+:root[data-skin="moss"] .diff-view .panel-title-bar {
+  gap: 10px;
+}
+/* Вкладки Изменения | Git output — сегментный переключатель */
+:root[data-skin="moss"] .panel-tabs {
+  height: 30px;
+  margin-left: 0;
+  padding: 2px;
+  gap: 2px;
+  background: var(--m-stone);
+  border-radius: 8px;
+}
+:root[data-skin="moss"] .panel-tab {
+  height: 100%;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 6px;
+  color: var(--m-ink-3);
+  font-size: var(--font-size-xs);
+  font-weight: 700;
+  text-transform: none;
+  letter-spacing: 0;
+}
+:root[data-skin="moss"] .panel-tab:hover {
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .panel-tab.active {
+  background: var(--m-bark);
+  color: var(--m-ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+
+:root[data-skin="moss"] .diff-subheader {
+  background: var(--m-bark-2);
+  border-bottom: 1px solid var(--m-rule-soft);
+}
+:root[data-skin="moss"] .sub-divider,
+:root[data-skin="moss"] .diff-divider {
+  background: var(--m-rule-soft);
+}
+:root[data-skin="moss"] .side-label-text,
+:root[data-skin="moss"] .side-label {
+  color: var(--m-ink-3);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+:root[data-skin="moss"] .side-label {
+  background: var(--m-bark-2);
+  border-bottom-color: var(--m-rule-soft);
+}
+:root[data-skin="moss"] .diff-breadcrumb {
+  font-family: var(--font-mono);
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .diff-nav-btn {
+  border-radius: 6px;
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .diff-nav-btn:hover:not(:disabled) {
+  background: var(--m-stone);
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .hunk-counter {
+  color: var(--m-ink-3);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .sel-counter {
+  color: var(--m-firefly);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .diff-empty,
+:root[data-skin="moss"] .binary-note,
+:root[data-skin="moss"] .binary-sub {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .binary-view {
+  background: var(--m-bark);
+}
+
+:root[data-skin="moss"] .diff-side,
+:root[data-skin="moss"] .diff-panel,
+:root[data-skin="moss"] .diff-line-container {
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="moss"] .diff-side .line-content,
+:root[data-skin="moss"] .diff-panel .line-content,
+:root[data-skin="moss"] .diff-line-container .line-content {
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .line-no {
+  color: var(--m-ink-3);
+  opacity: 0.85;
+}
+:root[data-skin="moss"] .line-prefix {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .added .line-prefix {
+  color: var(--m-sprout);
+}
+:root[data-skin="moss"] .removed .line-prefix {
+  color: var(--m-berry);
+}
+:root[data-skin="moss"] .diff-line.added,
+:root[data-skin="moss"] .diff-line-container.added {
+  background: var(--diff-added-bg);
+}
+:root[data-skin="moss"] .diff-line.removed,
+:root[data-skin="moss"] .diff-line-container.removed {
+  background: var(--diff-removed-bg);
+}
+:root[data-skin="moss"] .diff-line.added .line-no,
+:root[data-skin="moss"] .diff-line-container.added .line-no {
+  color: var(--m-sprout);
+  opacity: 0.75;
+}
+:root[data-skin="moss"] .diff-line.removed .line-no,
+:root[data-skin="moss"] .diff-line-container.removed .line-no {
+  color: var(--m-berry);
+  opacity: 0.75;
+}
+/* Пустые строки на противоположной стороне — штриховка коры */
+:root[data-skin="moss"] .diff-line.placeholder-line,
+:root[data-skin="moss"] .diff-line.placeholder,
+:root[data-skin="moss"] .diff-line-container.placeholder {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--m-hatch) 5px 6px);
+}
+:root[data-skin="moss"] .word-diff.added {
+  background: var(--diff-word-added-bg);
+  border-radius: 3px;
+}
+:root[data-skin="moss"] .word-diff.removed {
+  background: var(--diff-word-removed-bg);
+  border-radius: 3px;
+}
+:root[data-skin="moss"] .hunk-header {
+  background: var(--m-bark-2);
+  color: var(--m-lichen);
+  border-top: 1px solid var(--m-rule-soft);
+  border-bottom: 1px solid var(--m-rule-soft);
+}
+/* Хунки слева (только текст) и справа (с кнопками) — одной высоты,
+   чтобы колонки side-by-side не разъезжались. */
+:root[data-skin="moss"] .diff-side .hunk-header {
+  display: flex;
+  align-items: center;
+  height: 26px;
+  padding: 0 8px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-skin="moss"] .hunk-btn {
+  height: 19px;
+  padding: 0 8px;
+  line-height: 17px;
+  border-radius: 6px;
+  border: 1px solid var(--m-rule);
+  background: transparent;
+  color: var(--m-ink-2);
+  font-family: var(--font-sans);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .hunk-btn:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--m-firefly);
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .hunk-btn.danger:hover:not(:disabled) {
+  background: var(--m-berry-bg);
+  border-color: var(--m-berry);
+  color: var(--m-berry);
+}
+/* Выбранные для частичного stage строки — свет светлячка */
+:root[data-skin="moss"] .diff-line.line-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--m-firefly);
+}
+:root[data-skin="moss"] .diff-line.added.line-selected {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--m-sprout-bg-2);
+}
+:root[data-skin="moss"] .diff-line.removed.line-selected {
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--m-berry-bg-2);
+}
+:root[data-skin="moss"] .diff-line.line-selected .line-no {
+  color: var(--m-firefly);
+  opacity: 1;
+  font-weight: 600;
+}
+
+/* Git output */
+:root[data-skin="moss"] .git-output-toolbar {
+  background: var(--m-bark-2);
+  border-bottom-color: var(--m-rule-soft);
+}
+:root[data-skin="moss"] .go-btn {
+  border-radius: 6px;
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .go-btn:hover:not(:disabled) {
+  background: var(--m-stone);
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .git-output-content {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .log-line.log-error {
+  color: var(--m-berry);
+}
+:root[data-skin="moss"] .git-output-empty {
+  color: var(--m-ink-3);
+}
+
+/* =====================================================================
+   Строка состояния — «корневище» прямо на подстилке
+   ===================================================================== */
+:root[data-skin="moss"] .statusbar {
+  padding: 0 12px;
+  gap: 6px;
+  background: transparent;
+  color: var(--m-ink-2);
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="moss"] .branch-indicator,
+:root[data-skin="moss"] .sync-indicator {
+  padding: 0 8px;
+  border-radius: 6px;
+  height: 24px;
+}
+:root[data-skin="moss"] .branch-indicator .codicon {
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .statusbar .branch-name {
+  color: var(--m-ink);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .statusbar .behind {
+  color: var(--m-lichen);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .statusbar .ahead {
+  color: var(--m-amber);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .status-message {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .git-output-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--m-rule);
+  border-radius: 6px;
+  color: var(--m-ink-2);
+  opacity: 1;
+}
+:root[data-skin="moss"] .git-output-btn:hover,
+:root[data-skin="moss"] .git-output-btn.active {
+  border-color: var(--m-firefly);
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .conflict-reopen {
+  height: 22px;
+  margin-right: 6px;
+  border-radius: 6px;
+  color: var(--m-amber);
+  font-weight: 700;
+}
+
+/* =====================================================================
+   Тосты
+   ===================================================================== */
+:root[data-skin="moss"] .toast {
+  gap: 11px;
+  padding: 13px 13px 12px;
+  background: var(--m-bark-2);
+  border: 1px solid var(--m-rule);
+  border-radius: 16px 16px 16px 6px;
+  box-shadow: var(--m-shadow);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .toast-avatar {
+  width: 32px;
+  height: 32px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--toast-color) 17%, transparent);
+  color: var(--toast-color);
+}
+:root[data-skin="moss"] .toast-avatar svg {
+  width: 17px;
+  height: 17px;
+}
+:root[data-skin="moss"] .toast-info .toast-avatar {
+  --toast-color: var(--m-lichen);
+}
+:root[data-skin="moss"] .toast-success .toast-avatar {
+  --toast-color: var(--m-sprout);
+}
+:root[data-skin="moss"] .toast-warning .toast-avatar {
+  --toast-color: var(--m-amber);
+}
+:root[data-skin="moss"] .toast-error .toast-avatar {
+  --toast-color: var(--m-berry);
+}
+:root[data-skin="moss"] .toast-title {
+  padding-top: 5px;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+}
+:root[data-skin="moss"] .toast-text {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .toast-close {
+  border-radius: 7px;
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .toast-close:hover:not(:disabled) {
+  background: var(--m-stone);
+  color: var(--m-ink);
+}
+/* Решения — блоки-кнопки как в Sync Assistant макета: рекомендованное
+   залито светом светлячка, остальные — контурные. */
+:root[data-skin="moss"] .toast-actions {
+  gap: 6px;
+  margin: 8px 0 0;
+}
+:root[data-skin="moss"] .toast-btn {
+  min-height: 30px;
+  padding: 5px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--m-firefly);
+  background: var(--m-firefly);
+  color: var(--m-firefly-ink);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .toast-btn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--m-firefly) 86%, var(--m-ink));
+}
+:root[data-skin="moss"] .toast-btn.muted {
+  background: transparent;
+  border-color: var(--m-rule);
+  color: var(--m-ink);
+  font-weight: 600;
+}
+:root[data-skin="moss"] .toast-btn.muted:hover:not(:disabled) {
+  background: var(--m-stone);
+  border-color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .toast-btn.danger {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--m-berry) 55%, transparent);
+  color: var(--m-berry);
+}
+:root[data-skin="moss"] .toast-btn.danger:hover:not(:disabled) {
+  background: var(--m-berry-bg);
+  border-color: var(--m-berry);
+}
+/* Sync Assistant: решения — двухстрочные блоки «действие + пояснение»
+   столбиком на всю ширину; рекомендованное залито светом светлячка. */
+:root[data-skin="moss"] .toast-actions:has(.toast-btn-detail) {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 6px;
+}
+:root[data-skin="moss"] .toast-btn:has(.toast-btn-detail) {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+  padding: 8px 11px;
+  border-radius: 10px;
+  text-align: left;
+}
+:root[data-skin="moss"] .toast-btn-label {
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+:root[data-skin="moss"] .toast-btn-detail {
+  /* Пояснение показываем целиком: у опасных решений (force-with-lease) оно важно. */
+  display: block;
+  color: var(--m-ink-3);
+  font-size: 11.5px;
+  font-weight: 400;
+  line-height: 1.4;
+}
+:root[data-skin="moss"] .toast-btn.recommended {
+  background: var(--m-firefly);
+  border-color: var(--m-firefly);
+  color: var(--m-firefly-ink);
+}
+:root[data-skin="moss"] .toast-btn.recommended:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--m-firefly) 88%, var(--m-ink));
+}
+:root[data-skin="moss"] .toast-btn.recommended .toast-btn-detail {
+  color: var(--m-firefly-ink);
+  opacity: 0.78;
+}
+:root[data-skin="moss"] .toast-btn.danger .toast-btn-detail {
+  color: color-mix(in srgb, var(--m-berry) 75%, var(--m-ink-2));
+}
+
+/* Кнопки внутри списка конфликтов — компактные контурные */
+:root[data-skin="moss"] .cf-btns {
+  gap: 4px;
+  margin: 2px 0 0;
+}
+:root[data-skin="moss"] .cf-btns .toast-btn:not(.danger) {
+  min-height: 24px;
+  padding: 2px 8px;
+  background: transparent;
+  border-color: var(--m-rule);
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .cf-btns .toast-btn:not(.danger):hover:not(:disabled) {
+  border-color: var(--m-firefly);
+  color: var(--m-firefly);
+  background: transparent;
+}
+:root[data-skin="moss"] .conflict-file {
+  border-top-color: var(--m-rule-soft);
+}
+:root[data-skin="moss"] .update-error {
+  color: var(--m-berry);
+}
+
+/* =====================================================================
+   Диалоги
+   ===================================================================== */
+:root[data-skin="moss"] .modal-overlay {
+  background: var(--m-scrim);
+}
+:root[data-skin="moss"] .modal-dialog {
+  background: var(--m-bark-2);
+  border: 1px solid var(--m-rule);
+  border-radius: 16px;
+  box-shadow: var(--m-shadow);
+  overflow: hidden;
+}
+:root[data-skin="moss"] .dialog-header {
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--m-rule-soft);
+}
+:root[data-skin="moss"] .dialog-header h3 {
+  font-size: calc(var(--font-size) + 1px);
+  font-weight: 800;
+  letter-spacing: -0.005em;
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .close-btn {
+  border-radius: 7px;
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .close-btn:hover {
+  background: var(--m-stone);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .dialog-body {
+  padding: 16px;
+}
+:root[data-skin="moss"] .dialog-footer {
+  padding: 12px 16px 14px;
+  border-top: 1px solid var(--m-rule-soft);
+  background: color-mix(in srgb, var(--m-bark) 60%, transparent);
+}
+:root[data-skin="moss"] .form-label {
+  color: var(--m-ink-3);
+  font-weight: 600;
+}
+:root[data-skin="moss"] .form-input,
+:root[data-skin="moss"] .form-select {
+  border-radius: 9px;
+}
+:root[data-skin="moss"] .form-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2387937b' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+:root[data-skin="moss"] .form-select option,
+:root[data-skin="moss"] .vs-select option {
+  background: var(--m-bark-2);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] textarea {
+  border-radius: 9px;
+  line-height: 1.45;
+}
+:root[data-skin="moss"] .btn {
+  height: 30px;
+  padding: 0 14px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  font-weight: 700;
+}
+:root[data-skin="moss"] .btn-primary {
+  background: var(--m-firefly);
+  border-color: var(--m-firefly);
+  color: var(--m-firefly-ink);
+}
+:root[data-skin="moss"] .btn-primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--m-firefly) 86%, var(--m-ink));
+}
+:root[data-skin="moss"] .btn-secondary {
+  background: transparent;
+  border-color: var(--m-rule);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .btn-secondary:hover:not(:disabled) {
+  background: var(--m-stone);
+  border-color: var(--m-ink-3);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .btn-accent {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--m-firefly) 60%, transparent);
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .btn-accent:hover:not(:disabled) {
+  background: var(--m-firefly-glow);
+  opacity: 1;
+}
+:root[data-skin="moss"] .btn-danger {
+  background: var(--m-berry);
+  border-color: var(--m-berry);
+  color: var(--m-bark);
+}
+:root[data-skin="moss"] .btn-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--m-berry) 86%, var(--m-ink));
+  opacity: 1;
+}
+:root[data-skin="moss"] .checkbox-label {
+  color: var(--m-ink-2);
+}
+
+/* Таблицы файлов в диалогах (Commit, Discard, Stash…) */
+:root[data-skin="moss"] .file-table {
+  border-color: var(--m-rule-soft);
+  border-radius: 10px;
+  background: var(--m-bark);
+}
+:root[data-skin="moss"] .file-table-header {
+  background: transparent;
+  border-bottom-color: var(--m-rule-soft);
+  color: var(--m-ink-3);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:root[data-skin="moss"] .file-row {
+  border-radius: 6px;
+}
+:root[data-skin="moss"] .file-row:hover {
+  background: var(--m-stone);
+}
+:root[data-skin="moss"] .dialog-subhint,
+:root[data-skin="moss"] .col-dir {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .message-indicator.warning {
+  color: var(--m-amber);
+}
+:root[data-skin="moss"] .message-indicator.error {
+  color: var(--m-berry);
+}
+
+/* =====================================================================
+   Окно параметров (SettingsDialog, классы vs-*)
+   ===================================================================== */
+:root[data-skin="moss"] .vs-settings {
+  background: var(--m-bark);
+  border: 1px solid var(--m-rule);
+  border-radius: 16px;
+  box-shadow: var(--m-shadow);
+}
+:root[data-skin="moss"] .vs-titlebar {
+  height: 44px;
+  padding: 0 8px 0 14px;
+  background: var(--m-bark-2);
+  border-bottom: 1px solid var(--m-rule-soft);
+}
+:root[data-skin="moss"] .vs-title {
+  font-weight: 800;
+  font-size: calc(var(--font-size-sm) + 1px);
+}
+:root[data-skin="moss"] .vs-title svg {
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .vs-icon-btn {
+  border-radius: 7px;
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .vs-icon-btn:hover {
+  background: var(--m-stone);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .vs-icon-btn.close:hover {
+  background: var(--m-berry);
+  color: var(--m-bark);
+}
+:root[data-skin="moss"] .vs-search-row {
+  padding: 12px 16px 10px;
+  background: var(--m-bark);
+  border-bottom: 1px solid var(--m-rule-soft);
+}
+:root[data-skin="moss"] .vs-search {
+  height: 36px;
+  border-radius: 10px;
+  border: 1px solid var(--m-rule);
+  background: var(--m-stone);
+}
+:root[data-skin="moss"] .vs-search:focus-within {
+  border-color: var(--m-firefly);
+  box-shadow: 0 0 0 3px var(--m-firefly-glow);
+}
+:root[data-skin="moss"] .vs-search input,
+:root[data-skin="moss"] .vs-search input:focus {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+:root[data-skin="moss"] .vs-sidebar {
+  width: 220px;
+  padding: 10px 8px;
+  background: var(--m-bark);
+  border-right: 1px solid var(--m-rule-soft);
+}
+:root[data-skin="moss"] .vs-cat {
+  padding: 6px 10px;
+  margin-bottom: 1px;
+  border-radius: 8px;
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .vs-cat:hover {
+  background: var(--m-stone);
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .vs-cat.active {
+  background: var(--m-stone-2);
+  color: var(--m-ink);
+  font-weight: 700;
+}
+:root[data-skin="moss"] .vs-cat.active .chev {
+  color: var(--m-firefly);
+}
+:root[data-skin="moss"] .vs-content {
+  background: var(--m-bark);
+}
+:root[data-skin="moss"] .vs-section-title {
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--m-ink);
+  border-bottom-color: var(--m-rule-soft);
+}
+:root[data-skin="moss"] .vs-setting-label {
+  font-weight: 700;
+  color: var(--m-ink);
+}
+:root[data-skin="moss"] .vs-setting-desc {
+  color: var(--m-ink-2);
+}
+:root[data-skin="moss"] .vs-setting-note,
+:root[data-skin="moss"] .vs-empty {
+  color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .vs-select {
+  height: 34px;
+  border-radius: 9px;
+  background-color: var(--m-stone);
+  border: 1px solid var(--m-rule);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%2387937b' stroke-width='1.5' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+:root[data-skin="moss"] .vs-select:hover {
+  border-color: var(--m-ink-3);
+}
+:root[data-skin="moss"] .skin-card {
+  padding: 8px 8px 10px;
+  border-radius: 14px 14px 14px 5px;
+  border: 1px solid var(--m-rule);
+  background: var(--m-bark-2);
+}
+:root[data-skin="moss"] .skin-card:hover {
+  border-color: var(--m-ink-3);
+  background: var(--m-stone);
+}
+:root[data-skin="moss"] .skin-card.active {
+  border-color: var(--m-firefly);
+  box-shadow: 0 0 0 3px var(--m-firefly-glow);
+}
+:root[data-skin="moss"] .skin-preview {
+  border-radius: 9px;
+  border-color: var(--m-rule-soft);
+}
+:root[data-skin="moss"] .skin-name {
+  font-weight: 800;
+}
+:root[data-skin="moss"] .skin-desc {
+  color: var(--m-ink-3);
+}
+
+/* =====================================================================
+   Движение: только мягкие переходы; при reduced-motion — без них
+   ===================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="moss"] *,
+  :root[data-skin="moss"] *::before,
+  :root[data-skin="moss"] *::after {
+    transition: none !important;
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}

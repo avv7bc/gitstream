@@ -1,0 +1,429 @@
+/* Скин «fjord»: островная раскладка поверх ClassicLayout, тулбар,
+   строка состояния. */
+
+/* ---------- каркас ---------- */
+:root[data-skin="fjord"] .app-body {
+  padding: var(--fj-gap) var(--fj-pad-x) 0;
+  background: transparent;
+}
+
+/* Контейнеры раскладки — прозрачные, без собственных границ. */
+:root[data-skin="fjord"] .left-sidebar,
+:root[data-skin="fjord"] .main-area,
+:root[data-skin="fjord"] .top-row,
+:root[data-skin="fjord"] .right-pane,
+:root[data-skin="fjord"] .bottom-row {
+  background: transparent;
+  border: none;
+  /* visible — чтобы тени островов не обрезались; min-*: 0 возвращает
+     flex-элементам сжимаемость, которую давал overflow: hidden. */
+  overflow: visible;
+  min-height: 0;
+}
+:root[data-skin="fjord"] .branches-section,
+:root[data-skin="fjord"] .files-pane {
+  border-top: none;
+}
+
+/* Острова. Матовое стекло рисуется псевдоэлементом: backdrop-filter на самой
+   панели сделал бы её containing block для position:fixed потомков. */
+:root[data-skin="fjord"] .repos-section,
+:root[data-skin="fjord"] .branches-section,
+:root[data-skin="fjord"] .graph-pane,
+:root[data-skin="fjord"] .details-pane,
+:root[data-skin="fjord"] .files-pane,
+:root[data-skin="fjord"] .diff-pane {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--fj-edge);
+  border-radius: var(--fj-r-island);
+  box-shadow: var(--fj-shadow);
+  background: transparent;
+}
+:root[data-skin="fjord"] .repos-section::before,
+:root[data-skin="fjord"] .branches-section::before,
+:root[data-skin="fjord"] .graph-pane::before,
+:root[data-skin="fjord"] .details-pane::before,
+:root[data-skin="fjord"] .files-pane::before,
+:root[data-skin="fjord"] .diff-pane::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--fj-glass);
+  -webkit-backdrop-filter: var(--fj-blur);
+  backdrop-filter: var(--fj-blur);
+  pointer-events: none;
+}
+
+/* ---------- зазоры вместо ручек ресайза ---------- */
+:root[data-skin="fjord"] .resize-handle-v,
+:root[data-skin="fjord"] .resize-handle-h {
+  background: transparent;
+}
+:root[data-skin="fjord"] .resize-handle-v {
+  width: var(--fj-gap);
+}
+:root[data-skin="fjord"] .resize-handle-h {
+  height: var(--fj-gap);
+}
+/* Пилюля-хват по центру зазора: едва видна, на hover — акцент. */
+:root[data-skin="fjord"] .resize-handle-v::after,
+:root[data-skin="fjord"] .resize-handle-h::after {
+  inset: auto;
+  top: 50%;
+  left: 50%;
+  border-radius: 3px;
+  background: var(--fj-edge);
+  transform: translate(-50%, -50%);
+  transition: background 0.15s, width 0.15s, height 0.15s;
+}
+:root[data-skin="fjord"] .resize-handle-v::after {
+  width: 3px;
+  height: 34px;
+}
+:root[data-skin="fjord"] .resize-handle-h::after {
+  width: 34px;
+  height: 3px;
+}
+:root[data-skin="fjord"] .resize-handle-v:hover,
+:root[data-skin="fjord"] .resize-handle-h:hover {
+  background: transparent;
+}
+:root[data-skin="fjord"] .resize-handle-v:hover::after,
+:root[data-skin="fjord"] .resize-handle-v:active::after {
+  background: var(--accent);
+  height: 56px;
+}
+:root[data-skin="fjord"] .resize-handle-h:hover::after,
+:root[data-skin="fjord"] .resize-handle-h:active::after {
+  background: var(--accent);
+  width: 56px;
+}
+
+/* ---------- тулбар: парящая полоса ---------- */
+:root[data-skin="fjord"] .toolbar {
+  z-index: 3;
+  flex-shrink: 0;
+  height: var(--toolbar-height);
+  margin: 12px var(--fj-pad-x) 0;
+  padding: 0 7px 0 14px;
+  gap: 4px;
+  background: var(--fj-glass);
+  border: 1px solid var(--fj-edge);
+  border-bottom: 1px solid var(--fj-edge);
+  border-radius: 16px;
+  box-shadow: var(--fj-shadow);
+}
+
+/* Бренд (.toolbar-brand из AppToolbar): значок-фьорд маской + имя. */
+:root[data-skin="fjord"] .toolbar .toolbar-brand {
+  display: flex;
+  gap: 8px;
+  margin-right: 10px;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-brand-mark {
+  width: 22px;
+  height: 22px;
+  background: var(--accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 18l6-8 4 5 3-4 7 7'/%3E%3Cpath d='M2 21h20'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 18l6-8 4 5 3-4 7 7'/%3E%3Cpath d='M2 21h20'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-brand-name {
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* Меню Menu▾ / Local▾ / Branch▾ — «чипы» с рамкой, как селекторы макета. */
+:root[data-skin="fjord"] .toolbar .toolbar-btn {
+  height: 32px;
+  padding: 0 10px;
+  gap: 7px;
+  border: 1px solid var(--fj-edge);
+  border-radius: var(--fj-r-md);
+  background: var(--fj-glass-hi);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 650;
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn > svg:first-child {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn:hover:not(:disabled) {
+  background: var(--fj-accent-2);
+  border-color: var(--fj-edge-2);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn:active:not(:disabled) {
+  background: var(--fj-accent-3);
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn.icon-only {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+  border-color: transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  opacity: 1;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn.icon-only > svg:first-child {
+  color: currentColor;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn.icon-only:hover:not(:disabled) {
+  background: var(--fj-accent-2);
+  color: var(--text-primary);
+}
+
+/* Fetch / Pull / Push — плоские кнопки; входящие с бирюзовой иконкой,
+   исходящий Push — с лососевой (как незапушенные коммиты). */
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action,
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-green,
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-red {
+  height: 32px;
+  padding: 0 12px;
+  gap: 7px;
+  border: 1px solid transparent;
+  border-radius: var(--fj-r-md);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.fetch-split {
+  padding-left: 10px;
+  padding-right: 24px;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-green > svg {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-red > svg {
+  color: var(--unpushed);
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-green:hover:not(:disabled),
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-red:hover:not(:disabled) {
+  background: var(--fj-accent-2);
+  border-color: var(--fj-edge-2);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-red:hover:not(:disabled) {
+  background: var(--fj-salmon-2);
+}
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action:active:not(:disabled) {
+  transform: translateY(1px);
+}
+:root[data-skin="fjord"] .toolbar .fetch-caret {
+  right: 5px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .toolbar .fetch-caret:hover {
+  background: var(--fj-glass-hi-2);
+  color: var(--text-primary);
+}
+/* Подсказка горячей клавиши под Pull/Push */
+:root[data-skin="fjord"] .toolbar .toolbar-btn-action[data-shortcut]::after {
+  top: calc(100% + 8px);
+  padding: 3px 7px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: 6px;
+  background: var(--bg-tooltip);
+  color: var(--text-secondary);
+  font: 500 10.5px/1.2 var(--font-mono);
+  box-shadow: 0 6px 18px rgba(3, 10, 16, 0.25);
+}
+
+/* Выпадающие меню тулбара — матовые карточки */
+:root[data-skin="fjord"] .toolbar .dropdown-menu {
+  top: calc(100% + 8px);
+  min-width: 200px;
+  padding: 6px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: var(--radius-lg);
+  background: var(--fj-glass-2);
+  -webkit-backdrop-filter: var(--fj-blur);
+  backdrop-filter: var(--fj-blur);
+  box-shadow: var(--fj-shadow-pop);
+}
+:root[data-skin="fjord"] .toolbar .dropdown-item {
+  gap: 10px;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: var(--fj-r-sm);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root[data-skin="fjord"] .toolbar .dropdown-item > svg {
+  color: var(--text-muted);
+}
+:root[data-skin="fjord"] .toolbar .dropdown-item:hover:not(:disabled) {
+  background: var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .toolbar .dropdown-item:hover:not(:disabled) > svg {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .toolbar .dropdown-item:disabled {
+  opacity: 0.45;
+}
+:root[data-skin="fjord"] .toolbar .dropdown-shortcut {
+  padding: 2px 5px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: 5px;
+  color: var(--text-muted);
+  font: 500 10.5px/1 var(--font-mono);
+  opacity: 1;
+}
+:root[data-skin="fjord"] .toolbar .dropdown-separator {
+  margin: 5px 6px;
+  background: var(--fj-edge);
+}
+
+/* ---------- адаптивный тулбар ----------
+   В общем стиле группа Fetch/Pull/Push центрируется абсолютно и на узком окне
+   наезжает на Branch▾. Здесь она стоит в потоке между распорками, поэтому
+   никогда не перекрывает соседей. Центровка — несимметричной базой правой
+   распорки: --fj-tb-skew ≈ (ширина левой части тулбара) − (правой) + сдвиг
+   на 24px влево, как в общем стиле. Хватает места — группа ровно по центру;
+   не хватает — правая распорка сжимается, и группа уходит вправо, но не
+   ближе ~20px к Branch▾. Ступени: имя бренда, отступы, затем подписи. */
+:root[data-skin="fjord"] .toolbar {
+  --fj-tb-skew: 438px;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-group-center {
+  position: static;
+  transform: none;
+  flex-shrink: 0;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-spacer {
+  flex: 1 1 0;
+  min-width: 16px;
+}
+:root[data-skin="fjord"] .toolbar .toolbar-group-center + .toolbar-spacer {
+  flex: 1 1 var(--fj-tb-skew);
+  min-width: 12px;
+}
+@media (max-width: 1180px) {
+  :root[data-skin="fjord"] .toolbar {
+    --fj-tb-skew: 360px;
+  }
+  :root[data-skin="fjord"] .toolbar .toolbar-brand-name {
+    display: none;
+  }
+}
+@media (max-width: 1100px) {
+  :root[data-skin="fjord"] .toolbar {
+    --fj-tb-skew: 329px;
+    margin-top: 10px;
+    padding: 0 5px 0 10px;
+    gap: 3px;
+  }
+  :root[data-skin="fjord"] .toolbar .toolbar-brand {
+    margin-right: 4px;
+  }
+  :root[data-skin="fjord"] .toolbar .toolbar-btn {
+    padding: 0 8px;
+    gap: 5px;
+  }
+  :root[data-skin="fjord"] .toolbar .toolbar-btn.icon-only {
+    width: 30px;
+    padding: 0;
+  }
+  :root[data-skin="fjord"] .toolbar .toolbar-btn-action,
+  :root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-green,
+  :root[data-skin="fjord"] .toolbar .toolbar-btn-action.action-red {
+    min-width: 0;
+    padding: 0 9px;
+    gap: 5px;
+  }
+  :root[data-skin="fjord"] .toolbar .toolbar-btn-action.fetch-split {
+    padding-left: 8px;
+    padding-right: 22px;
+  }
+}
+@media (max-height: 760px) {
+  :root[data-skin="fjord"] .toolbar {
+    margin-top: 8px;
+  }
+}
+/* Совсем узко: бренд уходит, у кнопок остаются только иконки (подпись —
+   в title у меню и Fetch; Pull/Push узнаются по стрелкам и подсказке). */
+@media (max-width: 900px) {
+  :root[data-skin="fjord"] .toolbar .toolbar-brand {
+    display: none;
+  }
+  :root[data-skin="fjord"] .toolbar .toolbar-btn > span,
+  :root[data-skin="fjord"] .toolbar .toolbar-btn-action > span:not(.fetch-caret) {
+    display: none;
+  }
+}
+
+/* ---------- строка состояния: лежит прямо на тумане ---------- */
+:root[data-skin="fjord"] .statusbar {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  height: var(--statusbar-height);
+  margin: 0 var(--fj-pad-x);
+  padding: 0 2px;
+  gap: 6px;
+  background: transparent;
+  color: var(--statusbar-fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .statusbar .branch-indicator,
+:root[data-skin="fjord"] .statusbar .sync-indicator,
+:root[data-skin="fjord"] .statusbar .git-output-btn {
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 7px;
+}
+:root[data-skin="fjord"] .statusbar .branch-indicator {
+  gap: 6px;
+  color: var(--statusbar-fg);
+}
+:root[data-skin="fjord"] .statusbar .branch-indicator .codicon {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .statusbar .branch-name {
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .statusbar .sync-indicator {
+  gap: 4px;
+  color: var(--statusbar-fg-muted);
+}
+:root[data-skin="fjord"] .statusbar .sync-indicator .ahead {
+  color: var(--unpushed);
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .statusbar .sync-indicator .behind {
+  color: var(--accent);
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .statusbar .git-output-btn {
+  color: var(--statusbar-fg-muted);
+  opacity: 1;
+}
+:root[data-skin="fjord"] .statusbar .git-output-btn:hover,
+:root[data-skin="fjord"] .statusbar .git-output-btn.active {
+  background: var(--statusbar-hover);
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .statusbar .status-message {
+  color: var(--statusbar-fg-muted);
+}
+:root[data-skin="fjord"] .statusbar .status-message.clickable:hover {
+  color: var(--statusbar-fg);
+}
+:root[data-skin="fjord"] .statusbar .conflict-reopen {
+  height: 22px;
+  border-radius: 7px;
+  color: var(--unpushed);
+  font-weight: 700;
+}

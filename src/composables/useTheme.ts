@@ -1,4 +1,5 @@
 import { ref, watch } from "vue";
+import { useSkin } from "@/composables/useSkin";
 
 export type ThemeMode = "system" | "light" | "dark" | "material" | "materiallight" | "smartgit" | "catppuccin" | "latte" | "solarized" | "githublight" | "dracula" | "sublime" | "github";
 
@@ -17,8 +18,14 @@ function resolve(m: ThemeMode): "light" | "dark" | "material" | "materiallight" 
   return m;
 }
 
+const { isDefaultSkin, resolvedVariant } = useSkin();
+
+// Темы работают только в скине Default. В остальных скинах палитру задаёт сам
+// скин, а data-theme ставится в базовый light/dark по варианту скина — чтобы
+// правила, завязанные на тёмную/светлую тему (например, mark.hl), совпадали.
 function apply() {
-  document.documentElement.setAttribute("data-theme", resolve(mode.value));
+  const theme = isDefaultSkin.value ? resolve(mode.value) : resolvedVariant.value;
+  document.documentElement.setAttribute("data-theme", theme);
 }
 
 apply();
@@ -27,6 +34,8 @@ watch(mode, (m) => {
   localStorage.setItem(STORAGE_KEY, m);
   apply();
 });
+
+watch([isDefaultSkin, resolvedVariant], () => apply());
 
 mediaQuery.addEventListener("change", () => {
   if (mode.value === "system") apply();

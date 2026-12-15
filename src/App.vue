@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted, onUnmounted, provide } from "vue";
 import AppToolbar from "./components/AppToolbar.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
@@ -51,8 +51,10 @@ import { useAuth } from "./composables/useAuth";
 import { useI18n } from "./composables/useI18n";
 import { useSync } from "./composables/useSync";
 import { toggleLog, logError, logNotice } from "@/composables/useProgress";
+import { useSkin } from "@/composables/useSkin";
+import { LAYOUTS, GRAPH_API, LAYOUT_HOOKS, type LayoutAction } from "@/layouts";
 
-const { repoPath, openRepo, onRepoOpened, restoreLastRepo } = useRepo();
+const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo } = useRepo();
 const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
 const { refresh: refreshBranches, createTag, stashSave, branches, remotes } = useBranches();
 const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit } = useLog();
@@ -86,6 +88,9 @@ async function refreshAll() {
     refreshBranches(),
     refreshLog(),
     refreshConflicts(),
+    // HEAD и текущая ветка (StatusBar, Push-диалог) меняются после коммита и
+    // checkout — без этого repoInfo оставался от момента открытия репозитория.
+    refreshInfo().catch(() => undefined),
   ]);
 }
 
@@ -215,7 +220,7 @@ async function doReword(message: string) {
   } catch (e) {
     logError(String(e));
   } finally {
-    graphRef.value?.focus();
+    focusMain();
   }
 }
 
@@ -448,7 +453,10 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault();
     if (repoPath.value) handlePushRequest("origin", false);
   }
-  if ((e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey && e.code === "KeyP") {
+  // Alt+P — параметры в любом скине; Ctrl+P — тоже, кроме раскладки Focus,
+  // где Ctrl+P открывает её командную палитру.
+  if ((e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey && e.code === "KeyP"
+      && !(layout.value === "focus" && !e.altKey)) {
     e.preventDefault();
     showSettingsDialog.value = !showSettingsDialog.value;
   }
@@ -470,7 +478,7 @@ function onKeydown(e: KeyboardEvent) {
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "k" || e.key === "K" || e.code === "KeyK")) {
     e.preventDefault();
-    if (repoPath.value) showCommitDialog.value = true;
+    if (repoPath.value) requestCommit();
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "g" || e.key === "G" || e.code === "KeyG")) {
     e.preventDefault();
@@ -537,84 +545,52 @@ onUnmounted(() => {
   unlistenCloseRequested?.();
 });
 
-// --- Resizable panel sizes (persisted to localStorage) ---
-const LAYOUT_KEY = "gitstream-layout";
+// --- Раскладка панелей ---
+// Размеры панелей и ручки resize живут в компонентах раскладок (src/layouts).
+const { layout } = useSkin();
+const layoutComponent = computed(() => LAYOUTS[layout.value]);
+provide(GRAPH_API, {
+  openContextMenu: (oid, x, y) => graphRef.value?.openContextMenu(oid, x, y),
+  focus: () => graphRef.value?.focus(),
+});
 
-function loadLayout() {
-  try {
-    const raw = localStorage.getItem(LAYOUT_KEY);
-    if (raw) return JSON.parse(raw);
-  } catch { /* ignore */ }
-  return {};
+// Раскладка может перехватить запрос коммита и возврат фокуса своими
+// элементами (дорожки Workbench, река Riverline) — см. LAYOUT_HOOKS.
+let commitHandler: (() => boolean) | null = null;
+let focusHandler: (() => boolean) | null = null;
+provide(LAYOUT_HOOKS, {
+  setCommitHandler: (fn) => { commitHandler = fn; },
+  setFocusHandler: (fn) => { focusHandler = fn; },
+});
+
+
+/** Общий запрос коммита: раскладка может обработать его сама, иначе — диалог. */
+function requestCommit() {
+  if (commitHandler?.()) return;
+  showCommitDialog.value = true;
 }
 
-const saved = loadLayout();
-const sidebarWidth = ref<number>(saved.sidebarWidth ?? 220);
-const rightPaneWidth = ref<number>(saved.rightPaneWidth ?? 340);
-const topRowHeight = ref<number | null>(saved.topRowHeight ?? null);
-const detailsHeight = ref<number | null>(saved.detailsHeight ?? null);
-const reposHeight = ref<number | null>(saved.reposHeight ?? null);
-
-function saveLayout() {
-  localStorage.setItem(LAYOUT_KEY, JSON.stringify({
-    sidebarWidth: sidebarWidth.value,
-    rightPaneWidth: rightPaneWidth.value,
-    topRowHeight: topRowHeight.value,
-    detailsHeight: detailsHeight.value,
-    reposHeight: reposHeight.value,
-  }));
+/** Вернуть фокус на основную навигацию (граф или элемент раскладки). */
+function focusMain() {
+  if (focusHandler?.()) return;
+  graphRef.value?.focus();
 }
 
-const horizontalHandles = new Set(["sidebar", "right-pane"]);
-let dragging: string | null = null;
-let startPos = 0;
-let startSize = 0;
-
-function onMouseDown(e: MouseEvent, handle: string) {
-  dragging = handle;
-  startPos = horizontalHandles.has(handle) ? e.clientX : e.clientY;
-
-  if (handle === "sidebar") startSize = sidebarWidth.value;
-  else if (handle === "right-pane") startSize = rightPaneWidth.value;
-  else if (handle === "top-row") {
-    const el = document.querySelector(".top-row") as HTMLElement | null;
-    startSize = topRowHeight.value ?? (el ? el.offsetHeight : 400);
-  } else if (handle === "right-row") {
-    const el = document.querySelector(".details-pane") as HTMLElement | null;
-    startSize = detailsHeight.value ?? (el ? el.offsetHeight : 200);
-  } else if (handle === "repos") {
-    const el = document.querySelector(".repos-section") as HTMLElement | null;
-    startSize = reposHeight.value ?? (el ? el.offsetHeight : 180);
+function onLayoutAction(action: LayoutAction) {
+  switch (action) {
+    case "commit": requestCommit(); break;
+    case "discard": showDiscardDialog.value = true; break;
+    case "push": handlePushRequest("origin", false); break;
+    case "pull": openPullDialog(); break;
+    case "fetch": handleToolbarFetch(); break;
+    case "checkout": showCheckoutDialog.value = true; break;
+    case "stash": showStashSaveDialog.value = true; break;
+    case "create-branch": if (repoPath.value) branchPanelRef.value?.openCreateBranch(null); break;
+    case "create-tag": if (repoPath.value) openAddTag(null); break;
+    case "settings": showSettingsDialog.value = true; break;
+    case "stats": showStatsDialog.value = true; break;
+    case "refresh": void refreshAll(); break;
   }
-
-  document.addEventListener("mousemove", onMouseMove);
-  document.addEventListener("mouseup", onMouseUp);
-  document.body.style.cursor = horizontalHandles.has(handle) ? "col-resize" : "row-resize";
-  document.body.style.userSelect = "none";
-}
-
-function onMouseMove(e: MouseEvent) {
-  if (!dragging) return;
-  if (dragging === "sidebar") {
-    sidebarWidth.value = Math.max(120, startSize + (e.clientX - startPos));
-  } else if (dragging === "right-pane") {
-    rightPaneWidth.value = Math.max(180, startSize - (e.clientX - startPos));
-  } else if (dragging === "top-row") {
-    topRowHeight.value = Math.max(100, startSize + (e.clientY - startPos));
-  } else if (dragging === "right-row") {
-    detailsHeight.value = Math.max(60, startSize + (e.clientY - startPos));
-  } else if (dragging === "repos") {
-    reposHeight.value = Math.max(60, startSize + (e.clientY - startPos));
-  }
-}
-
-function onMouseUp() {
-  dragging = null;
-  document.removeEventListener("mousemove", onMouseMove);
-  document.removeEventListener("mouseup", onMouseUp);
-  document.body.style.cursor = "";
-  document.body.style.userSelect = "";
-  saveLayout();
 }
 </script>
 
@@ -622,7 +598,7 @@ function onMouseUp() {
   <div class="app-layout">
     <!-- Toolbar -->
     <AppToolbar
-      @commit="showCommitDialog = true"
+      @commit="requestCommit()"
       @push="handlePushRequest('origin', false)"
       @pull="openPullDialog()"
       @fetch="handleToolbarFetch"
@@ -638,78 +614,49 @@ function onMouseUp() {
       @recovery="showRecoveryDialog = !!repoPath"
     />
 
-    <!-- Main body -->
-    <div class="app-body">
-      <!-- LEFT SIDEBAR -->
-      <aside class="left-sidebar" :style="{ width: sidebarWidth + 'px' }">
-        <div
-          class="repos-section"
-          :style="reposHeight ? { flex: 'none', height: reposHeight + 'px' } : {}"
-        >
-          <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
-        </div>
-        <div class="resize-handle-h" @mousedown="onMouseDown($event, 'repos')" />
-        <div class="branches-section">
-          <BranchPanel
-            ref="branchPanelRef"
-            @checkout-remote="checkoutRemoteTarget = $event"
-            @checked-out="onBranchCheckedOut()"
-            @branches-changed="refreshAll()"
-            @tags-changed="refreshAll()"
-            @create-tag="openAddTag(null)"
-            @worktree-created="repositoriesPanelRef?.registerAndOpenWorktree($event)"
-            @worktree-removed="repositoriesPanelRef?.unregisterWorktree($event)"
-          />
-        </div>
-      </aside>
-
-      <div class="resize-handle-v" @mousedown="onMouseDown($event, 'sidebar')" />
-
-      <!-- CENTER + RIGHT -->
-      <div class="main-area">
-        <!-- TOP ROW: Graph | (Commit Details + Files) -->
-        <div
-          class="top-row"
-          :style="topRowHeight ? { flex: 'none', height: topRowHeight + 'px' } : {}"
-        >
-          <div class="graph-pane">
-            <CommitGraph
-              ref="graphRef"
-              @commit="showCommitDialog = true"
-              @discard="showDiscardDialog = true"
-              @create-tag="openAddTag($event)"
-              @changed="refreshAll()"
-              @squash="onSquash($event)"
-              @reword="onReword($event)"
-            />
-          </div>
-
-          <div class="resize-handle-v" @mousedown="onMouseDown($event, 'right-pane')" />
-
-          <div class="right-pane" :style="{ width: rightPaneWidth + 'px' }">
-            <div
-              class="details-pane"
-              :style="detailsHeight ? { flex: 'none', height: detailsHeight + 'px' } : {}"
-            >
-              <CommitDetails />
-            </div>
-            <div class="resize-handle-h" @mousedown="onMouseDown($event, 'right-row')" />
-            <div class="files-pane">
-              <FileList @commit="showCommitDialog = true" @stash-created="refreshAll()" />
-            </div>
-          </div>
-        </div>
-
-        <div class="resize-handle-h" @mousedown="onMouseDown($event, 'top-row')" />
-
-        <!-- BOTTOM ROW: Diff -->
-        <div class="bottom-row">
-          <div class="diff-pane">
-            <SideBySideDiffView />
-          </div>
-        </div>
-      </div>
-    </div>
+    <!-- Main body: раскладка панелей задаётся скином (src/layouts) -->
+    <component
+      :is="layoutComponent"
+      @commit="requestCommit()"
+      @discard="showDiscardDialog = true"
+      @action="onLayoutAction"
+    >
+      <template #repos>
+        <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
+      </template>
+      <template #branches>
+        <BranchPanel
+          ref="branchPanelRef"
+          @checkout-remote="checkoutRemoteTarget = $event"
+          @checked-out="onBranchCheckedOut()"
+          @branches-changed="refreshAll()"
+          @tags-changed="refreshAll()"
+          @create-tag="openAddTag(null)"
+          @worktree-created="repositoriesPanelRef?.registerAndOpenWorktree($event)"
+          @worktree-removed="repositoriesPanelRef?.unregisterWorktree($event)"
+        />
+      </template>
+      <template #graph>
+        <CommitGraph
+          ref="graphRef"
+          @commit="requestCommit()"
+          @discard="showDiscardDialog = true"
+          @create-tag="openAddTag($event)"
+          @changed="refreshAll()"
+          @squash="onSquash($event)"
+          @reword="onReword($event)"
+        />
+      </template>
+      <template #details>
+        <CommitDetails />
+      </template>
+      <template #files>
+        <FileList @commit="showCommitDialog = true" @stash-created="refreshAll()" />
+      </template>
+      <template #diff>
+        <SideBySideDiffView />
+      </template>
+    </component>
 
     <!-- Status Bar -->
     <StatusBar>
@@ -807,119 +754,5 @@ function onMouseUp() {
   flex-direction: column;
   height: 100vh;
   background: var(--bg-primary);
-}
-
-.app-body {
-  display: flex;
-  flex: 1;
-  overflow: hidden;
-}
-
-/* Left sidebar */
-.left-sidebar {
-  min-width: 120px;
-  display: flex;
-  flex-direction: column;
-  background: var(--bg-secondary);
-  border-right: 1px solid var(--border-subtle);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.repos-section {
-  flex: 1;
-  overflow: hidden;
-}
-
-.branches-section {
-  flex: 2;
-  overflow: hidden;
-  border-top: 1px solid var(--border-subtle);
-}
-
-/* Main area */
-.main-area {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-}
-
-/* Top row */
-.top-row {
-  flex: 1;
-  display: flex;
-  overflow: hidden;
-}
-
-.graph-pane {
-  flex: 1;
-  overflow: hidden;
-}
-
-/* Right pane: details + files stacked */
-.right-pane {
-  min-width: 180px;
-  display: flex;
-  flex-direction: column;
-  border-left: 1px solid var(--border-subtle);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.details-pane {
-  flex: 2;
-  overflow: hidden;
-}
-
-.files-pane {
-  flex: 3;
-  overflow: hidden;
-  border-top: 1px solid var(--border-subtle);
-}
-
-/* Bottom row */
-.bottom-row {
-  flex: 1;
-  display: flex;
-  overflow: hidden;
-}
-
-.diff-pane {
-  flex: 1;
-  overflow: hidden;
-}
-
-/* ---- Resize handles ---- */
-.resize-handle-v {
-  width: 4px;
-  cursor: col-resize;
-  flex-shrink: 0;
-  position: relative;
-  z-index: 10;
-}
-.resize-handle-v::after {
-  content: "";
-  position: absolute;
-  inset: 0 -2px;
-}
-.resize-handle-v:hover {
-  background: var(--accent);
-}
-
-.resize-handle-h {
-  height: 4px;
-  cursor: row-resize;
-  flex-shrink: 0;
-  position: relative;
-  z-index: 10;
-}
-.resize-handle-h::after {
-  content: "";
-  position: absolute;
-  inset: -2px 0;
-}
-.resize-handle-h:hover {
-  background: var(--accent);
 }
 </style>

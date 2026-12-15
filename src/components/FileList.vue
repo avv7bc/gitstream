@@ -280,15 +280,20 @@ let commitFilesSeq = 0;
 // уже выставлен (HMR, переоткрытие FileList). Без immediate watch ждёт
 // СМЕНЫ значения, и при стабильно выбранном коммите панель файлов остаётся
 // пустой до следующего клика по графу.
-watch(selectedCommit, async (oid) => {
-  selectedPaths.value = [];
-  anchorPath.value = null;
-  selectedDir.value = "";
-  // Любая смена выбора в графе (коммит→коммит, коммит→worktree, сброс)
-  // делает показанный дифф неактуальным — панель Changes пуста, пока
-  // пользователь не кликнет файл нового выбора.
-  selectedFile.value = null;
-  clearDiff();
+watch(selectedCommit, async (oid, prevOid) => {
+  // Первый (immediate) вызов — монтирование при уже выбранном коммите, например
+  // после смены скина с другой раскладкой: выбор файла и diff не сбрасываем.
+  const remount = prevOid === undefined;
+  if (!remount) {
+    selectedPaths.value = [];
+    anchorPath.value = null;
+    selectedDir.value = "";
+    // Любая смена выбора в графе (коммит→коммит, коммит→worktree, сброс)
+    // делает показанный дифф неактуальным — панель Changes пуста, пока
+    // пользователь не кликнет файл нового выбора.
+    selectedFile.value = null;
+    clearDiff();
+  }
   if (!oid || oid === "__worktree__" || !repoPath.value) {
     commitFilesSeq++;
     commitFiles.value = [];
@@ -719,6 +724,7 @@ function compareCommitFile(path: string) {
             v-for="f in stateFilterDefs"
             :key="f.key"
             class="state-filter"
+            :data-state="f.key"
             :class="{ active: stateFilters[f.key] }"
             :style="{ color: f.color }"
             :disabled="stateCounts[f.key] === 0"
@@ -791,6 +797,7 @@ function compareCommitFile(path: string) {
           v-for="file in dirFilteredFiles"
           :key="file.path"
           class="file-item"
+          :data-state="file.state"
           :class="{ selected: selectedPaths.includes(file.path) }"
           @click="selectFile(file.path, $event)"
           @dblclick="compareWorkingTreeFile(file.path)"
@@ -798,6 +805,7 @@ function compareCommitFile(path: string) {
         >
           <span
             class="state-badge"
+            :data-state="file.state"
             :style="{ color: stateIcons[file.state]?.color }"
             :title="file.state"
           >
@@ -819,6 +827,7 @@ function compareCommitFile(path: string) {
           <span class="file-dir" v-html="highlight(fileDir(file.path), fileFilter)" />
           <span
             class="state-text"
+            :data-state="file.state"
             :style="{ color: stateIcons[file.state]?.color }"
           >{{ stateText(file) }}</span>
         </div>
@@ -830,18 +839,21 @@ function compareCommitFile(path: string) {
           v-for="cf in dirFilteredCommitFiles"
           :key="cf.path"
           class="file-item"
+          :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
           :class="{ selected: selectedPaths.includes(cf.path) }"
           @click="selectCommitFile(cf.path, $event)"
           @dblclick="compareCommitFile(cf.path)"
         >
           <span
             class="state-badge"
+            :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
             :style="{ color: commitChangedPaths.has(cf.path) ? 'var(--blue)' : 'var(--text-muted)' }"
           >{{ commitChangedPaths.has(cf.path) ? 'M' : '·' }}</span>
           <span class="file-name" v-html="highlight(fileName(cf.path), fileFilter)" />
           <span class="file-dir" v-html="highlight(fileDir(cf.path), fileFilter)" />
           <span
             class="state-text"
+            :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
             :style="{ color: commitChangedPaths.has(cf.path) ? 'var(--blue)' : 'var(--text-muted)' }"
           >{{ commitChangedPaths.has(cf.path) ? i18n.files.stModified : i18n.files.stUnchanged }}</span>
           <span v-if="commitChangedPaths.has(cf.path)" class="file-stats">

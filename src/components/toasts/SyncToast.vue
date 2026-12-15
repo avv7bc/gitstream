@@ -52,11 +52,15 @@ async function onRemedy(r: Remedy) {
         v-for="r in situation.remedies"
         :key="r.id"
         class="toast-btn"
-        :class="{ danger: r.danger === 'danger', muted: !r.recommended && r.danger !== 'danger' }"
+        :class="{ danger: r.danger === 'danger', muted: !r.recommended && r.danger !== 'danger', recommended: r.recommended }"
         :disabled="busy"
         :title="remedyText(r).detail"
         @click="onRemedy(r)"
-      >{{ remedyText(r).label }}</button>
+      >
+        <span class="toast-btn-label">{{ remedyText(r).label }}</span>
+        <!-- Пояснение к решению: по умолчанию скрыто (оно в title), скины могут показать. -->
+        <small v-if="remedyText(r).detail" class="toast-btn-detail">{{ remedyText(r).detail }}</small>
+      </button>
     </template>
   </ToastCard>
 </template>

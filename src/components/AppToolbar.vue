@@ -140,6 +140,11 @@ function closeBranchMenu() {
 
 <template>
   <div class="toolbar">
+    <!-- Бренд: скрыт в Default, скины включают и оформляют его. -->
+    <div class="toolbar-brand" aria-hidden="true">
+      <span class="toolbar-brand-mark" />
+      <span class="toolbar-brand-name">GitStream</span>
+    </div>
     <div class="toolbar-group">
       <div class="menu-button-wrapper">
         <button class="toolbar-btn" @click="toggleRepoMenu" :title="i18n.toolbar.menu">
@@ -366,6 +371,14 @@ function closeBranchMenu() {
 </template>
 
 <style scoped>
+.toolbar-brand {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  user-select: none;
+}
+
 .toolbar {
   display: flex;
   align-items: center;

@@ -1,0 +1,8 @@
+/* Стили всех скинов. Каждый файл работает только под своим
+   :root[data-skin="<id>"], поэтому их можно подключать разом.
+   @font-face объявления ленивые: шрифт грузится, только когда используется. */
+@import "./fjord.css";
+@import "./focus.css";
+@import "./moss.css";
+@import "./riverline.css";
+@import "./workbench.css";

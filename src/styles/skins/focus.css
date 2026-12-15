@@ -1,0 +1,374 @@
+/* Скин «focus» — «командная палитра прежде всего».
+   Тёмный графит с единственным кобальтовым акцентом (и зеркальный светлый
+   вариант), тонкие бордеры, аккуратные микро-анимации, подсказки клавиш (kbd).
+   Все правила — только внутри :root[data-skin="focus"].
+   Контракт токенов и правила написания — src/styles/skins/README.md.
+
+   Файлы скина:
+   - focus.css (этот) — шрифты, токены обоих вариантов, общая база
+     (kbd, скроллбары, фокус-кольца, поля ввода, ручки ресайза);
+   - focus/panels.css — тулбар, панели, граф, детали, файлы, diff, статус-бар;
+   - focus/overlays.css — диалоги, параметры, тосты, меню, тултипы, Git output. */
+
+@import "@fontsource/geist/latin-400.css";
+@import "@fontsource/geist/latin-ext-400.css";
+@import "@fontsource/geist/cyrillic-400.css";
+@import "@fontsource/geist/latin-500.css";
+@import "@fontsource/geist/latin-ext-500.css";
+@import "@fontsource/geist/cyrillic-500.css";
+@import "@fontsource/geist/latin-600.css";
+@import "@fontsource/geist/latin-ext-600.css";
+@import "@fontsource/geist/cyrillic-600.css";
+@import "@fontsource/geist-mono/latin-400.css";
+@import "@fontsource/geist-mono/latin-ext-400.css";
+@import "@fontsource/geist-mono/cyrillic-400.css";
+@import "@fontsource/geist-mono/latin-500.css";
+@import "@fontsource/geist-mono/latin-ext-500.css";
+@import "@fontsource/geist-mono/cyrillic-500.css";
+@import "./focus/panels.css";
+@import "./focus/overlays.css";
+
+/* ------------------------------------------------------------------ */
+/* Шрифты, форма                                                       */
+/* ------------------------------------------------------------------ */
+:root[data-skin="focus"] {
+  --font-sans: "Geist", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, "JetBrains Mono", "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --radius: 6px;
+  --radius-lg: 10px;
+  --toolbar-height: 46px;
+  --statusbar-height: 26px;
+
+  /* Собственные токены скина (префикс --fx-) */
+  --fx-ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --fx-radius-sm: 5px;
+  --fx-radius-xl: 14px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Тёмный вариант — графит + кобальт                                   */
+/* ------------------------------------------------------------------ */
+:root[data-skin="focus"][data-skin-variant="dark"] {
+  color-scheme: dark;
+
+  --bg-primary: #121418;
+  --bg-secondary: #16191e;
+  --bg-tertiary: #1a1d23;
+  --bg-surface: #1b1f25;
+  --bg-hover: #1e2229;
+  --bg-active: #1b253a;
+
+  --text-primary: #e4e7eb;
+  --text-secondary: #a3aab4;
+  --text-muted: #80878f;
+
+  --border: #2f343c;
+  --border-subtle: #22262d;
+
+  --accent: #4a7dff;
+  --accent-hover: #6b95ff;
+
+  --green: #3fb27f;
+  --red: #ef6672;
+  --yellow: #e0a447;
+  --blue: #6f9bff;
+  --purple: #c48af5;
+  --teal: #2fbfa8;
+  --orange: #e8875a;
+
+  --unpushed: #4a7dff;
+
+  --diff-added-bg: rgba(63, 178, 127, 0.11);
+  --diff-added-line: rgba(63, 178, 127, 0.06);
+  --diff-removed-bg: rgba(239, 102, 114, 0.11);
+  --diff-removed-line: rgba(239, 102, 114, 0.06);
+  --diff-word-added-bg: rgba(63, 178, 127, 0.32);
+  --diff-word-removed-bg: rgba(239, 102, 114, 0.32);
+
+  --statusbar-bg: #16191e;
+  --statusbar-fg: #a3aab4;
+  --statusbar-fg-muted: #80878f;
+  --statusbar-hover: #22262d;
+
+  --lane-1: #4a7dff;
+  --lane-2: #e0a447;
+  --lane-3: #2fbfa8;
+  --lane-4: #c48af5;
+  --lane-5: #e88fb4;
+  --lane-6: #5bc0d6;
+
+  --bg-tooltip: #1b1f25;
+
+  /* --fx-* — палитра макета */
+  --fx-backdrop: #0a0b0d;
+  --fx-elev: #1b1f25;
+  --fx-raised: #16191e;
+  --fx-accent-hi: #86a8ff;
+  --fx-accent-fg: #ffffff;
+  --fx-accent-btn: #3a6df0;
+  --fx-accent-btn-hover: #4a7dff;
+  --fx-accent-soft: rgba(74, 125, 255, 0.14);
+  --fx-accent-soft-2: rgba(74, 125, 255, 0.22);
+  --fx-accent-line: rgba(74, 125, 255, 0.5);
+  --fx-add: #3fb27f;
+  --fx-add-soft: rgba(63, 178, 127, 0.12);
+  --fx-del: #ef6672;
+  --fx-del-soft: rgba(239, 102, 114, 0.12);
+  --fx-mod: #e0a447;
+  --fx-mod-soft: rgba(224, 164, 71, 0.14);
+  --fx-ren: #5bc0d6;
+  --fx-unt: #8b93a0;
+  --fx-scrim: rgba(5, 6, 8, 0.55);
+  --fx-shadow: 0 28px 64px -14px rgba(0, 0, 0, 0.65), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --fx-shadow-md: 0 12px 32px -8px rgba(0, 0, 0, 0.6), 0 1px 4px rgba(0, 0, 0, 0.3);
+  --fx-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --fx-sheet-shadow: 0 -24px 48px -28px rgba(0, 0, 0, 0.6);
+  --fx-scroll-thumb: #2c3138;
+  --fx-scroll-thumb-hover: #3b414b;
+  --fx-hl-bg: rgba(224, 164, 71, 0.3);
+}
+
+/* ------------------------------------------------------------------ */
+/* Светлый вариант — зеркальный                                        */
+/* ------------------------------------------------------------------ */
+:root[data-skin="focus"][data-skin-variant="light"] {
+  color-scheme: light;
+
+  --bg-primary: #fbfbfc;
+  --bg-secondary: #f4f5f7;
+  --bg-tertiary: #f0f2f4;
+  --bg-surface: #ffffff;
+  --bg-hover: #eceef2;
+  --bg-active: #e2e9fc;
+
+  --text-primary: #15181d;
+  --text-secondary: #4f5763;
+  --text-muted: #67707c;
+
+  --border: #d3d8de;
+  --border-subtle: #e3e6ea;
+
+  --accent: #2457e8;
+  --accent-hover: #1d49c9;
+
+  --green: #17855a;
+  --red: #cf3443;
+  --yellow: #a86c0c;
+  --blue: #2457e8;
+  --purple: #8a4fd6;
+  --teal: #0f8a78;
+  --orange: #b85a1e;
+
+  --unpushed: #2457e8;
+
+  --diff-added-bg: rgba(23, 133, 90, 0.1);
+  --diff-added-line: rgba(23, 133, 90, 0.05);
+  --diff-removed-bg: rgba(207, 52, 67, 0.09);
+  --diff-removed-line: rgba(207, 52, 67, 0.045);
+  --diff-word-added-bg: rgba(23, 133, 90, 0.26);
+  --diff-word-removed-bg: rgba(207, 52, 67, 0.24);
+
+  --statusbar-bg: #f4f5f7;
+  --statusbar-fg: #4f5763;
+  --statusbar-fg-muted: #67707c;
+  --statusbar-hover: #e6e9ed;
+
+  --lane-1: #2457e8;
+  --lane-2: #c98a1c;
+  --lane-3: #109b86;
+  --lane-4: #9b5de5;
+  --lane-5: #c94a7f;
+  --lane-6: #12809a;
+
+  --bg-tooltip: #ffffff;
+
+  --fx-backdrop: #dfe2e7;
+  --fx-elev: #ffffff;
+  --fx-raised: #f4f5f7;
+  --fx-accent-hi: #2457e8;
+  --fx-accent-fg: #ffffff;
+  --fx-accent-btn: #2457e8;
+  --fx-accent-btn-hover: #1d49c9;
+  --fx-accent-soft: rgba(36, 87, 232, 0.09);
+  --fx-accent-soft-2: rgba(36, 87, 232, 0.15);
+  --fx-accent-line: rgba(36, 87, 232, 0.42);
+  --fx-add: #17855a;
+  --fx-add-soft: rgba(23, 133, 90, 0.1);
+  --fx-del: #cf3443;
+  --fx-del-soft: rgba(207, 52, 67, 0.09);
+  --fx-mod: #a86c0c;
+  --fx-mod-soft: rgba(168, 108, 12, 0.12);
+  --fx-ren: #12809a;
+  --fx-unt: #6f7782;
+  --fx-scrim: rgba(30, 34, 40, 0.26);
+  --fx-shadow: 0 28px 64px -18px rgba(20, 24, 32, 0.3), 0 2px 8px rgba(20, 24, 32, 0.08);
+  --fx-shadow-md: 0 12px 28px -10px rgba(20, 24, 32, 0.22), 0 1px 3px rgba(20, 24, 32, 0.08);
+  --fx-shadow-sm: 0 1px 2px rgba(20, 24, 32, 0.12);
+  --fx-sheet-shadow: 0 -20px 40px -30px rgba(20, 24, 32, 0.25);
+  --fx-scroll-thumb: #d3d8de;
+  --fx-scroll-thumb-hover: #b9c0c9;
+  --fx-hl-bg: rgba(224, 164, 71, 0.32);
+}
+
+/* ------------------------------------------------------------------ */
+/* База                                                                */
+/* ------------------------------------------------------------------ */
+:root[data-skin="focus"] body,
+:root[data-skin="focus"] #app {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  font-feature-settings: "ss01" off;
+}
+
+:root[data-skin="focus"] ::selection {
+  background: var(--fx-accent-soft-2);
+}
+
+/* Подсказка клавиш — общий элемент скина (рейка, палитра, тулбар) */
+:root[data-skin="focus"] kbd,
+:root[data-skin="focus"] .fx-kbd {
+  display: inline-grid;
+  place-items: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 4px;
+  font: 500 10.5px/1 var(--font-mono);
+  color: var(--text-muted);
+  background: var(--fx-raised);
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+
+/* Скроллбары — тонкие, проявляются на наведении */
+:root[data-skin="focus"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-skin="focus"] ::-webkit-scrollbar-track {
+  background: transparent;
+}
+:root[data-skin="focus"] ::-webkit-scrollbar-thumb {
+  background: var(--fx-scroll-thumb);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+}
+:root[data-skin="focus"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--fx-scroll-thumb-hover);
+  background-clip: padding-box;
+}
+:root[data-skin="focus"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Фокус-кольца — только для клавиатурной навигации */
+:root[data-skin="focus"] :where(:focus-visible) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* Контейнеры, которые фокусируются программно (диалоги, списки с tabindex=-1),
+   кольцо не получают — как и в базовых стилях. */
+:root[data-skin="focus"] :where([tabindex="-1"], .modal-dialog):focus-visible {
+  outline: none;
+}
+:root[data-skin="focus"] input:focus-visible,
+:root[data-skin="focus"] textarea:focus-visible,
+:root[data-skin="focus"] select:focus-visible {
+  outline: none;
+}
+
+/* Поля ввода. :where() — низкая специфичность, чтобы собственные стили
+   компонентов (палитра, фильтры панелей) перекрывали базу. */
+:root[data-skin="focus"] :where(input),
+:root[data-skin="focus"] :where(textarea),
+:root[data-skin="focus"] :where(select) {
+  background: var(--fx-raised);
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  color: var(--text-primary);
+  transition: border-color 0.12s, box-shadow 0.12s, background 0.12s;
+}
+:root[data-skin="focus"][data-skin-variant="light"] :where(input),
+:root[data-skin="focus"][data-skin-variant="light"] :where(textarea),
+:root[data-skin="focus"][data-skin-variant="light"] :where(select) {
+  background: #ffffff;
+}
+:root[data-skin="focus"] :where(input:hover:not(:focus):not(:disabled)),
+:root[data-skin="focus"] :where(textarea:hover:not(:focus):not(:disabled)),
+:root[data-skin="focus"] :where(select:hover:not(:focus):not(:disabled)) {
+  border-color: var(--fx-scroll-thumb-hover);
+}
+:root[data-skin="focus"] :where(input:focus),
+:root[data-skin="focus"] :where(textarea:focus),
+:root[data-skin="focus"] :where(select:focus) {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--fx-accent-soft);
+}
+:root[data-skin="focus"] :where(input, textarea)::placeholder {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] :where(input:disabled),
+:root[data-skin="focus"] :where(textarea:disabled),
+:root[data-skin="focus"] :where(select:disabled) {
+  opacity: 0.55;
+}
+:root[data-skin="focus"] :where(input[type="checkbox"]),
+:root[data-skin="focus"] :where(input[type="radio"]) {
+  accent-color: var(--accent);
+  box-shadow: none;
+}
+
+/* Подсветка совпадений поиска */
+:root[data-skin="focus"] mark.hl {
+  background: var(--fx-hl-bg);
+  color: inherit;
+  border-radius: 3px;
+}
+
+/* Заголовок панели — «eyebrow» макета */
+:root[data-skin="focus"] .panel-title {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Ручки ресайза — невидимые, тонкая кобальтовая линия на наведении */
+:root[data-skin="focus"] .resize-handle-v,
+:root[data-skin="focus"] .resize-handle-h {
+  background: transparent;
+  transition: background 0.15s;
+}
+:root[data-skin="focus"] .resize-handle-v {
+  width: 1px;
+  background: var(--border-subtle);
+}
+:root[data-skin="focus"] .resize-handle-v::after {
+  inset: 0 -3px;
+}
+:root[data-skin="focus"] .resize-handle-h {
+  height: 1px;
+  background: var(--border-subtle);
+}
+:root[data-skin="focus"] .resize-handle-h::after {
+  inset: -3px 0;
+}
+:root[data-skin="focus"] .resize-handle-v:hover,
+:root[data-skin="focus"] .resize-handle-h:hover {
+  background: var(--fx-accent-line);
+}
+
+/* Анимации скина уважают prefers-reduced-motion */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="focus"] *,
+  :root[data-skin="focus"] *::before,
+  :root[data-skin="focus"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+  }
+}

@@ -1,0 +1,734 @@
+/* Скин «fjord»: содержимое островов — репозитории, ветки, граф коммитов,
+   детали коммита, список файлов. */
+
+/* ---------- заголовки панелей ---------- */
+:root[data-skin="fjord"] .panel-title-bar,
+:root[data-skin="fjord"] .file-list-header {
+  height: var(--fj-head-h);
+  min-height: var(--fj-head-h);
+  padding: 0 10px 0 16px;
+  background: transparent;
+  border-bottom: none;
+  flex-shrink: 0;
+}
+
+/* Поиск/фильтр в заголовках — поле с лупой */
+:root[data-skin="fjord"] .graph-filter,
+:root[data-skin="fjord"] .branch-panel .filter-input,
+:root[data-skin="fjord"] .file-filter-input {
+  height: 26px;
+  padding: 0 9px 0 27px;
+  border-radius: var(--fj-r-sm);
+  border-color: var(--fj-edge);
+  font-size: 12px;
+  font-weight: 500;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%237a92a3' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: 9px center;
+  background-size: 13px 13px;
+}
+:root[data-skin="fjord"] .graph-filter {
+  width: 210px;
+}
+@container (max-width: 520px) {
+  :root[data-skin="fjord"] .graph-filter {
+    width: 130px;
+  }
+}
+
+/* ---------- Repositories ---------- */
+:root[data-skin="fjord"] .repos-tree {
+  padding: 0 8px 8px;
+}
+:root[data-skin="fjord"] .repos-panel .tree-node {
+  gap: 8px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border-radius: var(--fj-r-sm);
+  font-weight: 550;
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.indented {
+  padding-left: 28px;
+}
+:root[data-skin="fjord"] .repos-panel .tree-node:hover {
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.selected {
+  background: var(--fj-glass-hi-2);
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.active {
+  background: var(--fj-accent-2);
+  box-shadow: none;
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.active.selected {
+  background: var(--fj-accent-3);
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.active .node-name {
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .repos-panel .repo-node .node-name {
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .repos-panel .repo-node:hover .node-name,
+:root[data-skin="fjord"] .repos-panel .tree-node.active .node-name {
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .repos-panel .folder-node .node-name {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .repos-panel .folder-icon {
+  color: var(--blue);
+}
+:root[data-skin="fjord"] .repos-panel .repo-icon {
+  color: var(--text-muted);
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.active .repo-icon {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .repos-panel .repo-icon.changes {
+  color: var(--yellow);
+}
+:root[data-skin="fjord"] .repos-panel .chevron {
+  color: var(--text-muted);
+}
+:root[data-skin="fjord"] .repos-panel .repo-branch,
+:root[data-skin="fjord"] .repos-panel .repo-incoming {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .repos-panel .repo-incoming {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .repos-panel .repo-fetch-error {
+  color: var(--red);
+}
+:root[data-skin="fjord"] .repos-panel .changes-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--yellow);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--yellow) 18%, transparent);
+}
+:root[data-skin="fjord"] .repos-panel .net-op.push {
+  color: var(--unpushed);
+}
+:root[data-skin="fjord"] .repos-panel .net-op.pull,
+:root[data-skin="fjord"] .repos-panel .net-op.fetch {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.drop-inside {
+  border-radius: var(--fj-r-sm);
+}
+
+/* ---------- Branches / Tags / Stashes / Remotes ---------- */
+:root[data-skin="fjord"] .branch-panel .panel-title-bar {
+  gap: 10px;
+}
+:root[data-skin="fjord"] .branch-panel .filter-input {
+  flex: 0 1 130px;
+  width: auto;
+  min-width: 64px;
+}
+:root[data-skin="fjord"] .branch-panel .sections {
+  padding: 0 8px 8px;
+}
+:root[data-skin="fjord"] .branch-panel .section {
+  margin-bottom: 4px;
+}
+:root[data-skin="fjord"] .branch-panel .section-header {
+  gap: 6px;
+  height: 30px;
+  padding: 0 8px;
+  border-radius: var(--fj-r-sm);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+}
+:root[data-skin="fjord"] .branch-panel .section-header:hover {
+  background: transparent;
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .branch-panel .section-count {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .branch-panel .section-action,
+:root[data-skin="fjord"] .branch-panel .section-add-btn {
+  width: 22px;
+  height: 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  border: 1px solid var(--fj-edge);
+  border-radius: 7px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+:root[data-skin="fjord"] .branch-panel .section-action:hover,
+:root[data-skin="fjord"] .branch-panel .section-add-btn:hover {
+  background: var(--fj-accent-2);
+  border-color: var(--fj-edge-2);
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .branch-panel .section-fetch-btn + .section-add-btn {
+  margin-left: 4px;
+}
+:root[data-skin="fjord"] .branch-panel .section-items {
+  padding: 0;
+}
+:root[data-skin="fjord"] .branch-panel .branch-item {
+  gap: 8px;
+  min-height: 28px;
+  padding: 4px 10px 4px 22px;
+  border-radius: var(--fj-r-sm);
+  color: var(--text-secondary);
+  font-weight: 550;
+}
+:root[data-skin="fjord"] .branch-panel .branch-item:hover {
+  background: var(--fj-glass-hi);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .branch-panel .branch-item.selected {
+  background: var(--fj-accent-2);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .branch-panel .branch-item.current {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .branch-panel .branch-item.current .bp-icon,
+:root[data-skin="fjord"] .branch-panel .branch-item.current .branch-arrow {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .branch-panel .bp-icon--branch,
+:root[data-skin="fjord"] .branch-panel .bp-icon--remote,
+:root[data-skin="fjord"] .branch-panel .bp-icon--tag {
+  color: var(--text-muted);
+}
+:root[data-skin="fjord"] .branch-panel .bp-icon--stash {
+  color: var(--purple);
+}
+:root[data-skin="fjord"] .branch-panel .ahead-badge,
+:root[data-skin="fjord"] .branch-panel .behind-badge,
+:root[data-skin="fjord"] .branch-panel .tag-sync-badge {
+  padding: 0 6px;
+  border-radius: 9px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 18px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .branch-panel .ahead-badge {
+  background: var(--fj-salmon-2);
+  color: var(--unpushed);
+}
+:root[data-skin="fjord"] .branch-panel .behind-badge {
+  background: var(--fj-accent-2);
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .branch-panel .tag-sync--diverged {
+  background: var(--fj-salmon-2);
+  color: var(--unpushed);
+}
+:root[data-skin="fjord"] .branch-panel .tag-sync--local_only {
+  background: color-mix(in srgb, var(--blue) 15%, transparent);
+  color: var(--blue);
+}
+:root[data-skin="fjord"] .branch-panel .tag-sync--remote_only {
+  background: var(--fj-accent-2);
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .branch-panel .stash-date,
+:root[data-skin="fjord"] .branch-panel .remote-url {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+}
+:root[data-skin="fjord"] .branch-panel .remote-url {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+:root[data-skin="fjord"] .worktree-delete-preview {
+  border-color: var(--fj-edge);
+  border-radius: var(--fj-r-md);
+  background: var(--fj-glass-hi);
+}
+
+/* ---------- Граф коммитов ---------- */
+:root[data-skin="fjord"] .commit-graph .panel-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-skin="fjord"] .graph-body {
+  padding: 0 0 8px;
+}
+:root[data-skin="fjord"] .graph-body:focus-visible {
+  outline: none;
+}
+:root[data-skin="fjord"] .graph-row {
+  margin: 0 6px;
+  padding: 0 10px 0 2px;
+  border-radius: var(--fj-r-sm);
+  color: var(--text-primary);
+  font-weight: 550;
+}
+:root[data-skin="fjord"] .graph-row:hover {
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .graph-row.in-range {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+:root[data-skin="fjord"] .graph-row.selected {
+  background: var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .graph-body:focus-visible .graph-row.selected {
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+:root[data-skin="fjord"] .graph-row.above-head .commit-message,
+:root[data-skin="fjord"] .graph-row.above-head .author-col,
+:root[data-skin="fjord"] .graph-row.above-head .date-col {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-skin="fjord"] .graph-row .message-col {
+  gap: 5px;
+}
+:root[data-skin="fjord"] .graph-row .author-col,
+:root[data-skin="fjord"] .graph-row .date-col {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .graph-row .author-col {
+  color: var(--text-secondary);
+}
+
+/* Рабочая копия: строка с пунктирным полым кружком */
+:root[data-skin="fjord"] .wt-row {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+:root[data-skin="fjord"] .wt-row.selected {
+  background: var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .wt-row .wt-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .wt-row .graph-svg circle {
+  fill: var(--bg-primary);
+  stroke: var(--accent);
+  stroke-width: 1.6;
+  stroke-dasharray: 2.2 1.8;
+}
+
+/* Узлы: запушенные — полые в цвете lane, незапушенные — залитые лососевые
+   с мягким ореолом. Линии, ведущие к незапушенным коммитам, — тоже лососевые. */
+:root[data-skin="fjord"] {
+  --graph-node-fill: var(--bg-primary);
+}
+:root[data-skin="fjord"] .graph-svg .lane-path.lane-unpushed {
+  stroke: var(--unpushed);
+}
+:root[data-skin="fjord"] .graph-svg .graph-node.is-unpushed {
+  fill: var(--unpushed);
+  stroke: color-mix(in srgb, var(--unpushed) 35%, transparent);
+  stroke-width: 5;
+  paint-order: stroke;
+}
+/* Строка незапушенного коммита: дата (место SHA в макете) — лососевая со
+   стрелкой «исходящий». */
+:root[data-skin="fjord"] .graph-row.unpushed .date-col {
+  color: var(--unpushed);
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .graph-row.unpushed .date-col::before {
+  content: "\2191\00a0";
+}
+
+:root[data-skin="fjord"] .load-more-sentinel {
+  color: var(--text-muted);
+}
+
+/* Ref-бейджи (граф и детали) */
+:root[data-skin="fjord"] .ref-label,
+:root[data-skin="fjord"] .ref-badge {
+  gap: 4px;
+  padding: 0 7px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 17px;
+}
+:root[data-skin="fjord"] .ref-label .ref-icon {
+  width: 11px;
+  height: 11px;
+}
+:root[data-skin="fjord"] .ref-head,
+:root[data-skin="fjord"] .ref-current-branch {
+  background: var(--accent);
+  color: var(--fj-accent-ink);
+  font-weight: 800;
+}
+:root[data-skin="fjord"] .ref-local-branch {
+  background: transparent;
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .ref-remote-branch {
+  background: color-mix(in srgb, var(--blue) 14%, transparent);
+  color: var(--blue);
+}
+:root[data-skin="fjord"] .ref-tag {
+  background: var(--fj-glass-hi);
+  border-color: var(--fj-edge-2);
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .ref-stash {
+  background: color-mix(in srgb, var(--purple) 15%, transparent);
+  color: var(--purple);
+}
+:root[data-skin="fjord"] .ref-ahead {
+  background: var(--fj-salmon-2);
+  color: var(--unpushed);
+}
+:root[data-skin="fjord"] .ref-behind {
+  background: var(--fj-accent-2);
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .graph-row.above-head .ref-label {
+  opacity: 0.8;
+}
+
+/* ---------- Детали коммита ---------- */
+:root[data-skin="fjord"] .commit-details .panel-title-date {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .details-body {
+  padding: 2px 16px 16px;
+  font-size: 12.5px;
+}
+:root[data-skin="fjord"] .details-top {
+  gap: 14px;
+}
+:root[data-skin="fjord"] .detail-row {
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 5px;
+  line-height: 1.4;
+}
+:root[data-skin="fjord"] .detail-label {
+  min-width: 64px;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root[data-skin="fjord"] .detail-value {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:root[data-skin="fjord"] .detail-value.hash {
+  padding: 0 7px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: 6px;
+  color: var(--accent);
+  font: 600 11.5px/18px var(--font-mono);
+}
+:root[data-skin="fjord"] .detail-value.hash.link {
+  text-decoration: none;
+}
+:root[data-skin="fjord"] .detail-value.hash.link:hover {
+  background: var(--fj-accent-2);
+  border-color: var(--accent);
+}
+:root[data-skin="fjord"] .commit-refs {
+  gap: 5px;
+}
+:root[data-skin="fjord"] .commit-msg {
+  margin-top: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--fj-edge);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  line-height: 1.5;
+}
+:root[data-skin="fjord"] .commit-subject {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 750;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+:root[data-skin="fjord"] .commit-body {
+  color: var(--text-secondary);
+}
+
+/* Сводка рабочей копии (выбрана строка Working Tree) */
+:root[data-skin="fjord"] .wt-summary .wt-summary-title {
+  margin: 0 0 8px;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+}
+:root[data-skin="fjord"] .wt-summary .detail-row {
+  margin-bottom: 4px;
+}
+:root[data-skin="fjord"] .wt-summary .detail-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+:root[data-skin="fjord"] .wt-summary .wt-count {
+  min-width: 22px;
+  height: 20px;
+  padding: 0 7px;
+  justify-content: center;
+  border-radius: 6px;
+  background: var(--fj-glass-hi-2);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .wt-summary .wt-ahead,
+:root[data-skin="fjord"] .wt-summary .wt-behind {
+  height: 20px;
+  margin-left: 0;
+  padding: 0 7px;
+  display: inline-flex;
+  align-items: center;
+  border-radius: 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .wt-summary .wt-ahead {
+  background: var(--fj-salmon-2);
+  color: var(--unpushed);
+}
+:root[data-skin="fjord"] .wt-summary .wt-behind {
+  background: var(--fj-accent-2);
+  color: var(--accent);
+}
+
+/* ---------- Файлы ---------- */
+:root[data-skin="fjord"] .file-list-header {
+  padding: 0 6px 0 14px;
+}
+:root[data-skin="fjord"] .file-list .files-hidden {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="fjord"] .file-list .header-right {
+  gap: 4px;
+  min-width: 0;
+}
+:root[data-skin="fjord"] .file-filter-input {
+  flex: 0 1 130px;
+  width: auto;
+  min-width: 44px;
+}
+:root[data-skin="fjord"] .file-list .filter-tabs,
+:root[data-skin="fjord"] .file-list .tree-toggle {
+  flex-shrink: 0;
+}
+:root[data-skin="fjord"] .file-list-header .panel-title {
+  letter-spacing: 0.1em;
+}
+:root[data-skin="fjord"] .file-list .tree-toggle {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--text-muted);
+}
+:root[data-skin="fjord"] .file-list .tree-toggle:hover {
+  background: var(--fj-glass-hi-2);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .file-list .tree-toggle.active {
+  background: var(--fj-accent-2);
+  border-color: var(--fj-edge);
+  color: var(--accent);
+}
+
+/* Фильтры состояния — сегментный переключатель */
+:root[data-skin="fjord"] .file-list .filter-tabs {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--fj-edge);
+  border-radius: 9px;
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .file-list .state-filter {
+  width: 20px;
+  height: 20px;
+  border-radius: 7px;
+  font-size: 11px;
+  opacity: 0.5;
+}
+:root[data-skin="fjord"] .file-list .state-filter:hover {
+  background: var(--fj-glass-hi-2);
+  opacity: 0.85;
+}
+:root[data-skin="fjord"] .file-list .state-filter.active {
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  opacity: 1;
+}
+:root[data-skin="fjord"] .file-list .state-filter:disabled {
+  background: none;
+  opacity: 0.22;
+}
+
+:root[data-skin="fjord"] .file-list-body {
+  padding: 0 6px 8px;
+}
+:root[data-skin="fjord"] .file-list-main.split .file-list-body {
+  padding-left: 4px;
+}
+:root[data-skin="fjord"] .file-list .file-item {
+  gap: 8px;
+  min-height: 28px;
+  padding: 3px 8px;
+  border-radius: var(--fj-r-sm);
+}
+:root[data-skin="fjord"] .file-list .file-item:hover {
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .file-list .file-item.selected {
+  background: var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .file-list-body:focus .file-item.selected {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent);
+}
+:root[data-skin="fjord"] .file-list .state-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 19px;
+  height: 19px;
+  border-radius: 5px;
+  background: color-mix(in srgb, currentColor 15%, transparent);
+  font: 700 10.5px/1 var(--font-mono);
+}
+:root[data-skin="fjord"] .file-list .staged-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--accent);
+}
+:root[data-skin="fjord"] .file-list .staged-dot.partial {
+  background: var(--yellow);
+}
+:root[data-skin="fjord"] .file-list .file-name {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .file-list .file-dir {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+:root[data-skin="fjord"] .file-list .state-text {
+  font-size: 11.5px;
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .file-list .file-stats {
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+/* Дерево папок в FileList */
+:root[data-skin="fjord"] .file-list .folder-tree {
+  padding-bottom: 8px;
+}
+:root[data-skin="fjord"] .file-list .tree-toolbar {
+  padding: 2px 6px 4px;
+  background: transparent;
+  border-bottom: none;
+  -webkit-backdrop-filter: var(--fj-blur);
+  backdrop-filter: var(--fj-blur);
+}
+:root[data-skin="fjord"] .file-list .tree-tool-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+}
+:root[data-skin="fjord"] .file-list .tree-tool-btn:hover {
+  background: var(--fj-glass-hi-2);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .file-list .tree-resizer {
+  margin-left: 6px;
+  border-left-color: var(--fj-edge);
+}
+:root[data-skin="fjord"] .file-list .tree-resizer:hover {
+  border-left-color: var(--accent);
+}
+:root[data-skin="fjord"] .file-list .tree-row {
+  min-height: 26px;
+  margin: 0 0 0 6px;
+  border-radius: 7px;
+  font-size: 12.5px;
+}
+:root[data-skin="fjord"] .file-list .tree-row:hover {
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .file-list .tree-row.selected {
+  background: var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .file-list .tree-row.has-changes .tree-name {
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .file-list .tree-count {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---------- узкое / низкое окно ---------- */
+@media (max-width: 1100px) {
+  :root[data-skin="fjord"] .panel-title-bar,
+  :root[data-skin="fjord"] .file-list-header {
+    padding: 0 8px 0 12px;
+  }
+  :root[data-skin="fjord"] .details-body {
+    padding: 2px 12px 10px;
+  }
+}
+@media (max-height: 760px) {
+  /* Низкий остров деталей почти всегда прокручивается: мягкое затухание
+     снизу вместо строки, обрезанной посередине. */
+  :root[data-skin="fjord"] .details-body {
+    padding-bottom: 14px;
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 16px), transparent);
+  }
+  :root[data-skin="fjord"] .detail-row {
+    margin-bottom: 3px;
+  }
+  :root[data-skin="fjord"] .commit-msg {
+    margin-top: 6px;
+    padding-top: 8px;
+  }
+}

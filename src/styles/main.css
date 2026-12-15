@@ -18,6 +18,14 @@
   --statusbar-fg: #ffffff;
   --statusbar-fg-muted: rgba(255, 255, 255, 0.85);
   --statusbar-hover: rgba(255, 255, 255, 0.18);
+
+  /* Цвета lane-графа (CommitGraph). По умолчанию — семантические цвета темы. */
+  --lane-1: var(--blue);
+  --lane-2: var(--green);
+  --lane-3: var(--purple);
+  --lane-4: var(--teal);
+  --lane-5: var(--orange);
+  --lane-6: var(--yellow);
 }
 
 /* LIGHT theme — refreshed for readability (GitHub Light / VSCode Light Modern).
@@ -572,4 +580,37 @@ mark.hl {
 }
 .vscode-tooltip.visible {
   opacity: 1;
+}
+
+/* ---- Resize handles (раскладки src/layouts) ---- */
+.resize-handle-v {
+  width: 4px;
+  cursor: col-resize;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+}
+.resize-handle-v::after {
+  content: "";
+  position: absolute;
+  inset: 0 -2px;
+}
+.resize-handle-v:hover {
+  background: var(--accent);
+}
+
+.resize-handle-h {
+  height: 4px;
+  cursor: row-resize;
+  flex-shrink: 0;
+  position: relative;
+  z-index: 10;
+}
+.resize-handle-h::after {
+  content: "";
+  position: absolute;
+  inset: -2px 0;
+}
+.resize-handle-h:hover {
+  background: var(--accent);
 }

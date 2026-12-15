@@ -1,0 +1,1650 @@
+/* Скин «workbench» («верстак»). Все правила — только внутри :root[data-skin="workbench"].
+   Контракт токенов и правила написания — src/styles/skins/README.md.
+
+   Идея: тёплый светло-серый стол с еле заметной сеткой; тулбар, навигатор и
+   строка состояния лежат прямо на столе, рабочие панели — листы бумаги
+   (тонкая граница, мягкая тень, радиус 3px). Акцент — насыщенный ультрамарин.
+   Раскладка — src/layouts/WorkbenchLayout.vue, дорожки — src/skins/workbench/. */
+
+@import "@fontsource/onest/latin-400.css";
+@import "@fontsource/onest/latin-ext-400.css";
+@import "@fontsource/onest/cyrillic-400.css";
+@import "@fontsource/onest/latin-500.css";
+@import "@fontsource/onest/latin-ext-500.css";
+@import "@fontsource/onest/cyrillic-500.css";
+@import "@fontsource/onest/latin-600.css";
+@import "@fontsource/onest/latin-ext-600.css";
+@import "@fontsource/onest/cyrillic-600.css";
+@import "@fontsource/onest/latin-700.css";
+@import "@fontsource/onest/latin-ext-700.css";
+@import "@fontsource/onest/cyrillic-700.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-ext-400.css";
+@import "@fontsource/ibm-plex-mono/cyrillic-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "@fontsource/ibm-plex-mono/latin-ext-500.css";
+@import "@fontsource/ibm-plex-mono/cyrillic-500.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
+@import "@fontsource/ibm-plex-mono/latin-ext-600.css";
+@import "@fontsource/ibm-plex-mono/cyrillic-600.css";
+
+/* ================================================================
+   Токены
+   ================================================================ */
+
+:root[data-skin="workbench"] {
+  --font-sans: "Onest", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  --wb-font-display: "Onest", system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --radius: 4px;
+  --radius-lg: 8px;
+  --toolbar-height: 50px;
+  --statusbar-height: 28px;
+
+  /* Компактная История: колонки lane уже (по умолчанию 14px), полые узлы —
+     цвета бумаги, как в макете. */
+  --graph-lane-step: 10px;
+  --graph-node-fill: var(--wb-paper);
+}
+
+:root[data-skin="workbench"][data-skin-variant="light"] {
+  color-scheme: light;
+
+  /* стол и бумага */
+  --wb-bench: #dad8d4;
+  --wb-bench-grid: #d1cfca;
+  --wb-paper: #fcfcfb;
+  --wb-paper-2: #f3f2f0;
+  --wb-paper-3: #e9e7e4;
+  --wb-rule: #d7d4cf;
+  --wb-rule-strong: #b9b5ae;
+  --wb-muted-bench: #5a5853;
+  --wb-accent-ink: #ffffff;
+  --wb-accent-wash: #e5e9fc;
+  --wb-accent-line: #9aa8ee;
+  --wb-add-bg: #e2f3e7;
+  --wb-add-bg-2: #c3e7cf;
+  --wb-del-bg: #fbe7e5;
+  --wb-del-bg-2: #f3c8c4;
+  --wb-mod: #9f5c08;
+  --wb-mod-bg: #f9edd6;
+  --wb-unt: #5a6274;
+  --wb-unt-bg: #e6e8ee;
+  --wb-warn: #a85a08;
+  --wb-warn-bg: #fcefd9;
+  --wb-scrim: rgba(40, 38, 34, 0.32);
+  --wb-shadow: 0 1px 0 rgba(40, 36, 30, 0.05), 0 8px 22px -14px rgba(40, 36, 30, 0.45);
+  --wb-shadow-card: 0 1px 1px rgba(40, 36, 30, 0.07);
+  --wb-shadow-lg: 0 2px 4px rgba(40, 36, 30, 0.08), 0 22px 48px -18px rgba(40, 36, 30, 0.5);
+  --wb-hl: #fff0a8;
+
+  /* контракт */
+  --bg-primary: #fcfcfb;
+  --bg-secondary: #f3f2f0;
+  --bg-tertiary: #f3f2f0;
+  --bg-surface: #e9e7e4;
+  --bg-hover: #eeedea;
+  --bg-active: #e5e9fc;
+  --bg-tooltip: #fcfcfb;
+
+  --text-primary: #1c1e23;
+  --text-secondary: #45474d;
+  --text-muted: #6b6964;
+
+  --border: #b9b5ae;
+  --border-subtle: #d7d4cf;
+
+  --accent: #2140d9;
+  --accent-hover: #1830b3;
+  --accent-soft: #d3dafa;
+
+  --green: #1c7c43;
+  --red: #bf342c;
+  --yellow: #9f5c08;
+  --blue: #2140d9;
+  --purple: #a02c7a;
+  --teal: #0e7680;
+  --orange: #b8561a;
+
+  --unpushed: #2140d9;
+
+  --diff-added-bg: #e2f3e7;
+  --diff-added-line: #eff8f1;
+  --diff-removed-bg: #fbe7e5;
+  --diff-removed-line: #fdf2f1;
+  --diff-word-added-bg: #b5e0c3;
+  --diff-word-removed-bg: #f0bcb7;
+
+  --statusbar-bg: transparent;
+  --statusbar-fg: #45474d;
+  --statusbar-fg-muted: #5a5853;
+  --statusbar-hover: rgba(28, 30, 35, 0.07);
+
+  --lane-1: #2140d9;
+  --lane-2: #0c8c86;
+  --lane-3: #b02f86;
+  --lane-4: #d0651c;
+  --lane-5: #6a55c9;
+  --lane-6: #8a6d12;
+}
+
+:root[data-skin="workbench"][data-skin-variant="dark"] {
+  color-scheme: dark;
+
+  --wb-bench: #141519;
+  --wb-bench-grid: #1a1b20;
+  --wb-paper: #212227;
+  --wb-paper-2: #1b1c21;
+  --wb-paper-3: #2c2e35;
+  --wb-rule: #33353c;
+  --wb-rule-strong: #4a4d56;
+  --wb-muted-bench: #9a9994;
+  --wb-accent-ink: #0d1230;
+  --wb-accent-wash: #242b52;
+  --wb-accent-line: #4b5aae;
+  --wb-add-bg: #18301f;
+  --wb-add-bg-2: #21472d;
+  --wb-del-bg: #371c1c;
+  --wb-del-bg-2: #522725;
+  --wb-mod: #e6ae52;
+  --wb-mod-bg: #382c16;
+  --wb-unt: #9da5b7;
+  --wb-unt-bg: #2a2e38;
+  --wb-warn: #eba64a;
+  --wb-warn-bg: #3a2b14;
+  --wb-scrim: rgba(0, 0, 0, 0.5);
+  --wb-shadow: 0 1px 0 rgba(0, 0, 0, 0.3), 0 10px 26px -14px rgba(0, 0, 0, 0.8);
+  --wb-shadow-card: 0 1px 1px rgba(0, 0, 0, 0.35);
+  --wb-shadow-lg: 0 2px 4px rgba(0, 0, 0, 0.35), 0 24px 50px -16px rgba(0, 0, 0, 0.85);
+  --wb-hl: rgba(230, 174, 82, 0.35);
+
+  --bg-primary: #212227;
+  --bg-secondary: #1b1c21;
+  --bg-tertiary: #1b1c21;
+  --bg-surface: #2c2e35;
+  --bg-hover: #282a30;
+  --bg-active: #242b52;
+  --bg-tooltip: #2c2e35;
+
+  --text-primary: #e8e7e3;
+  --text-secondary: #bab9b4;
+  --text-muted: #8e8d88;
+
+  --border: #4a4d56;
+  --border-subtle: #33353c;
+
+  --accent: #8c9eff;
+  --accent-hover: #a9b7ff;
+  --accent-soft: #2e3870;
+
+  --green: #5cc986;
+  --red: #ff7d74;
+  --yellow: #e6ae52;
+  --blue: #8c9eff;
+  --purple: #e274c0;
+  --teal: #4cc4cc;
+  --orange: #f2965b;
+
+  --unpushed: #8c9eff;
+
+  --diff-added-bg: #18301f;
+  --diff-added-line: #1a2a1f;
+  --diff-removed-bg: #371c1c;
+  --diff-removed-line: #2e1d1e;
+  --diff-word-added-bg: #2b5c3a;
+  --diff-word-removed-bg: #6a302d;
+
+  --statusbar-bg: transparent;
+  --statusbar-fg: #bab9b4;
+  --statusbar-fg-muted: #9a9994;
+  --statusbar-hover: rgba(255, 255, 255, 0.07);
+
+  --lane-1: #8c9eff;
+  --lane-2: #3fc2bc;
+  --lane-3: #e274c0;
+  --lane-4: #f2965b;
+  --lane-5: #b4a2ff;
+  --lane-6: #d9bd5c;
+}
+
+/* ================================================================
+   Основа: стол, шрифт, скроллбары, поля ввода, фокус
+   ================================================================ */
+
+:root[data-skin="workbench"] body {
+  -webkit-font-smoothing: antialiased;
+  /* Onest 600/700 при DPR 1 и 12–13 px: хинтинг сливает точку над «i» со
+     штрихом («Skln»). geometricPrecision отключает округление размеров
+     глифов — точки на месте (проверено на 500/600/700). Поля и кнопки
+     получают text-rendering: auto из UA-стилей, поэтому задаём им явно. */
+  text-rendering: geometricPrecision;
+}
+:root[data-skin="workbench"] button,
+:root[data-skin="workbench"] input,
+:root[data-skin="workbench"] select,
+:root[data-skin="workbench"] textarea {
+  text-rendering: geometricPrecision;
+}
+
+:root[data-skin="workbench"] .app-layout {
+  background-color: var(--wb-bench);
+  background-image:
+    linear-gradient(var(--wb-bench-grid) 1px, transparent 1px),
+    linear-gradient(90deg, var(--wb-bench-grid) 1px, transparent 1px);
+  background-size: 32px 32px;
+  background-position: -1px -1px;
+}
+
+:root[data-skin="workbench"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-skin="workbench"] ::-webkit-scrollbar-thumb {
+  background: var(--wb-rule-strong);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+  border-radius: 6px;
+}
+:root[data-skin="workbench"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+  border: 3px solid transparent;
+  background-clip: padding-box;
+}
+:root[data-skin="workbench"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+:root[data-skin="workbench"] input,
+:root[data-skin="workbench"] textarea,
+:root[data-skin="workbench"] select {
+  /* Только цвет: shorthand background стёр бы шеврон select (background-image). */
+  background-color: var(--wb-paper);
+  border-color: var(--wb-rule-strong);
+}
+:root[data-skin="workbench"] input:focus,
+:root[data-skin="workbench"] textarea:focus,
+:root[data-skin="workbench"] select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--wb-accent-wash);
+}
+:root[data-skin="workbench"] input[type="checkbox"],
+:root[data-skin="workbench"] input[type="radio"] {
+  accent-color: var(--accent);
+  box-shadow: none;
+}
+:root[data-skin="workbench"] :focus-visible:not([tabindex="-1"]) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:root[data-skin="workbench"] ::selection {
+  background: var(--accent-soft);
+}
+:root[data-skin="workbench"] mark.hl {
+  background: var(--wb-hl);
+  color: inherit;
+}
+
+/* Заголовки панелей: на столе — мелкие капители, на бумаге — заголовок листа */
+:root[data-skin="workbench"] .panel-title {
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: var(--wb-muted-bench);
+}
+:root[data-skin="workbench"] .wb-paper .panel-title {
+  font: 600 15px/1.2 var(--wb-font-display);
+  letter-spacing: -0.01em;
+  text-transform: none;
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .wb-paper .panel-title-bar {
+  height: 40px;
+  padding: 0 10px 0 12px;
+  background: var(--wb-paper);
+  border-bottom: 1px solid var(--wb-rule);
+}
+
+/* Тултипы */
+:root[data-skin="workbench"] .vscode-tooltip {
+  background: var(--bg-tooltip);
+  color: var(--text-primary);
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 5px;
+  box-shadow: var(--wb-shadow-lg);
+  font-family: var(--font-sans);
+  padding: 5px 9px;
+}
+
+/* ================================================================
+   Раскладка: листы и ручки
+   ================================================================ */
+
+:root[data-skin="workbench"] .wb-paper {
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-rule);
+  border-radius: 3px;
+  box-shadow: var(--wb-shadow);
+  min-width: 0;
+}
+
+/* Ручки ресайза — прорезь между листами с короткой «засечкой» по центру */
+:root[data-skin="workbench"] .resize-handle-v,
+:root[data-skin="workbench"] .resize-handle-h {
+  background: transparent;
+}
+:root[data-skin="workbench"] .resize-handle-v:hover,
+:root[data-skin="workbench"] .resize-handle-h:hover {
+  background: transparent;
+}
+:root[data-skin="workbench"] .wb-handle.resize-handle-v::after {
+  inset: auto;
+  left: 4px;
+  top: 50%;
+  width: 2px;
+  height: 36px;
+  margin-top: -18px;
+  border-radius: 2px;
+  background: var(--wb-rule-strong);
+  transition: background 0.15s;
+}
+:root[data-skin="workbench"] .wb-handle.resize-handle-h::after {
+  inset: auto;
+  top: 4px;
+  left: 50%;
+  height: 2px;
+  width: 36px;
+  margin-left: -18px;
+  border-radius: 2px;
+  background: var(--wb-rule-strong);
+  transition: background 0.15s;
+}
+:root[data-skin="workbench"] .wb-handle.resize-handle-v:hover::after,
+:root[data-skin="workbench"] .wb-handle.resize-handle-h:hover::after {
+  background: var(--accent);
+}
+/* Внутренний ресайзер дерева в FileList */
+:root[data-skin="workbench"] .tree-resizer:hover {
+  background: var(--accent);
+}
+
+/* ================================================================
+   Тулбар — лежит на столе, кнопки как бумажные плашки
+   ================================================================ */
+
+:root[data-skin="workbench"] .toolbar {
+  background: transparent;
+  border-bottom: 0;
+  padding: 0 16px;
+  gap: 6px;
+}
+/* Бренд: метка «три штриха» (как в макете) + имя. Метка — маска, залитая
+   акцентом, поэтому одна на оба варианта. */
+:root[data-skin="workbench"] .toolbar-brand {
+  display: flex;
+  gap: 7px;
+  margin-right: 8px;
+}
+:root[data-skin="workbench"] .toolbar-brand-mark {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  background: var(--accent);
+  -webkit-mask: no-repeat center / 20px 20px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M3 6h7M7 12h8M12 18h9'/%3E%3C/svg%3E");
+  mask: no-repeat center / 20px 20px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.6' stroke-linecap='round'%3E%3Cpath d='M3 6h7M7 12h8M12 18h9'/%3E%3C/svg%3E");
+}
+:root[data-skin="workbench"] .toolbar-brand-name {
+  font: 700 15px/22px var(--wb-font-display);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+@media (max-width: 1100px) {
+  :root[data-skin="workbench"] .toolbar-brand-name {
+    display: none;
+  }
+}
+:root[data-skin="workbench"] .toolbar-group {
+  gap: 6px;
+}
+:root[data-skin="workbench"] .toolbar-btn,
+:root[data-skin="workbench"] .toolbar-btn-action {
+  height: 32px;
+  padding: 0 11px;
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 5px;
+  background: var(--wb-paper);
+  color: var(--text-primary);
+  font: 500 13px var(--wb-font-display);
+  box-shadow: var(--wb-shadow-card);
+  transition: background 0.15s, border-color 0.15s, color 0.15s;
+}
+:root[data-skin="workbench"] .toolbar-btn:hover:not(:disabled),
+:root[data-skin="workbench"] .toolbar-btn-action:hover:not(:disabled) {
+  background: var(--wb-paper-2);
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .toolbar-btn:active:not(:disabled),
+:root[data-skin="workbench"] .toolbar-btn-action:active:not(:disabled) {
+  background: var(--wb-paper-3);
+}
+:root[data-skin="workbench"] .toolbar-btn.icon-only {
+  width: 32px;
+  padding: 0;
+  justify-content: center;
+  opacity: 1;
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .toolbar-btn.icon-only:hover:not(:disabled) {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .toolbar-group-center {
+  gap: 0;
+}
+/* Fetch / Pull / Push — одна «планка» с общими гранями, как в макете */
+:root[data-skin="workbench"] .toolbar-group-center .toolbar-btn-action {
+  min-width: 84px;
+  border-radius: 0;
+  margin-left: -1px;
+}
+:root[data-skin="workbench"] .toolbar-group-center > .menu-button-wrapper .toolbar-btn-action {
+  border-radius: 5px 0 0 5px;
+  margin-left: 0;
+}
+:root[data-skin="workbench"] .toolbar-group-center > .toolbar-btn-action:last-child {
+  border-radius: 0 5px 5px 0;
+}
+:root[data-skin="workbench"] .toolbar-group-center .toolbar-btn-action:hover:not(:disabled) {
+  position: relative;
+  z-index: 1;
+}
+:root[data-skin="workbench"] .toolbar-btn-action.action-green,
+:root[data-skin="workbench"] .toolbar-btn-action.action-red {
+  color: var(--text-primary);
+  border-color: var(--wb-rule-strong);
+}
+:root[data-skin="workbench"] .toolbar-btn-action.action-green svg,
+:root[data-skin="workbench"] .toolbar-btn-action.action-red svg {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .toolbar-btn-action.action-green:hover:not(:disabled),
+:root[data-skin="workbench"] .toolbar-btn-action.action-red:hover:not(:disabled) {
+  color: var(--accent);
+  background: var(--wb-paper-2);
+  border-color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .toolbar-btn-action[data-shortcut]::after {
+  background: var(--bg-tooltip);
+  color: var(--text-secondary);
+  border-color: var(--wb-rule-strong);
+  font-family: var(--font-mono);
+  box-shadow: var(--wb-shadow-card);
+}
+:root[data-skin="workbench"] .fetch-caret:hover {
+  background: var(--wb-paper-3);
+}
+/* Узкое окно: группа Fetch/Pull/Push встаёт в общий поток между
+   разделителями (вместо абсолютного центра — иначе наезжает на Branch▾),
+   кнопки уже. */
+@media (max-width: 1180px) {
+  :root[data-skin="workbench"] .toolbar-group-center {
+    position: static;
+    transform: none;
+    flex: none;
+  }
+  :root[data-skin="workbench"] .toolbar-group-center .toolbar-btn-action {
+    min-width: 0;
+  }
+  :root[data-skin="workbench"] .toolbar-btn,
+  :root[data-skin="workbench"] .toolbar-btn-action {
+    padding: 0 9px;
+  }
+  :root[data-skin="workbench"] .toolbar {
+    padding: 0 12px;
+  }
+}
+
+/* Выпадающие и контекстные меню — бумажный лист поверх стола */
+:root[data-skin="workbench"] .dropdown-menu,
+:root[data-skin="workbench"] .ctx-menu {
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 8px;
+  box-shadow: var(--wb-shadow-lg);
+  padding: 5px;
+  font-family: var(--font-sans);
+}
+:root[data-skin="workbench"] .dropdown-item,
+:root[data-skin="workbench"] .ctx-item {
+  border-radius: 5px;
+  padding: 6px 10px;
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .dropdown-item:hover:not(:disabled),
+:root[data-skin="workbench"] .ctx-item:hover:not(:disabled) {
+  background: var(--accent);
+  color: var(--wb-accent-ink);
+}
+:root[data-skin="workbench"] .dropdown-item:hover:not(:disabled) .dropdown-shortcut,
+:root[data-skin="workbench"] .ctx-item:hover:not(:disabled) .ctx-shortcut,
+:root[data-skin="workbench"] .ctx-item:hover:not(:disabled) .ctx-hotkey {
+  color: inherit;
+  opacity: 0.85;
+}
+:root[data-skin="workbench"] .dropdown-shortcut,
+:root[data-skin="workbench"] .ctx-shortcut,
+:root[data-skin="workbench"] .ctx-hotkey {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-skin="workbench"] .dropdown-item:disabled,
+:root[data-skin="workbench"] .ctx-item:disabled {
+  opacity: 0.45;
+}
+:root[data-skin="workbench"] .ctx-danger {
+  color: var(--red);
+}
+:root[data-skin="workbench"] .ctx-danger:hover:not(:disabled) {
+  background: var(--red);
+  color: var(--wb-paper);
+}
+:root[data-skin="workbench"] .dropdown-separator,
+:root[data-skin="workbench"] .ctx-separator {
+  background: none;
+  height: 0;
+  border-top: 1px solid var(--wb-rule);
+  margin: 4px 2px;
+}
+
+/* ================================================================
+   Навигатор: репозитории и ветки (на столе)
+   ================================================================ */
+
+:root[data-skin="workbench"] .wb-nav .panel-title-bar {
+  background: transparent;
+  border-bottom: 0;
+  height: 30px;
+  padding: 0 4px 0 6px;
+}
+:root[data-skin="workbench"] .wb-nav .repos-panel,
+:root[data-skin="workbench"] .wb-nav .branch-panel {
+  background: transparent;
+}
+:root[data-skin="workbench"] .wb-nav .repos-tree,
+:root[data-skin="workbench"] .wb-nav .sections {
+  padding: 2px 2px 8px 0;
+}
+:root[data-skin="workbench"] .wb-nav .tree-node,
+:root[data-skin="workbench"] .wb-nav .branch-item {
+  border-radius: 4px;
+  margin: 0 2px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .wb-nav .tree-node:hover,
+:root[data-skin="workbench"] .wb-nav .branch-item:hover {
+  background: color-mix(in srgb, var(--wb-paper) 55%, transparent);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .wb-nav .tree-node.selected,
+:root[data-skin="workbench"] .wb-nav .branch-item.selected {
+  background: var(--wb-paper);
+  box-shadow: var(--wb-shadow-card), inset 0 0 0 1px var(--wb-rule);
+  color: var(--text-primary);
+}
+/* Открытый репозиторий — «лежащий сверху» лист с синей иконкой */
+:root[data-skin="workbench"] .wb-nav .tree-node.active {
+  background: var(--wb-paper);
+  box-shadow: var(--wb-shadow-card), inset 0 0 0 1px var(--wb-rule);
+}
+:root[data-skin="workbench"] .wb-nav .tree-node.active .repo-icon {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .wb-nav .repo-node .node-name {
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .wb-nav .repo-branch,
+:root[data-skin="workbench"] .wb-nav .repo-incoming,
+:root[data-skin="workbench"] .wb-nav .section-count,
+:root[data-skin="workbench"] .wb-nav .remote-url,
+:root[data-skin="workbench"] .wb-nav .stash-date {
+  color: var(--wb-muted-bench);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+:root[data-skin="workbench"] .wb-nav .repo-icon,
+:root[data-skin="workbench"] .wb-nav .chevron {
+  color: var(--wb-muted-bench);
+}
+:root[data-skin="workbench"] .wb-nav .folder-icon {
+  color: var(--wb-muted-bench);
+}
+:root[data-skin="workbench"] .wb-nav .folder-node .node-name {
+  color: var(--wb-muted-bench);
+  font-size: 12px;
+  font-weight: 500;
+}
+:root[data-skin="workbench"] .changes-dot {
+  background: var(--wb-mod);
+}
+
+:root[data-skin="workbench"] .wb-nav .section-header {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.07em;
+  color: var(--wb-muted-bench);
+  border-radius: 4px;
+  margin: 6px 2px 0;
+}
+:root[data-skin="workbench"] .wb-nav .section-header:hover {
+  background: color-mix(in srgb, var(--wb-paper) 45%, transparent);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .wb-nav .branch-item.current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:root[data-skin="workbench"] .wb-nav .branch-item.current .branch-arrow {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .bp-icon--branch {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .bp-icon--remote {
+  color: var(--wb-muted-bench);
+}
+:root[data-skin="workbench"] .bp-icon--tag {
+  color: var(--wb-mod);
+}
+:root[data-skin="workbench"] .bp-icon--stash {
+  color: var(--wb-unt);
+}
+:root[data-skin="workbench"] .ahead-badge,
+:root[data-skin="workbench"] .behind-badge {
+  font: 500 11px/16px var(--font-mono);
+  background: transparent;
+  padding: 0 2px;
+}
+:root[data-skin="workbench"] .ahead-badge {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .behind-badge {
+  color: var(--wb-warn);
+}
+:root[data-skin="workbench"] .section-action,
+:root[data-skin="workbench"] .section-add-btn,
+:root[data-skin="workbench"] .section-fetch-btn {
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-rule);
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .section-action:hover,
+:root[data-skin="workbench"] .section-add-btn:hover,
+:root[data-skin="workbench"] .section-fetch-btn:hover {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .wb-nav .panel-title {
+  flex-shrink: 0;
+}
+:root[data-skin="workbench"] .wb-nav .filter-input {
+  width: auto;
+  flex: 0 1 120px;
+  min-width: 56px;
+  margin-left: auto;
+  height: 24px;
+  background: color-mix(in srgb, var(--wb-paper) 70%, transparent);
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 4px;
+  font-size: 12px;
+}
+:root[data-skin="workbench"] .wb-nav .filter-input:focus {
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .tag-sync-badge {
+  font-family: var(--font-mono);
+}
+:root[data-skin="workbench"] .tree-node.drop-inside {
+  outline-color: var(--accent);
+  background: var(--wb-accent-wash);
+}
+
+/* ================================================================
+   История: граф коммитов (компактный лист справа)
+   ================================================================ */
+
+:root[data-skin="workbench"] .wb-hist .panel-title-bar {
+  height: auto;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 9px 10px 8px 12px;
+}
+:root[data-skin="workbench"] .wb-hist .graph-toolbar {
+  width: 100%;
+}
+:root[data-skin="workbench"] .graph-filter {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  font-size: 12px;
+  background: var(--wb-paper-2);
+  border: 1px solid var(--wb-rule);
+  border-radius: 4px;
+}
+:root[data-skin="workbench"] .graph-filter:focus {
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .graph-body {
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .graph-row {
+  font-size: 12.5px;
+  border-bottom: 1px solid var(--wb-paper-2);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .graph-row:hover {
+  background: var(--wb-paper-2);
+}
+:root[data-skin="workbench"] .graph-row.selected {
+  background: var(--wb-accent-wash);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:root[data-skin="workbench"] .graph-row.in-range {
+  background: color-mix(in srgb, var(--accent) 14%, var(--wb-paper));
+}
+:root[data-skin="workbench"] .graph-body:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+/* Узлы под узкий шаг: обычные чуть меньше, незапушенные — залитые и крупнее,
+   HEAD — с мягким ореолом (в макете — полупрозрачное кольцо). */
+:root[data-skin="workbench"] .graph-svg circle.graph-node {
+  r: 3.5px;
+}
+:root[data-skin="workbench"] .graph-svg circle.graph-node.is-unpushed {
+  r: 4.25px;
+}
+:root[data-skin="workbench"] .graph-svg circle.graph-node.is-head {
+  filter: drop-shadow(0 0 2.5px color-mix(in srgb, var(--accent) 75%, transparent));
+}
+/* Незапушенный участок — сплошная линия цвета --unpushed (ультрамарин). */
+:root[data-skin="workbench"] .graph-svg path.lane-path.lane-unpushed {
+  stroke: var(--unpushed);
+  stroke-width: 2.25;
+}
+/* Строка HEAD — жирная тема; незапушенные — синяя стрелка «не в origin». */
+:root[data-skin="workbench"] .graph-row.is-head .commit-message {
+  font-weight: 600;
+}
+:root[data-skin="workbench"] .graph-row.unpushed .commit-message::before {
+  content: "";
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  background: var(--unpushed);
+  -webkit-mask: no-repeat center / 11px 11px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 13V3M4 7l4-4 4 4'/%3E%3C/svg%3E");
+  mask: no-repeat center / 11px 11px
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 13V3M4 7l4-4 4 4'/%3E%3C/svg%3E");
+}
+:root[data-skin="workbench"] .graph-row.unpushed .author-col,
+:root[data-skin="workbench"] .graph-row.unpushed .date-col {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .wt-row .wt-label {
+  font-style: italic;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .wt-row.selected .wt-label {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .author-col,
+:root[data-skin="workbench"] .date-col,
+:root[data-skin="workbench"] .hash-col {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+/* Компактная История: в узкой колонке дата уступает место сообщению */
+@container (max-width: 440px) {
+  :root[data-skin="workbench"] .date-col {
+    display: none;
+  }
+}
+:root[data-skin="workbench"] .load-more-sentinel {
+  font-family: var(--font-mono);
+}
+
+/* Ref-бейджи: HEAD — синяя плашка, ветки — синяя рамка, remote — пунктир,
+   теги — янтарный ярлычок с «вырезом». Общие для графа и деталей коммита. */
+:root[data-skin="workbench"] .ref-label,
+:root[data-skin="workbench"] .ref-badge {
+  height: 17px;
+  padding: 0 5px;
+  border-radius: 3px;
+  border: 1px solid transparent;
+  font: 500 10.5px/15px var(--font-mono);
+  max-width: 170px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-skin="workbench"] .ref-head,
+:root[data-skin="workbench"] .ref-current-branch {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--wb-accent-ink);
+  font-weight: 600;
+}
+:root[data-skin="workbench"] .ref-local-branch {
+  background: transparent;
+  border-color: var(--wb-accent-line);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .ref-remote-branch {
+  background: transparent;
+  border: 1px dashed var(--wb-rule-strong);
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .ref-tag {
+  background: var(--wb-mod-bg);
+  color: var(--wb-mod);
+  padding-left: 9px;
+  clip-path: polygon(6px 0, 100% 0, 100% 100%, 6px 100%, 0 50%);
+}
+:root[data-skin="workbench"] .ref-stash {
+  background: var(--wb-unt-bg);
+  color: var(--wb-unt);
+}
+:root[data-skin="workbench"] .ref-ahead {
+  background: var(--wb-accent-wash);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .ref-behind {
+  background: var(--wb-warn-bg);
+  color: var(--wb-warn);
+}
+
+/* ================================================================
+   Детали коммита и файлы коммита (вместо дорожек)
+   ================================================================ */
+
+:root[data-skin="workbench"] .commit-details .panel-title-date {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+:root[data-skin="workbench"] .details-body {
+  padding: 12px 14px 14px;
+  font-size: 12px;
+}
+:root[data-skin="workbench"] .detail-label {
+  color: var(--text-muted);
+  min-width: 64px;
+}
+:root[data-skin="workbench"] .detail-value.hash {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .detail-value.hash.link {
+  text-decoration: underline;
+  text-decoration-color: var(--wb-accent-line);
+  text-underline-offset: 2px;
+}
+:root[data-skin="workbench"] .commit-msg {
+  font: 13px/1.55 var(--font-mono);
+  color: var(--text-primary);
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--wb-rule);
+}
+
+:root[data-skin="workbench"] .commit-subject {
+  font: 600 14px/1.45 var(--wb-font-display);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .commit-body {
+  font: 12.5px/1.55 var(--font-mono);
+  color: var(--text-secondary);
+}
+
+/* Сводка рабочей копии (CommitDetails при выбранной «Рабочей копии»).
+   В раскладке Workbench её место занимают дорожки, стиль — на случай
+   показа в другой раскладке/после смены скина на лету. */
+:root[data-skin="workbench"] .wt-summary-title {
+  font: 600 15px/1.3 var(--wb-font-display);
+  color: var(--text-primary);
+  margin-bottom: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .wt-summary .detail-value {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+:root[data-skin="workbench"] .wt-count {
+  display: inline-block;
+  min-width: 22px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--wb-paper-2);
+  border: 1px solid var(--wb-rule);
+  text-align: center;
+  font-weight: 600;
+}
+:root[data-skin="workbench"] .wt-ahead,
+:root[data-skin="workbench"] .wt-behind {
+  display: inline-block;
+  padding: 0 5px;
+  border-radius: 3px;
+  font: 600 11px/16px var(--font-mono);
+}
+:root[data-skin="workbench"] .wt-ahead {
+  background: var(--wb-accent-wash);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .wt-behind {
+  background: var(--wb-warn-bg);
+  color: var(--wb-warn);
+}
+
+:root[data-skin="workbench"] .file-list-header {
+  background: var(--wb-paper);
+  border-bottom: 1px solid var(--wb-rule);
+  min-height: 40px;
+}
+:root[data-skin="workbench"] .files-hidden {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+/* Узкий лист «Файлы»: поле фильтра сжимается, тогглы M/S/?/C не обрезаются. */
+:root[data-skin="workbench"] .wb-files-paper .header-right {
+  min-width: 0;
+}
+:root[data-skin="workbench"] .wb-files-paper .file-filter-input {
+  width: auto;
+  flex: 0 1 140px;
+  min-width: 56px;
+}
+:root[data-skin="workbench"] .wb-files-paper .filter-tabs {
+  flex-shrink: 0;
+}
+:root[data-skin="workbench"] .file-filter-input {
+  height: 26px;
+  background: var(--wb-paper-2);
+  border-color: var(--wb-rule);
+}
+:root[data-skin="workbench"] .tree-toggle,
+:root[data-skin="workbench"] .tree-tool-btn {
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .tree-toggle:hover,
+:root[data-skin="workbench"] .tree-tool-btn:hover {
+  background: var(--wb-paper-2);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .tree-toggle.active {
+  background: var(--wb-accent-wash);
+  color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--wb-accent-line);
+}
+:root[data-skin="workbench"] .state-filter {
+  border-radius: 4px;
+  font-family: var(--font-mono);
+  border: 1px solid var(--wb-rule);
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .state-filter.active {
+  background: var(--wb-accent-wash);
+  border-color: var(--wb-accent-line);
+}
+:root[data-skin="workbench"] .state-filter[data-state="modified"] {
+  color: var(--wb-mod) !important;
+}
+:root[data-skin="workbench"] .state-filter[data-state="staged"] {
+  color: var(--green) !important;
+}
+:root[data-skin="workbench"] .state-filter[data-state="untracked"] {
+  color: var(--wb-unt) !important;
+}
+:root[data-skin="workbench"] .state-filter[data-state="conflicted"] {
+  color: var(--red) !important;
+}
+:root[data-skin="workbench"] .state-filter:hover:not(:disabled) {
+  border-color: var(--accent);
+}
+:root[data-skin="workbench"] .folder-tree {
+  background: var(--wb-paper-2);
+  border-right: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .tree-row {
+  border-radius: 3px;
+}
+:root[data-skin="workbench"] .tree-row:hover {
+  background: var(--wb-paper-3);
+}
+:root[data-skin="workbench"] .tree-row.selected {
+  background: var(--wb-accent-wash);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .file-item {
+  border-radius: 4px;
+  margin: 1px 4px;
+}
+:root[data-skin="workbench"] .file-item:hover {
+  background: var(--wb-paper-2);
+}
+:root[data-skin="workbench"] .file-item.selected {
+  background: var(--wb-accent-wash);
+}
+:root[data-skin="workbench"] .file-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+:root[data-skin="workbench"] .file-dir,
+:root[data-skin="workbench"] .state-text,
+:root[data-skin="workbench"] .file-stats {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+:root[data-skin="workbench"] .state-badge {
+  font-family: var(--font-mono);
+  border-radius: 4px;
+  width: 18px;
+  height: 18px;
+  line-height: 18px;
+  font-size: 10.5px;
+  font-weight: 600;
+  background: var(--wb-paper-3);
+}
+/* Цвет статуса — как плашки .st-* в макете: M янтарь, A зелёный, D/C красный,
+   ? серый, R пурпур. В FileList цвет задан inline-стилем, поэтому !important. */
+:root[data-skin="workbench"] .state-badge[data-state="modified"] {
+  background: var(--wb-mod-bg);
+  color: var(--wb-mod) !important;
+}
+:root[data-skin="workbench"] .state-badge[data-state="added"] {
+  background: var(--wb-add-bg);
+  color: var(--green) !important;
+}
+:root[data-skin="workbench"] .state-badge[data-state="deleted"],
+:root[data-skin="workbench"] .state-badge[data-state="conflicted"] {
+  background: var(--wb-del-bg);
+  color: var(--red) !important;
+}
+:root[data-skin="workbench"] .state-badge[data-state="untracked"] {
+  background: var(--wb-unt-bg);
+  color: var(--wb-unt) !important;
+}
+:root[data-skin="workbench"] .state-badge[data-state="renamed"] {
+  background: var(--wb-paper-3);
+  color: var(--purple) !important;
+}
+:root[data-skin="workbench"] .state-badge[data-state="unchanged"] {
+  background: transparent;
+  color: var(--text-muted) !important;
+}
+:root[data-skin="workbench"] .state-text[data-state="modified"] {
+  color: var(--wb-mod) !important;
+}
+:root[data-skin="workbench"] .state-text[data-state="added"] {
+  color: var(--green) !important;
+}
+:root[data-skin="workbench"] .state-text[data-state="deleted"],
+:root[data-skin="workbench"] .state-text[data-state="conflicted"] {
+  color: var(--red) !important;
+}
+:root[data-skin="workbench"] .state-text[data-state="untracked"],
+:root[data-skin="workbench"] .state-text[data-state="unchanged"] {
+  color: var(--text-muted) !important;
+}
+:root[data-skin="workbench"] .state-text[data-state="renamed"] {
+  color: var(--purple) !important;
+}
+:root[data-skin="workbench"] .file-item[data-state="deleted"] .file-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--red);
+}
+:root[data-skin="workbench"] .file-item[data-state="unchanged"] .file-name {
+  color: var(--text-secondary);
+}
+
+/* ================================================================
+   Diff: unified и side-by-side, выбор строк
+   ================================================================ */
+
+:root[data-skin="workbench"] .diff-view .panel-title-bar {
+  height: 40px;
+  gap: 10px;
+}
+:root[data-skin="workbench"] .panel-tabs {
+  margin-left: 0;
+  height: auto;
+  align-self: center;
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 5px;
+  overflow: hidden;
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .panel-tab {
+  height: 26px;
+  padding: 0 11px;
+  border: 0;
+  font: 500 12px var(--font-sans);
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .panel-tab + .panel-tab {
+  border-left: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .panel-tab:hover {
+  background: var(--wb-paper-2);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .panel-tab.active {
+  background: var(--text-primary);
+  color: var(--wb-paper);
+}
+:root[data-skin="workbench"] .diff-subheader {
+  height: 30px;
+  background: var(--wb-paper-2);
+  border-bottom: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .sub-divider,
+:root[data-skin="workbench"] .diff-divider {
+  background: var(--wb-rule-strong);
+}
+:root[data-skin="workbench"] .side-label-text,
+:root[data-skin="workbench"] .side-label {
+  font: 600 11px var(--font-sans);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+:root[data-skin="workbench"] .side-label {
+  background: var(--wb-paper-2);
+  border-bottom-color: var(--wb-rule);
+}
+:root[data-skin="workbench"] .diff-breadcrumb {
+  font: 12px var(--font-mono);
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .hunk-counter,
+:root[data-skin="workbench"] .sel-counter {
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+:root[data-skin="workbench"] .sel-counter {
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 600;
+}
+:root[data-skin="workbench"] .diff-nav-btn {
+  border: 1px solid var(--wb-rule);
+  background: var(--wb-paper);
+  border-radius: 4px;
+  padding: 2px 3px;
+}
+:root[data-skin="workbench"] .diff-nav-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .diff-side,
+:root[data-skin="workbench"] .diff-panel,
+:root[data-skin="workbench"] .diff-container {
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .diff-empty {
+  font-family: var(--font-sans);
+  color: var(--text-muted);
+}
+:root[data-skin="workbench"] .hunk-header {
+  background: var(--wb-accent-wash);
+  color: var(--accent);
+  border-top: 1px solid var(--wb-accent-line);
+  border-bottom: 1px solid var(--wb-accent-line);
+  font: 11.5px var(--font-mono);
+  padding: 3px 10px 3px 12px;
+}
+:root[data-skin="workbench"] .hunk-btn {
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--wb-rule);
+  border-radius: 4px;
+  background: var(--wb-paper);
+  color: var(--text-secondary);
+  font: 500 12px var(--font-sans);
+}
+:root[data-skin="workbench"] .hunk-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .hunk-btn.danger:hover:not(:disabled) {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--wb-del-bg);
+}
+:root[data-skin="workbench"] .diff-line {
+  line-height: 1.65;
+}
+:root[data-skin="workbench"] .line-no {
+  color: var(--text-muted);
+  font-size: 11px;
+  border-right: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .diff-line.placeholder-line,
+:root[data-skin="workbench"] .diff-line.placeholder,
+:root[data-skin="workbench"] .diff-line-container.placeholder {
+  background: repeating-linear-gradient(135deg, var(--wb-paper-2) 0 4px, var(--wb-paper) 4px 8px);
+}
+:root[data-skin="workbench"] .diff-line.line-selected.added {
+  background: var(--wb-add-bg-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-skin="workbench"] .diff-line.line-selected.removed {
+  background: var(--wb-del-bg-2);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-skin="workbench"] .diff-line.line-selected {
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-skin="workbench"] .word-diff {
+  border-radius: 2px;
+}
+:root[data-skin="workbench"] .binary-view {
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .binary-stage {
+  background: repeating-conic-gradient(var(--wb-paper-2) 0 25%, var(--wb-paper) 0 50%) 0 0 / 16px 16px;
+}
+
+/* Git output */
+:root[data-skin="workbench"] .git-output {
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .git-output-toolbar {
+  background: var(--wb-paper-2);
+  border-bottom: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .go-btn {
+  border: 1px solid var(--wb-rule);
+  border-radius: 4px;
+  background: var(--wb-paper);
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .go-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .git-output-content {
+  font: 12px/1.6 var(--font-mono);
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .log-line.log-error {
+  color: var(--red);
+}
+
+/* ================================================================
+   Строка состояния — на столе, моноширинная
+   ================================================================ */
+
+:root[data-skin="workbench"] .statusbar {
+  background: transparent;
+  font: 400 11.5px var(--font-mono);
+  color: var(--statusbar-fg);
+  padding: 0 12px 2px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="workbench"] .statusbar .branch-indicator,
+:root[data-skin="workbench"] .statusbar .sync-indicator,
+:root[data-skin="workbench"] .statusbar .git-output-btn {
+  border-radius: 4px;
+  height: 22px;
+}
+:root[data-skin="workbench"] .statusbar .branch-indicator svg,
+:root[data-skin="workbench"] .statusbar .codicon {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .statusbar .branch-name {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+:root[data-skin="workbench"] .statusbar .ahead {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .statusbar .behind {
+  color: var(--wb-warn);
+}
+:root[data-skin="workbench"] .statusbar .status-message.progress {
+  display: inline-flex;
+  padding: 1px 8px;
+  border-radius: 3px;
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-accent-line);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .statusbar .git-output-btn.active,
+:root[data-skin="workbench"] .statusbar .git-output-btn:hover {
+  color: var(--accent);
+}
+
+/* ================================================================
+   Тосты — плотные бумажные карточки
+   ================================================================ */
+
+:root[data-skin="workbench"] .toast-stack {
+  bottom: calc(var(--statusbar-height) + 14px);
+}
+:root[data-skin="workbench"] .toast {
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 8px;
+  box-shadow: var(--wb-shadow-lg);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .toast-avatar {
+  width: 28px;
+  height: 28px;
+  background: var(--wb-accent-wash);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .toast-avatar svg {
+  width: 15px;
+  height: 15px;
+}
+:root[data-skin="workbench"] .toast-success .toast-avatar {
+  background: var(--wb-add-bg);
+  color: var(--green);
+}
+:root[data-skin="workbench"] .toast-warning .toast-avatar {
+  background: var(--wb-warn-bg);
+  color: var(--wb-warn);
+}
+:root[data-skin="workbench"] .toast-error .toast-avatar {
+  background: var(--wb-del-bg);
+  color: var(--red);
+}
+:root[data-skin="workbench"] .toast-title {
+  font: 600 14px/1.3 var(--wb-font-display);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .toast-text code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-primary);
+  background: var(--wb-paper-2);
+  border-radius: 3px;
+  padding: 0 3px;
+}
+:root[data-skin="workbench"] .toast-close {
+  border-radius: 4px;
+}
+:root[data-skin="workbench"] .toast-close:hover:not(:disabled) {
+  background: var(--wb-paper-2);
+}
+:root[data-skin="workbench"] .toast-actions {
+  gap: 6px;
+  margin: 8px 0 0;
+}
+:root[data-skin="workbench"] .toast-btn {
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 5px;
+  background: var(--wb-paper);
+  color: var(--accent);
+  font: 600 12.5px var(--wb-font-display);
+}
+:root[data-skin="workbench"] .toast-btn:hover:not(:disabled) {
+  border-color: var(--accent);
+  background: var(--wb-accent-wash);
+}
+/* Первое действие в ряду — основное (как в макете) */
+:root[data-skin="workbench"] .toast-actions > .toast-btn:first-child:not(.danger):not(.muted) {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--wb-accent-ink);
+}
+:root[data-skin="workbench"] .toast-actions > .toast-btn:first-child:not(.danger):not(.muted):hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+:root[data-skin="workbench"] .toast-btn.danger {
+  color: var(--red);
+}
+:root[data-skin="workbench"] .toast-btn.danger:hover:not(:disabled) {
+  border-color: var(--red);
+  background: var(--wb-del-bg);
+}
+:root[data-skin="workbench"] .toast-btn.muted {
+  color: var(--text-secondary);
+}
+
+/* ================================================================
+   Модальные диалоги
+   ================================================================ */
+
+:root[data-skin="workbench"] .modal-overlay {
+  background: var(--wb-scrim);
+}
+:root[data-skin="workbench"] .modal-dialog {
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 8px;
+  box-shadow: var(--wb-shadow-lg);
+  font-family: var(--font-sans);
+}
+:root[data-skin="workbench"] .dialog-header {
+  padding: 12px 14px 11px 16px;
+  border-bottom: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .dialog-header h3 {
+  font: 600 15px/1.3 var(--wb-font-display);
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .close-btn {
+  border-radius: 4px;
+}
+:root[data-skin="workbench"] .close-btn:hover {
+  background: var(--wb-paper-2);
+}
+:root[data-skin="workbench"] .dialog-footer {
+  border-top: 1px solid var(--wb-rule);
+  background: var(--wb-paper-2);
+  border-radius: 0 0 8px 8px;
+}
+:root[data-skin="workbench"] .form-label {
+  font: 500 12px var(--font-sans);
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .form-input,
+:root[data-skin="workbench"] .form-select {
+  border-radius: 4px;
+}
+:root[data-skin="workbench"] .btn {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 5px;
+  font: 600 13px var(--wb-font-display);
+}
+:root[data-skin="workbench"] .btn-secondary {
+  background: var(--wb-paper);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .btn-secondary:hover:not(:disabled) {
+  background: var(--wb-paper);
+  border-color: var(--text-secondary);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .btn-primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--wb-accent-ink);
+}
+:root[data-skin="workbench"] .btn-primary:hover:not(:disabled) {
+  background: var(--accent-hover);
+  border-color: var(--accent-hover);
+}
+/* «Зелёная» кнопка (Commit & Push и т.п.) — в этом скине тоже ультрамарин,
+   но контурный, чтобы отличалась от основной. */
+:root[data-skin="workbench"] .btn-accent {
+  background: var(--wb-paper);
+  border-color: var(--accent);
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .btn-accent:hover:not(:disabled) {
+  background: var(--wb-accent-wash);
+  opacity: 1;
+}
+:root[data-skin="workbench"] .btn-danger {
+  background: var(--red);
+  border-color: var(--red);
+  color: var(--wb-paper);
+}
+
+/* Окно параметров (SettingsDialog, классы vs-*) */
+:root[data-skin="workbench"] .vs-settings {
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 8px;
+  box-shadow: var(--wb-shadow-lg);
+  font-family: var(--font-sans);
+}
+:root[data-skin="workbench"] .vs-titlebar {
+  background: var(--wb-paper);
+  border-bottom: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .vs-title {
+  font: 600 15px var(--wb-font-display);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .vs-icon-btn {
+  border-radius: 4px;
+}
+:root[data-skin="workbench"] .vs-icon-btn:hover {
+  background: var(--wb-paper-2);
+}
+:root[data-skin="workbench"] .vs-search-row {
+  background: var(--wb-paper);
+  border-bottom: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .vs-search {
+  background: var(--wb-paper-2);
+  border: 1px solid var(--wb-rule);
+  border-radius: 5px;
+}
+:root[data-skin="workbench"] .vs-search input {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+}
+:root[data-skin="workbench"] .vs-search:focus-within {
+  border-color: var(--accent);
+  background: var(--wb-paper);
+  box-shadow: 0 0 0 3px var(--wb-accent-wash);
+}
+:root[data-skin="workbench"] .vs-sidebar {
+  background: var(--wb-paper-2);
+  border-right: 1px solid var(--wb-rule);
+}
+:root[data-skin="workbench"] .vs-cat {
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .vs-cat:hover {
+  background: var(--wb-paper-3);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .vs-cat.active {
+  background: var(--wb-paper);
+  color: var(--text-primary);
+  font-weight: 600;
+  box-shadow: var(--wb-shadow-card), inset 0 0 0 1px var(--wb-rule);
+}
+:root[data-skin="workbench"] .vs-cat.active .chev {
+  color: var(--accent);
+}
+:root[data-skin="workbench"] .vs-content {
+  background: var(--wb-paper);
+}
+:root[data-skin="workbench"] .vs-section-title {
+  font: 600 18px var(--wb-font-display);
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .vs-setting {
+  border-radius: 5px;
+}
+:root[data-skin="workbench"] .vs-setting:hover {
+  background: var(--wb-paper-2);
+}
+:root[data-skin="workbench"] .vs-setting-label {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:root[data-skin="workbench"] .vs-setting-desc,
+:root[data-skin="workbench"] .vs-setting-note {
+  color: var(--text-muted);
+}
+:root[data-skin="workbench"] .vs-select {
+  background-color: var(--wb-paper);
+  border: 1px solid var(--wb-rule-strong);
+  border-radius: 4px;
+  color: var(--text-primary);
+}
+:root[data-skin="workbench"] .skin-card {
+  background: var(--wb-paper);
+  border: 1px solid var(--wb-rule);
+  border-radius: 6px;
+  box-shadow: var(--wb-shadow-card);
+}
+:root[data-skin="workbench"] .skin-card:hover {
+  border-color: var(--text-secondary);
+}
+:root[data-skin="workbench"] .skin-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--wb-accent-line);
+}
+
+/* ================================================================
+   Уважение к reduced motion
+   ================================================================ */
+
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="workbench"] *,
+  :root[data-skin="workbench"] *::before,
+  :root[data-skin="workbench"] *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition: none !important;
+  }
+}
+
+/* Узкий центр Workbench (окно ~1024 с развёрнутой Историей): счётчик
+   «N files» в шапке списка файлов уступает место фильтру и тогглам. */
+@container wb-top (max-width: 640px) {
+  :root[data-skin="workbench"] .wb-files-paper .files-hidden {
+    display: none;
+  }
+}

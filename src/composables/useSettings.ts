@@ -16,9 +16,15 @@ interface AppSettings {
 
 const TIMEOUT_OPTIONS = [5, 10, 15, 20, 25, 30, 60];
 const DEFAULT_TIMEOUT = 10;
-const DEFAULT_WB_FONT_FAMILY = "Ubuntu";
+// Пустое имя шрифта = «шрифт скина»: --font-sans/--font-mono берутся из CSS
+// активного скина (в Default это Ubuntu / Ubuntu Mono). Явно выбранный шрифт
+// перекрывает шрифт любого скина.
+const DEFAULT_WB_FONT_FAMILY = "";
 const DEFAULT_WB_FONT_SIZE = 15;
-const DEFAULT_ED_FONT_FAMILY = "Ubuntu Mono";
+const DEFAULT_ED_FONT_FAMILY = "";
+// До 2.0 умолчания хранились явными именами — считаем их «шрифтом скина».
+const LEGACY_WB_DEFAULT = "Ubuntu";
+const LEGACY_ED_DEFAULT = "Ubuntu Mono";
 const DEFAULT_ED_FONT_SIZE = 13;
 
 // Берём только первое имя из CSS font-family строки — для совпадения с именами в <select>
@@ -39,6 +45,29 @@ const filesShowAll = ref<boolean>(false);
 let loaded = false;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
+// Однократная миграция умолчаний до 2.0 («Ubuntu»/«Ubuntu Mono» → шрифт скина).
+// Флаг нужен, чтобы явно выбранный потом Ubuntu не превращался обратно в «шрифт скина».
+const FONT_MIGRATION_KEY = "gitstream-fonts-skin-migrated";
+function fontMigrationDone(): boolean {
+  try {
+    return localStorage.getItem(FONT_MIGRATION_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+function markFontMigrationDone() {
+  try {
+    localStorage.setItem(FONT_MIGRATION_KEY, "1");
+  } catch {
+    /* ignore */
+  }
+}
+
+function normalizeFamily(raw: string | undefined, legacyDefault: string, migrate: boolean): string {
+  const name = raw ? primaryFont(raw) : "";
+  return migrate && name === legacyDefault ? "" : name;
+}
+
 function clampTimeout(v: number): number {
   if (!Number.isFinite(v)) return DEFAULT_TIMEOUT;
   if (TIMEOUT_OPTIONS.includes(v)) return v;
@@ -54,14 +83,16 @@ function clampFontSize(v: number, min: number, max: number, def: number): number
 
 function applyCssFonts() {
   const root = document.documentElement.style;
-  const wb = workbenchFontFamily.value || DEFAULT_WB_FONT_FAMILY;
-  const ed = editorFontFamily.value || DEFAULT_ED_FONT_FAMILY;
-  root.setProperty("--font-sans", `${wb}, sans-serif`);
+  const wb = workbenchFontFamily.value;
+  const ed = editorFontFamily.value;
+  if (wb) root.setProperty("--font-sans", `"${wb}", sans-serif`);
+  else root.removeProperty("--font-sans");
   const n = workbenchFontSize.value;
   root.setProperty("--font-size", `${n}px`);
   root.setProperty("--font-size-sm", `${Math.max(n - 2, 11)}px`);
   root.setProperty("--font-size-xs", `${Math.max(n - 3, 10)}px`);
-  root.setProperty("--font-mono", `${ed}, monospace`);
+  if (ed) root.setProperty("--font-mono", `"${ed}", monospace`);
+  else root.removeProperty("--font-mono");
   root.setProperty("--font-size-diff", `${editorFontSize.value}px`);
 }
 
@@ -95,9 +126,11 @@ async function loadSettings() {
     if (backgroundFetchIntervals.includes(s.background_fetch_minutes)) {
       backgroundFetchMinutes.value = s.background_fetch_minutes;
     }
-    workbenchFontFamily.value = primaryFont(s.workbench_font_family || DEFAULT_WB_FONT_FAMILY);
+    const migrate = !fontMigrationDone();
+    workbenchFontFamily.value = normalizeFamily(s.workbench_font_family, LEGACY_WB_DEFAULT, migrate);
     workbenchFontSize.value = clampFontSize(s.workbench_font_size, 11, 20, DEFAULT_WB_FONT_SIZE);
-    editorFontFamily.value = primaryFont(s.editor_font_family || DEFAULT_ED_FONT_FAMILY);
+    editorFontFamily.value = normalizeFamily(s.editor_font_family, LEGACY_ED_DEFAULT, migrate);
+    if (migrate) markFontMigrationDone();
     editorFontSize.value = clampFontSize(s.editor_font_size, 10, 24, DEFAULT_ED_FONT_SIZE);
     filesTreeView.value = !!s.files_tree_view;
     filesShowAll.value = !!s.files_show_all;

@@ -1,0 +1,545 @@
+/* Скин «fjord»: всплывающее — контекстные меню, тултипы, тосты, модальные
+   диалоги (dialogs.css + собственные окна Settings/Stats/File Compare/
+   Reword/Squash). Всё — матовые карточки с крупным скруглением. */
+
+/* ---------- контекстные меню (телепортированы в body) ---------- */
+:root[data-skin="fjord"] .ctx-menu {
+  min-width: 190px;
+  padding: 6px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: var(--radius-lg);
+  background: var(--fj-glass-2);
+  -webkit-backdrop-filter: var(--fj-blur);
+  backdrop-filter: var(--fj-blur);
+  box-shadow: var(--fj-shadow-pop);
+}
+:root[data-skin="fjord"] .ctx-menu .ctx-item {
+  min-height: 30px;
+  padding: 6px 10px;
+  border-radius: var(--fj-r-sm);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root[data-skin="fjord"] .ctx-menu .ctx-item:hover:not(:disabled) {
+  background: var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .ctx-menu .ctx-item:disabled {
+  color: var(--text-muted);
+  opacity: 0.5;
+}
+:root[data-skin="fjord"] .ctx-menu .ctx-item.ctx-danger {
+  color: var(--red);
+}
+:root[data-skin="fjord"] .ctx-menu .ctx-item.ctx-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 13%, transparent);
+}
+:root[data-skin="fjord"] .ctx-menu .ctx-separator {
+  height: 0;
+  margin: 5px 6px;
+  border: none;
+  border-top: 1px solid var(--fj-edge);
+  background: none;
+}
+:root[data-skin="fjord"] .ctx-menu .ctx-shortcut,
+:root[data-skin="fjord"] .ctx-menu .ctx-hotkey {
+  color: var(--text-muted);
+  font: 500 10.5px/1 var(--font-mono);
+}
+
+/* ---------- тултипы ---------- */
+:root[data-skin="fjord"] .vscode-tooltip {
+  padding: 6px 10px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: var(--fj-r-sm);
+  background: var(--bg-tooltip);
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.45;
+  box-shadow: var(--fj-shadow-pop);
+}
+
+/* ---------- тосты ---------- */
+:root[data-skin="fjord"] .toast-stack {
+  right: var(--fj-pad-x);
+  bottom: calc(var(--statusbar-height) + 8px);
+  gap: 10px;
+}
+:root[data-skin="fjord"] .toast {
+  gap: 11px;
+  padding: 14px 14px 13px 16px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: 16px;
+  background: var(--fj-glass-2);
+  -webkit-backdrop-filter: blur(26px) saturate(1.4);
+  backdrop-filter: blur(26px) saturate(1.4);
+  box-shadow: var(--fj-shadow-pop);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+:root[data-skin="fjord"] .toast-avatar {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--fj-r-md);
+  background: color-mix(in srgb, var(--toast-color) 16%, transparent);
+  color: var(--toast-color);
+}
+:root[data-skin="fjord"] .toast-avatar svg {
+  width: 16px;
+  height: 16px;
+}
+:root[data-skin="fjord"] .toast-info .toast-avatar { --toast-color: var(--accent); }
+:root[data-skin="fjord"] .toast-success .toast-avatar { --toast-color: var(--green); }
+:root[data-skin="fjord"] .toast-warning .toast-avatar { --toast-color: var(--unpushed); }
+:root[data-skin="fjord"] .toast-error .toast-avatar { --toast-color: var(--red); }
+:root[data-skin="fjord"] .toast-main {
+  gap: 5px;
+}
+:root[data-skin="fjord"] .toast-title {
+  padding-top: 5px;
+  font-size: 14px;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+}
+:root[data-skin="fjord"] .toast-close {
+  width: 24px;
+  height: 24px;
+  border-radius: 8px;
+  opacity: 0.7;
+}
+:root[data-skin="fjord"] .toast-close:hover:not(:disabled) {
+  background: var(--fj-glass-hi-2);
+}
+:root[data-skin="fjord"] .toast-text {
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .toast-text code {
+  font-size: 11.5px;
+}
+
+/* Действия тоста — настоящие кнопки; рекомендованное (.recommended,
+   SyncToast) — главное, залитое акцентом. */
+:root[data-skin="fjord"] .toast-actions {
+  gap: 8px;
+  margin: 8px 0 0;
+}
+:root[data-skin="fjord"] .toast-actions .toast-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--fj-edge-2);
+  border-radius: var(--fj-r-md);
+  background: var(--fj-glass-hi);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .toast-actions .toast-btn:hover:not(:disabled) {
+  background: var(--fj-accent-2);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--fj-edge-2));
+}
+/* Главное действие тоста залито акцентом:
+   - SyncToast помечает его сам (.recommended);
+   - в ConflictToast (Continue), PullToast (Restore) и UpdateToast
+     (Download / Install / Restart) основная кнопка — единственная без
+     модификатора: второстепенные там .muted (Changelog) или .danger (Abort).
+   В SyncToast у каждой кнопки есть модификатор (recommended/muted/danger),
+   поэтому второе правило его не задевает. */
+:root[data-skin="fjord"] .toast-actions .toast-btn.recommended,
+:root[data-skin="fjord"] .toast-actions .toast-btn:not(.recommended):not(.muted):not(.danger) {
+  border-color: transparent;
+  background: var(--accent);
+  color: var(--fj-accent-ink);
+}
+:root[data-skin="fjord"] .toast-actions .toast-btn.recommended:hover:not(:disabled),
+:root[data-skin="fjord"] .toast-actions .toast-btn:not(.recommended):not(.muted):not(.danger):hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--accent-hover);
+}
+/* Недоступное главное действие (Continue, пока есть конфликты) — без
+   заливки, чтобы не звало нажать. */
+:root[data-skin="fjord"] .toast-actions .toast-btn:not(.recommended):not(.muted):not(.danger):disabled {
+  border-color: var(--fj-edge-2);
+  background: var(--fj-glass-hi);
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .toast-actions .toast-btn.muted {
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .toast-actions .toast-btn.danger {
+  border-color: color-mix(in srgb, var(--red) 40%, transparent);
+  color: var(--red);
+}
+:root[data-skin="fjord"] .toast-actions .toast-btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 13%, transparent);
+}
+:root[data-skin="fjord"] .toast-actions .toast-btn:active:not(:disabled) {
+  transform: translateY(1px);
+}
+/* Кнопки внутри тела (ConflictToast: по файлам) — компактные плоские */
+:root[data-skin="fjord"] .toast-text .toast-btn {
+  border-radius: 7px;
+}
+:root[data-skin="fjord"] .toast-text .toast-btn:hover:not(:disabled) {
+  background: var(--fj-glass-hi-2);
+}
+:root[data-skin="fjord"] .toast .conflict-file {
+  border-top-color: var(--fj-edge);
+}
+
+/* Появление — «всплывает» снизу */
+:root[data-skin="fjord"] .toast-enter-active {
+  transition: opacity 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root[data-skin="fjord"] .toast-enter-from {
+  opacity: 0;
+  transform: translateY(14px) scale(0.98);
+}
+:root[data-skin="fjord"] .toast-leave-to {
+  opacity: 0;
+  transform: translateY(10px);
+}
+
+/* ---------- модальные диалоги ---------- */
+:root[data-skin="fjord"] .modal-overlay,
+:root[data-skin="fjord"] .fc-overlay {
+  background: var(--fj-overlay);
+  /* Оверлей сам fixed на весь экран, поэтому backdrop-filter на нём не
+     меняет геометрию fixed-потомков диалога. */
+  -webkit-backdrop-filter: blur(6px) saturate(1.1);
+  backdrop-filter: blur(6px) saturate(1.1);
+}
+:root[data-skin="fjord"] .modal-dialog,
+:root[data-skin="fjord"] .rw-dialog,
+:root[data-skin="fjord"] .sq-dialog,
+:root[data-skin="fjord"] .st-dialog,
+:root[data-skin="fjord"] .vs-settings,
+:root[data-skin="fjord"] .fc-window {
+  border: 1px solid var(--fj-edge-2);
+  border-radius: 16px;
+  background: var(--fj-glass-2);
+  color: var(--text-primary);
+  box-shadow: var(--fj-shadow-pop);
+}
+/* Большие окна с плотным содержимым — практически непрозрачные */
+:root[data-skin="fjord"] .vs-settings,
+:root[data-skin="fjord"] .st-dialog,
+:root[data-skin="fjord"] .fc-window {
+  background: var(--fj-glass-solid);
+}
+:root[data-skin="fjord"] .modal-dialog {
+  overflow: hidden;
+}
+
+/* Заголовки окон */
+:root[data-skin="fjord"] .dialog-header {
+  padding: 14px 14px 10px 18px;
+  border-bottom: none;
+}
+:root[data-skin="fjord"] .dialog-header h3,
+:root[data-skin="fjord"] .rw-title,
+:root[data-skin="fjord"] .sq-title,
+:root[data-skin="fjord"] .st-title,
+:root[data-skin="fjord"] .vs-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  letter-spacing: -0.005em;
+}
+:root[data-skin="fjord"] .rw-titlebar,
+:root[data-skin="fjord"] .sq-titlebar,
+:root[data-skin="fjord"] .st-titlebar,
+:root[data-skin="fjord"] .vs-titlebar,
+:root[data-skin="fjord"] .fc-titlebar {
+  background: transparent;
+  border-bottom: 1px solid var(--fj-edge);
+}
+:root[data-skin="fjord"] .rw-titlebar,
+:root[data-skin="fjord"] .sq-titlebar,
+:root[data-skin="fjord"] .st-titlebar,
+:root[data-skin="fjord"] .vs-titlebar {
+  height: 44px;
+  padding-left: 18px;
+}
+:root[data-skin="fjord"] .fc-titlebar {
+  height: 34px;
+}
+:root[data-skin="fjord"] .close-btn,
+:root[data-skin="fjord"] .rw-close,
+:root[data-skin="fjord"] .sq-close,
+:root[data-skin="fjord"] .vs-icon-btn,
+:root[data-skin="fjord"] .st-icon-btn,
+:root[data-skin="fjord"] .fc-wb {
+  border-radius: var(--fj-r-sm);
+  color: var(--text-secondary);
+}
+:root[data-skin="fjord"] .close-btn {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+}
+:root[data-skin="fjord"] .close-btn:hover {
+  background: var(--fj-glass-hi-2);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .dialog-body {
+  padding: 6px 18px 16px;
+}
+:root[data-skin="fjord"] .dialog-footer {
+  gap: 8px;
+  padding: 12px 18px 16px;
+  border-top: 1px solid var(--fj-edge);
+}
+:root[data-skin="fjord"] .dialog-hint {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .dialog-subhint {
+  color: var(--text-secondary);
+}
+
+/* Формы */
+:root[data-skin="fjord"] .form-label {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+:root[data-skin="fjord"] .form-input,
+:root[data-skin="fjord"] .form-select {
+  height: 34px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-radius: var(--fj-r-md);
+  line-height: 32px;
+}
+:root[data-skin="fjord"] .form-select {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5l3 3 3-3' fill='none' stroke='%237a92a3' stroke-width='1.6' stroke-linecap='round'/%3E%3C/svg%3E");
+}
+:root[data-skin="fjord"] .checkbox-label {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+:root[data-skin="fjord"] textarea {
+  border-radius: var(--fj-r-md);
+}
+:root[data-skin="fjord"] .commit-message-input,
+:root[data-skin="fjord"] .rw-textarea,
+:root[data-skin="fjord"] .sq-textarea {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.5;
+  padding: 10px 12px;
+}
+
+/* Кнопки диалогов */
+:root[data-skin="fjord"] .btn,
+:root[data-skin="fjord"] .rw-btn-cancel,
+:root[data-skin="fjord"] .rw-btn-confirm,
+:root[data-skin="fjord"] .sq-btn-cancel,
+:root[data-skin="fjord"] .sq-btn-confirm {
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid transparent;
+  border-radius: var(--fj-r-md);
+  font-size: 12.5px;
+  font-weight: 650;
+  transition: background 0.15s, border-color 0.15s, color 0.15s, filter 0.15s;
+}
+:root[data-skin="fjord"] .btn:active:not(:disabled),
+:root[data-skin="fjord"] .rw-btn-confirm:active:not(:disabled),
+:root[data-skin="fjord"] .sq-btn-confirm:active:not(:disabled) {
+  transform: translateY(1px);
+}
+:root[data-skin="fjord"] .btn-secondary,
+:root[data-skin="fjord"] .rw-btn-cancel,
+:root[data-skin="fjord"] .sq-btn-cancel {
+  border-color: var(--fj-edge-2);
+  background: var(--fj-glass-hi);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .btn-secondary:hover:not(:disabled),
+:root[data-skin="fjord"] .rw-btn-cancel:hover,
+:root[data-skin="fjord"] .sq-btn-cancel:hover {
+  background: var(--fj-accent-2);
+  color: var(--text-primary);
+}
+:root[data-skin="fjord"] .btn-primary,
+:root[data-skin="fjord"] .rw-btn-confirm,
+:root[data-skin="fjord"] .sq-btn-confirm {
+  background: var(--accent);
+  color: var(--fj-accent-ink);
+}
+:root[data-skin="fjord"] .btn-primary:hover:not(:disabled),
+:root[data-skin="fjord"] .rw-btn-confirm:hover:not(:disabled),
+:root[data-skin="fjord"] .sq-btn-confirm:hover:not(:disabled) {
+  background: var(--accent-hover);
+  opacity: 1;
+}
+/* «Commit & Push» и прочие вторичные акцентные — контурные бирюзовые */
+:root[data-skin="fjord"] .btn-accent {
+  border-color: color-mix(in srgb, var(--accent) 50%, transparent);
+  background: var(--fj-accent-2);
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .btn-accent:hover:not(:disabled) {
+  background: var(--fj-accent-3);
+  opacity: 1;
+}
+:root[data-skin="fjord"] .btn-danger,
+:root[data-skin="fjord"] .btn.danger {
+  border-color: color-mix(in srgb, var(--red) 45%, transparent);
+  background: color-mix(in srgb, var(--red) 14%, transparent);
+  color: var(--red);
+}
+:root[data-skin="fjord"] .btn-danger:hover:not(:disabled),
+:root[data-skin="fjord"] .btn.danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 24%, transparent);
+  opacity: 1;
+}
+:root[data-skin="fjord"] .btn:disabled {
+  opacity: 0.45;
+}
+
+/* Таблицы файлов в Commit / Discard */
+:root[data-skin="fjord"] .file-table {
+  border-color: var(--fj-edge);
+  border-radius: var(--fj-r-md);
+}
+:root[data-skin="fjord"] .file-table-header {
+  background: var(--fj-glass-hi);
+  border-bottom-color: var(--fj-edge);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+:root[data-skin="fjord"] .file-table .file-row:hover {
+  background: var(--fj-glass-hi);
+}
+
+/* Списки выбора (Checkout и т.п.) */
+:root[data-skin="fjord"] .branch-option {
+  border-radius: var(--fj-r-sm);
+}
+:root[data-skin="fjord"] .branch-option:hover {
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .branch-option.selected {
+  background: var(--fj-accent-2);
+}
+
+/* Reword / Squash */
+:root[data-skin="fjord"] .rw-footer,
+:root[data-skin="fjord"] .sq-footer {
+  border-top-color: var(--fj-edge);
+}
+:root[data-skin="fjord"] .sq-commit-list {
+  border-color: var(--fj-edge);
+  border-radius: var(--fj-r-md);
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .sq-commit-item {
+  border-bottom-color: var(--fj-edge);
+}
+:root[data-skin="fjord"] .sq-hash {
+  color: var(--accent);
+  font-family: var(--font-mono);
+}
+
+/* Stats */
+:root[data-skin="fjord"] .st-period-tabs {
+  border-color: var(--fj-edge-2);
+  border-radius: 9px;
+  overflow: hidden;
+}
+:root[data-skin="fjord"] .st-period-btn.active {
+  background: var(--fj-accent-2);
+  color: var(--accent);
+}
+
+/* File Compare */
+:root[data-skin="fjord"] .fc-toolbar,
+:root[data-skin="fjord"] .fc-statusbar {
+  background: transparent;
+  border-color: var(--fj-edge);
+}
+:root[data-skin="fjord"] .fc-tb {
+  border-radius: var(--fj-r-sm);
+}
+
+/* ---------- окно параметров (SettingsDialog, классы vs-*) ---------- */
+:root[data-skin="fjord"] .vs-search-row {
+  padding: 12px 18px 10px;
+  background: transparent;
+  border-bottom-color: var(--fj-edge);
+}
+:root[data-skin="fjord"] .vs-search {
+  border: 1px solid var(--fj-edge-2);
+  border-radius: var(--fj-r-md);
+  background: var(--fj-input);
+}
+:root[data-skin="fjord"] .vs-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .vs-search input,
+:root[data-skin="fjord"] .vs-search input:focus {
+  border: none;
+  background: transparent;
+  box-shadow: none;
+}
+:root[data-skin="fjord"] .vs-sidebar {
+  padding: 8px;
+  background: transparent;
+  border-right-color: var(--fj-edge);
+}
+:root[data-skin="fjord"] .vs-cat {
+  min-height: 30px;
+  border-radius: var(--fj-r-sm);
+  font-weight: 600;
+}
+:root[data-skin="fjord"] .vs-cat:hover {
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .vs-cat.active {
+  background: var(--fj-accent-2);
+  color: var(--text-primary);
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .vs-section-title {
+  font-size: 20px;
+  font-weight: 750;
+  letter-spacing: -0.01em;
+  border-bottom-color: var(--fj-edge);
+}
+:root[data-skin="fjord"] .vs-setting-label {
+  font-weight: 700;
+}
+:root[data-skin="fjord"] .vs-select {
+  border: 1px solid var(--fj-edge-2);
+  border-radius: var(--fj-r-sm);
+  background-color: var(--fj-input);
+}
+:root[data-skin="fjord"] .vs-select option {
+  background-color: var(--fj-glass-solid);
+}
+:root[data-skin="fjord"] .skin-card {
+  border-color: var(--fj-edge);
+  border-radius: var(--radius-lg);
+  background: var(--fj-glass-hi);
+}
+:root[data-skin="fjord"] .skin-card:hover {
+  border-color: var(--fj-edge-2);
+  background: var(--fj-glass-hi-2);
+}
+:root[data-skin="fjord"] .skin-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--fj-accent-2);
+}
+:root[data-skin="fjord"] .skin-preview {
+  border-color: var(--fj-edge);
+  border-radius: var(--fj-r-sm);
+}

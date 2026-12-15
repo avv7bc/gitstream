@@ -1,0 +1,1304 @@
+/* Скин «focus»: панели — тулбар, репозитории, ветки, граф, детали коммита,
+   файлы, diff, строка состояния. Все правила — под :root[data-skin="focus"].
+   Селекторы привязаны к корню компонента (.toolbar, .commit-graph, …): имена
+   вроде .panel-title-bar / .chevron / .branch-name встречаются в нескольких
+   компонентах, и специфичность должна быть выше scoped-стилей.
+   Высоты строк графа (24px) и diff (20px) НЕ меняются: от них зависят SVG
+   lane-графа и виртуальный список diff. */
+
+/* ================================================================== */
+/* Тулбар                                                              */
+/* ================================================================== */
+:root[data-skin="focus"] .toolbar {
+  height: var(--toolbar-height);
+  padding: 0 10px 0 12px;
+  gap: 4px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+/* Порядок детей: меню | (палитра) | Fetch/Pull/Push | stats/settings | (Commit).
+   .fx-cmdk и .fx-commit-btn телепортирует раскладка Focus. */
+:root[data-skin="focus"] .toolbar > .toolbar-group {
+  order: 0;
+  gap: 2px;
+}
+:root[data-skin="focus"] .toolbar > .toolbar-group + .toolbar-spacer {
+  order: 1;
+}
+:root[data-skin="focus"] .toolbar > .toolbar-group-center + .toolbar-spacer {
+  order: 3;
+}
+:root[data-skin="focus"] .toolbar > .toolbar-group-center {
+  position: static;
+  transform: none;
+  order: 4;
+  gap: 2px;
+}
+:root[data-skin="focus"] .toolbar > .toolbar-group-center ~ .toolbar-group {
+  order: 5;
+  margin-left: 4px;
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+/* Кнопки меню (Меню▾ / Local▾ / Branch▾) — «крошки» макета */
+:root[data-skin="focus"] .toolbar .toolbar-btn {
+  height: 28px;
+  gap: 6px;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-weight: 500;
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn:active:not(:disabled) {
+  background: var(--bg-surface);
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn.icon-only {
+  width: 28px;
+  padding: 0;
+  justify-content: center;
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn.icon-only:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+/* Fetch / Pull / Push — нейтральные «призрачные» кнопки (.tb макета) */
+:root[data-skin="focus"] .toolbar .toolbar-btn-action,
+:root[data-skin="focus"] .toolbar .toolbar-btn-action.action-green,
+:root[data-skin="focus"] .toolbar .toolbar-btn-action.action-red {
+  height: 28px;
+  min-width: 0;
+  gap: 6px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  font-weight: 500;
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn-action:hover:not(:disabled),
+:root[data-skin="focus"] .toolbar .toolbar-btn-action.action-green:hover:not(:disabled),
+:root[data-skin="focus"] .toolbar .toolbar-btn-action.action-red:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn-action:active:not(:disabled) {
+  background: var(--bg-surface);
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn-action svg {
+  color: var(--text-muted);
+  transition: color 0.12s;
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn-action:hover:not(:disabled) svg {
+  color: var(--text-primary);
+}
+/* Fetch с выпадающей стрелкой справа */
+:root[data-skin="focus"] .toolbar .toolbar-btn-action.fetch-split {
+  padding: 0 26px 0 10px;
+}
+:root[data-skin="focus"] .toolbar .fetch-caret {
+  right: 5px;
+  width: 18px;
+  height: 18px;
+  justify-content: center;
+  border-radius: 5px;
+}
+:root[data-skin="focus"] .toolbar .fetch-caret svg {
+  color: currentColor;
+}
+:root[data-skin="focus"] .toolbar .fetch-caret:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+/* Подсказки клавиш под Pull / Push — в виде kbd-плашки */
+:root[data-skin="focus"] .toolbar .toolbar-btn-action[data-shortcut]::after {
+  top: calc(100% + 8px);
+  padding: 3px 6px;
+  font: 500 10.5px/1.2 var(--font-mono);
+  color: var(--text-secondary);
+  background: var(--fx-elev);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  box-shadow: var(--fx-shadow-md);
+  transform: translate(-50%, -3px);
+  transition: opacity 0.12s, transform 0.12s;
+}
+:root[data-skin="focus"] .toolbar .toolbar-btn-action[data-shortcut]:hover::after {
+  transform: translate(-50%, 0);
+}
+
+/* ================================================================== */
+/* Репозитории (навигатор)                                             */
+/* ================================================================== */
+:root[data-skin="focus"] .repos-panel .panel-title-bar {
+  height: 30px;
+  padding: 0 8px 0 14px;
+  background: transparent;
+  border-bottom: 0;
+}
+:root[data-skin="focus"] .repos-panel .repos-tree {
+  padding: 0 8px 8px;
+}
+:root[data-skin="focus"] .repos-panel .tree-node {
+  min-height: 28px;
+  gap: 8px;
+  padding: 0 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .repos-panel .tree-node.indented {
+  padding-left: 26px;
+}
+:root[data-skin="focus"] .repos-panel .tree-node:hover {
+  background: var(--bg-hover);
+}
+:root[data-skin="focus"] .repos-panel .tree-node.selected {
+  background: var(--fx-accent-soft);
+}
+:root[data-skin="focus"] .repos-panel .repo-node .node-name {
+  color: var(--text-secondary);
+  font-weight: 400;
+}
+:root[data-skin="focus"] .repos-panel .repo-node:hover .node-name,
+:root[data-skin="focus"] .repos-panel .repo-node.selected .node-name {
+  color: var(--text-primary);
+}
+/* Открытый репозиторий — акцентная иконка и полужирное имя, без полосы */
+:root[data-skin="focus"] .repos-panel .tree-node.active {
+  box-shadow: none;
+}
+:root[data-skin="focus"] .repos-panel .tree-node.active .node-name {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:root[data-skin="focus"] .repos-panel .tree-node.active .repo-icon {
+  color: var(--fx-accent-hi);
+}
+:root[data-skin="focus"] .repos-panel .folder-node .node-name {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+}
+:root[data-skin="focus"] .repos-panel .folder-node:hover .node-name {
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .repos-panel .chevron {
+  color: var(--text-muted);
+  transition: transform 0.15s var(--fx-ease);
+}
+:root[data-skin="focus"] .repos-panel .folder-icon,
+:root[data-skin="focus"] .repos-panel .repo-icon {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .repos-panel .repo-icon.changes {
+  color: var(--fx-mod);
+}
+:root[data-skin="focus"] .repos-panel .repo-branch {
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+  min-width: 0;
+}
+:root[data-skin="focus"] .repos-panel .changes-dot {
+  background: var(--fx-mod);
+}
+:root[data-skin="focus"] .repos-panel .repo-incoming {
+  padding: 2px 5px;
+  border-radius: 5px;
+  font: 500 10.5px/1 var(--font-mono);
+  color: var(--fx-mod);
+  background: var(--fx-mod-soft);
+}
+:root[data-skin="focus"] .repos-panel .repo-fetch-error {
+  display: inline-grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  font-size: 10.5px;
+  color: var(--fx-del);
+  background: var(--fx-del-soft);
+}
+/* Индикатор сетевой операции — одним акцентом, как .schip.busy */
+:root[data-skin="focus"] .repos-panel .net-op,
+:root[data-skin="focus"] .repos-panel .net-op.push,
+:root[data-skin="focus"] .repos-panel .net-op.pull,
+:root[data-skin="focus"] .repos-panel .net-op.fetch {
+  padding: 2px 5px;
+  border-radius: 9px;
+  color: var(--fx-accent-hi);
+  background: var(--fx-accent-soft);
+}
+:root[data-skin="focus"] .repos-panel .tree-node.drop-inside {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+  border-radius: 6px;
+  background: var(--fx-accent-soft);
+}
+
+/* ================================================================== */
+/* Ветки / теги / stashes / remotes (навигатор)                        */
+/* ================================================================== */
+:root[data-skin="focus"] .branch-panel .panel-title-bar {
+  height: 38px;
+  gap: 8px;
+  padding: 0 8px 0 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .branch-panel .filter-input {
+  width: 132px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="focus"] .branch-panel .sections {
+  padding: 6px 8px 20px;
+}
+:root[data-skin="focus"] .branch-panel .section {
+  margin: 0;
+}
+:root[data-skin="focus"] .branch-panel .section + .section {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .branch-panel .section-header {
+  height: 26px;
+  gap: 6px;
+  padding: 0 4px 0 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .branch-panel .section-header:hover {
+  background: var(--bg-hover);
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .branch-panel .chevron {
+  width: 10px;
+  height: 10px;
+  color: var(--text-muted);
+  transition: transform 0.15s var(--fx-ease);
+}
+:root[data-skin="focus"] .branch-panel .section-count {
+  font: 500 10.5px var(--font-mono);
+  letter-spacing: 0;
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .branch-panel .section-action,
+:root[data-skin="focus"] .branch-panel .section-add-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  margin-left: 2px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  letter-spacing: 0;
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .branch-panel .section-fetch-btn {
+  margin-left: auto;
+}
+:root[data-skin="focus"] .branch-panel .section-action:hover,
+:root[data-skin="focus"] .branch-panel .section-add-btn:hover {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .branch-panel .section-items {
+  padding: 2px 0 0;
+}
+:root[data-skin="focus"] .branch-panel .branch-item {
+  min-height: 28px;
+  gap: 8px;
+  padding: 0 8px 0 10px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background 0.1s, color 0.1s;
+}
+:root[data-skin="focus"] .branch-panel .branch-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .branch-panel .branch-item.selected {
+  background: var(--fx-accent-soft);
+  color: var(--text-primary);
+}
+/* Текущая ветка — акцентная иконка/шеврон, имя полужирное (не цветное) */
+:root[data-skin="focus"] .branch-panel .branch-item.current {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+:root[data-skin="focus"] .branch-panel .branch-item.current .bp-icon,
+:root[data-skin="focus"] .branch-panel .branch-item.current .branch-arrow {
+  color: var(--fx-accent-hi);
+}
+:root[data-skin="focus"] .branch-panel .branch-arrow {
+  width: 6px;
+  margin: 0 -2px 0 -4px;
+}
+:root[data-skin="focus"] .branch-panel .bp-icon,
+:root[data-skin="focus"] .branch-panel .bp-icon--branch,
+:root[data-skin="focus"] .branch-panel .bp-icon--remote,
+:root[data-skin="focus"] .branch-panel .bp-icon--tag,
+:root[data-skin="focus"] .branch-panel .bp-icon--stash {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .branch-panel .ahead-badge,
+:root[data-skin="focus"] .branch-panel .behind-badge {
+  padding: 3px 5px;
+  border-radius: 5px;
+  font: 500 10.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .branch-panel .ahead-badge {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-hi);
+}
+:root[data-skin="focus"] .branch-panel .behind-badge {
+  background: var(--fx-mod-soft);
+  color: var(--fx-mod);
+}
+:root[data-skin="focus"] .branch-panel .tag-sync-badge {
+  padding: 2px 7px;
+  border-radius: 9px;
+  font: 500 10.5px/1.2 var(--font-sans);
+}
+:root[data-skin="focus"] .branch-panel .tag-sync--diverged {
+  background: var(--fx-mod-soft);
+  color: var(--fx-mod);
+}
+:root[data-skin="focus"] .branch-panel .tag-sync--local_only {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-hi);
+}
+:root[data-skin="focus"] .branch-panel .tag-sync--remote_only {
+  background: color-mix(in srgb, var(--teal) 14%, transparent);
+  color: var(--teal);
+}
+:root[data-skin="focus"] .branch-panel .remote-url {
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .branch-panel .stash-item {
+  padding-top: 5px;
+  padding-bottom: 5px;
+}
+:root[data-skin="focus"] .branch-panel .stash-item .bp-icon {
+  margin-top: 1px;
+}
+:root[data-skin="focus"] .branch-panel .stash-info {
+  min-width: 0;
+  gap: 2px;
+}
+:root[data-skin="focus"] .branch-panel .stash-info .branch-name {
+  white-space: normal;
+  line-height: 1.35;
+}
+:root[data-skin="focus"] .branch-panel .stash-date {
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .worktree-delete-preview {
+  background: var(--fx-raised);
+  border-color: var(--border-subtle);
+  border-radius: 8px;
+}
+
+/* ================================================================== */
+/* Граф коммитов                                                       */
+/* ================================================================== */
+:root[data-skin="focus"] .commit-graph .panel-title-bar {
+  height: 38px;
+  gap: 10px;
+  padding: 0 10px 0 14px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+/* Заголовок «История» — как h1 макета, без uppercase */
+:root[data-skin="focus"] .commit-graph .panel-title {
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+}
+:root[data-skin="focus"] .commit-graph .graph-filter {
+  width: 168px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="focus"] .commit-graph .graph-body {
+  /* Фоны строк — непрозрачные (подмешаны к --bg-primary), чтобы полый узел
+     графа (--graph-node-fill) совпадал с фоном строки и в hover, и в выделении. */
+  --fx-row-range: color-mix(in srgb, var(--accent) 8%, var(--bg-primary));
+  --fx-row-sel: color-mix(in srgb, var(--accent) 14%, var(--bg-primary));
+  --graph-node-fill: var(--bg-primary);
+  background: var(--bg-primary);
+}
+:root[data-skin="focus"][data-skin-variant="light"] .commit-graph .graph-body {
+  --fx-row-sel: color-mix(in srgb, var(--accent) 9%, var(--bg-primary));
+}
+:root[data-skin="focus"] .commit-graph .graph-body:focus-visible {
+  outline: 2px solid var(--fx-accent-line);
+  outline-offset: -2px;
+}
+:root[data-skin="focus"] .commit-graph .graph-row {
+  padding: 0 12px 0 8px;
+  color: var(--text-primary);
+  transition: background 0.1s;
+}
+:root[data-skin="focus"] .commit-graph .graph-row:hover {
+  --graph-node-fill: var(--bg-hover);
+  background: var(--bg-hover);
+}
+:root[data-skin="focus"] .commit-graph .graph-row.in-range {
+  --graph-node-fill: var(--fx-row-range);
+  background: var(--fx-row-range);
+}
+:root[data-skin="focus"] .commit-graph .graph-row.selected {
+  --graph-node-fill: var(--fx-row-sel);
+  background: var(--fx-row-sel);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:root[data-skin="focus"] .commit-graph .message-col {
+  gap: 6px;
+  padding-left: 4px;
+}
+:root[data-skin="focus"] .commit-graph .commit-message {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .commit-graph .wt-label {
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .commit-graph .graph-row.wt-row.selected .wt-label,
+:root[data-skin="focus"] .commit-graph .graph-row.wt-row:hover .wt-label {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .commit-graph .author-col {
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .commit-graph .date-col {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .commit-graph .graph-row.above-head .commit-message,
+:root[data-skin="focus"] .commit-graph .graph-row.above-head .author-col,
+:root[data-skin="focus"] .commit-graph .graph-row.above-head .date-col {
+  color: var(--text-muted);
+  opacity: 0.85;
+}
+:root[data-skin="focus"] .commit-graph .load-more-sentinel {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+/* Ref-бейджи — mono 11px, тонкая рамка; HEAD/текущая ветка — кобальтовая заливка */
+:root[data-skin="focus"] .commit-graph .ref-label {
+  height: 18px;
+  gap: 4px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 11px/16px var(--font-mono);
+}
+:root[data-skin="focus"] .commit-graph .ref-label .ref-icon {
+  width: 11px;
+  height: 11px;
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-local-branch {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-remote-branch {
+  border-style: dashed;
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-tag {
+  background: var(--fx-raised);
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-stash {
+  border-style: dotted;
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-head,
+:root[data-skin="focus"] .commit-graph .ref-label.ref-current-branch {
+  background: var(--fx-accent-btn);
+  border-color: var(--fx-accent-btn);
+  color: var(--fx-accent-fg);
+  font-weight: 500;
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-ahead,
+:root[data-skin="focus"] .commit-graph .ref-label.ref-behind {
+  padding: 0 5px;
+  border-color: transparent;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-ahead {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-hi);
+}
+:root[data-skin="focus"] .commit-graph .ref-label.ref-behind {
+  background: var(--fx-mod-soft);
+  color: var(--fx-mod);
+}
+:root[data-skin="focus"] .commit-graph .graph-row.above-head .ref-label {
+  opacity: 0.8;
+}
+
+/* ================================================================== */
+/* Детали коммита (инспектор)                                          */
+/* ================================================================== */
+:root[data-skin="focus"] .commit-details .panel-title-bar {
+  height: 38px;
+  gap: 8px;
+  padding: 0 10px 0 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .commit-details .panel-title-date {
+  font: 11.5px var(--font-mono);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .commit-details .details-body {
+  padding: 12px 14px 14px;
+}
+/* Сообщение — первым, первая строка как тема (.csubj макета) */
+:root[data-skin="focus"] .commit-details .commit-msg {
+  order: -1;
+  flex: none;
+  margin: 0 0 12px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+/* Тема (.csubj макета) и тело (.cbody). Тело начинается с «\n» темы —
+   оставляем их строчными, чтобы перевод строки давал естественный отступ. */
+:root[data-skin="focus"] .commit-details .commit-subject {
+  font-size: calc(var(--font-size-sm) + 2px);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .commit-details .commit-body {
+  color: var(--text-secondary);
+}
+
+/* Сводка рабочей копии — та же мета-сетка, что у коммита */
+:root[data-skin="focus"] .commit-details .wt-summary-title {
+  margin: 0 0 12px;
+  font-size: calc(var(--font-size-sm) + 2px);
+  font-weight: 600;
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .commit-details .wt-summary .details-info {
+  flex: none;
+}
+:root[data-skin="focus"] .commit-details .wt-summary .wt-summary-title + .detail-row {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .commit-details .wt-summary .detail-row:last-child {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .commit-details .wt-summary .detail-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+}
+:root[data-skin="focus"] .commit-details .wt-ahead,
+:root[data-skin="focus"] .commit-details .wt-behind {
+  margin: 0;
+  padding: 0 6px;
+  border-radius: 9px;
+  font: 500 10.5px/16px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .commit-details .wt-ahead {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-hi);
+}
+:root[data-skin="focus"] .commit-details .wt-behind {
+  background: var(--fx-mod-soft);
+  color: var(--fx-mod);
+}
+:root[data-skin="focus"] .commit-details .wt-count {
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+/* Мета-сетка с тонкими разделителями (.meta макета) */
+:root[data-skin="focus"] .commit-details .details-top {
+  padding: 10px 0;
+  border-block: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .commit-details .detail-row {
+  gap: 10px;
+  margin-bottom: 2px;
+}
+:root[data-skin="focus"] .commit-details .detail-row:last-child {
+  margin-bottom: 0;
+}
+:root[data-skin="focus"] .commit-details .detail-label {
+  min-width: 56px;
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .commit-details .detail-value {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .commit-details .detail-value.hash {
+  font-family: var(--font-mono);
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+/* Родитель — «чип» (.pchip макета) */
+:root[data-skin="focus"] .commit-details .detail-value.hash.link {
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  color: var(--fx-accent-hi);
+  text-decoration: none;
+  transition: border-color 0.12s, background 0.12s;
+}
+:root[data-skin="focus"] .commit-details .detail-value.hash.link:hover {
+  border-color: var(--fx-accent-line);
+  background: var(--fx-accent-soft);
+}
+:root[data-skin="focus"] .commit-details .commit-refs {
+  gap: 4px;
+}
+:root[data-skin="focus"] .commit-details .ref-badge {
+  height: 18px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 500 11px/16px var(--font-mono);
+  white-space: nowrap;
+}
+:root[data-skin="focus"] .commit-details .ref-badge.ref-local-branch {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .commit-details .ref-badge.ref-remote-branch {
+  border-style: dashed;
+}
+:root[data-skin="focus"] .commit-details .ref-badge.ref-tag {
+  background: var(--fx-raised);
+}
+:root[data-skin="focus"] .commit-details .ref-badge.ref-head,
+:root[data-skin="focus"] .commit-details .ref-badge.ref-current-branch {
+  background: var(--fx-accent-btn);
+  border-color: var(--fx-accent-btn);
+  color: var(--fx-accent-fg);
+}
+
+/* ================================================================== */
+/* Файлы (инспектор)                                                   */
+/* ================================================================== */
+/* Статусы — цветами макета: M янтарный, A зелёный, D красный, R бирюзовый.
+   Компонент красит бейджи инлайн-стилем, поэтому color по [data-state] —
+   с !important (у файлов коммита data-state = modified|unchanged). */
+:root[data-skin="focus"] .file-list [data-state="modified"]:is(.state-badge, .state-text, .state-filter) {
+  color: var(--fx-mod) !important;
+}
+:root[data-skin="focus"] .file-list [data-state="added"]:is(.state-badge, .state-text),
+:root[data-skin="focus"] .file-list .state-filter[data-state="staged"] {
+  color: var(--fx-add) !important;
+}
+:root[data-skin="focus"] .file-list [data-state="deleted"]:is(.state-badge, .state-text),
+:root[data-skin="focus"] .file-list [data-state="conflicted"]:is(.state-badge, .state-text, .state-filter) {
+  color: var(--fx-del) !important;
+}
+:root[data-skin="focus"] .file-list [data-state="renamed"]:is(.state-badge, .state-text) {
+  color: var(--fx-ren) !important;
+}
+:root[data-skin="focus"] .file-list [data-state="untracked"]:is(.state-badge, .state-text, .state-filter) {
+  color: var(--fx-unt) !important;
+}
+:root[data-skin="focus"] .file-list [data-state="unchanged"]:is(.state-badge, .state-text) {
+  color: var(--text-muted) !important;
+}
+:root[data-skin="focus"] .file-list .file-list-header {
+  min-height: 38px;
+  gap: 8px;
+  padding: 4px 8px 4px 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .file-list .files-hidden {
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+:root[data-skin="focus"] .file-list .header-right {
+  gap: 4px;
+  min-width: 0;
+}
+:root[data-skin="focus"] .file-list .file-filter-input {
+  width: 116px;
+  min-width: 60px;
+  height: 26px;
+  padding: 0 8px;
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="focus"] .file-list .tree-toggle {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--text-muted);
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .file-list .tree-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .file-list .tree-toggle.active {
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-hi);
+}
+/* Фильтры состояния — сегмент-контрол (.seg макета) */
+:root[data-skin="focus"] .file-list .filter-tabs {
+  gap: 0;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--fx-raised);
+}
+:root[data-skin="focus"] .file-list .state-filter {
+  width: 22px;
+  height: 20px;
+  border-radius: 5px;
+  font: 600 11px var(--font-mono);
+  filter: grayscale(1);
+  opacity: 0.6;
+  transition: background 0.12s, opacity 0.12s, box-shadow 0.12s;
+}
+:root[data-skin="focus"] .file-list .state-filter:hover:not(:disabled) {
+  background: var(--bg-hover);
+  opacity: 0.9;
+}
+:root[data-skin="focus"] .file-list .state-filter.active {
+  background: var(--fx-elev);
+  box-shadow: var(--fx-shadow-sm), inset 0 0 0 1px var(--border);
+  filter: none;
+  opacity: 1;
+}
+:root[data-skin="focus"] .file-list .state-filter:disabled {
+  background: none;
+  box-shadow: none;
+  opacity: 0.28;
+}
+:root[data-skin="focus"] .file-list .file-list-body,
+:root[data-skin="focus"] .file-list .file-list-main.split .file-list-body {
+  padding: 4px 6px 8px;
+}
+:root[data-skin="focus"] .file-list .file-item {
+  min-height: 28px;
+  gap: 8px;
+  padding: 0 6px 0 6px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  transition: background 0.1s;
+}
+:root[data-skin="focus"] .file-list .file-item:hover {
+  background: var(--bg-hover);
+}
+:root[data-skin="focus"] .file-list .file-item.selected {
+  background: var(--fx-accent-soft);
+}
+:root[data-skin="focus"] .file-list .state-badge {
+  font: 600 11px var(--font-mono);
+}
+:root[data-skin="focus"] .file-list .file-name {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .file-list .file-item[data-state="deleted"] .file-name {
+  text-decoration: line-through;
+  text-decoration-color: var(--fx-del);
+}
+:root[data-skin="focus"] .file-list .file-dir {
+  color: var(--text-muted);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+:root[data-skin="focus"] .file-list .state-text {
+  font-size: 11px;
+  padding-left: 8px;
+}
+:root[data-skin="focus"] .file-list .staged-dot {
+  background: var(--fx-add);
+}
+:root[data-skin="focus"] .file-list .staged-dot.partial {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--fx-add);
+}
+:root[data-skin="focus"] .file-list .file-stats {
+  font: 11px var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .file-list .stat-add {
+  color: var(--fx-add);
+}
+:root[data-skin="focus"] .file-list .stat-del {
+  color: var(--fx-del);
+}
+/* Дерево папок */
+:root[data-skin="focus"] .file-list .folder-tree {
+  padding: 0 4px 8px;
+}
+:root[data-skin="focus"] .file-list .tree-toolbar {
+  margin: 0 -4px 4px;
+  padding: 4px 8px;
+  background: var(--bg-primary);
+  border-bottom: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .file-list .tree-tool-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .file-list .tree-tool-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .file-list .tree-row {
+  min-height: 26px;
+  gap: 6px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  transition: background 0.1s;
+}
+:root[data-skin="focus"] .file-list .tree-row:hover {
+  background: var(--bg-hover);
+}
+:root[data-skin="focus"] .file-list .tree-row.selected {
+  background: var(--fx-accent-soft);
+}
+:root[data-skin="focus"] .file-list .tree-name {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .file-list .tree-row.has-changes .tree-name {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+:root[data-skin="focus"] .file-list .tree-chevron {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .file-list .tree-resizer {
+  width: 7px;
+  margin-left: 4px;
+  border-left: 1px solid var(--border-subtle);
+  transition: border-color 0.15s;
+}
+:root[data-skin="focus"] .file-list .tree-resizer:hover {
+  border-left-color: var(--fx-accent-line);
+}
+
+/* ================================================================== */
+/* Diff (лист снизу)                                                   */
+/* ================================================================== */
+:root[data-skin="focus"] .diff-view .panel-title-bar {
+  height: 38px;
+  padding: 0 10px 0 14px;
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
+}
+/* Вкладки Changes | Git output — сегмент-контрол */
+:root[data-skin="focus"] .diff-view .panel-tabs {
+  height: auto;
+  margin: 0;
+  padding: 2px;
+  gap: 0;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--fx-raised);
+}
+:root[data-skin="focus"] .diff-view .panel-tab {
+  height: 22px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 5px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: background 0.12s, color 0.12s, box-shadow 0.12s;
+}
+:root[data-skin="focus"] .diff-view .panel-tab:hover {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .diff-view .panel-tab.active {
+  background: var(--fx-elev);
+  color: var(--text-primary);
+  box-shadow: var(--fx-shadow-sm), inset 0 0 0 1px var(--border);
+}
+:root[data-skin="focus"] .diff-view .diff-subheader {
+  background: transparent;
+  border-bottom: 1px solid var(--border-subtle);
+}
+:root[data-skin="focus"] .diff-view .sub-col {
+  padding: 0 10px 0 14px;
+}
+:root[data-skin="focus"] .diff-view .sub-divider,
+:root[data-skin="focus"] .diff-view .diff-divider {
+  background: var(--border-subtle);
+}
+:root[data-skin="focus"] .diff-view .side-label-text,
+:root[data-skin="focus"] .diff-view .side-label {
+  font-size: 10.5px;
+  font-weight: 500;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .diff-view .diff-breadcrumb {
+  font: 11.5px var(--font-mono);
+  color: var(--text-secondary);
+}
+:root[data-skin="focus"] .diff-view .diff-actions {
+  gap: 4px;
+}
+:root[data-skin="focus"] .diff-view .diff-nav-btn {
+  width: 22px;
+  height: 22px;
+  justify-content: center;
+  padding: 0;
+  border-radius: 5px;
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .diff-view .diff-nav-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .diff-view .diff-nav-btn:disabled {
+  opacity: 0.35;
+}
+:root[data-skin="focus"] .diff-view .hunk-counter {
+  font: 11px var(--font-mono);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+/* Счётчик выделенных строк — как .selbar макета */
+:root[data-skin="focus"] .diff-view .sel-counter {
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-hi);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+:root[data-skin="focus"] .diff-view .diff-empty {
+  color: var(--text-muted);
+}
+
+/* Строки diff: только цвет/фон — высоты фиксированы виртуальным списком */
+:root[data-skin="focus"] .diff-view .diff-side,
+:root[data-skin="focus"] .diff-panel {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .diff-view .hunk-header,
+:root[data-skin="focus"] .diff-panel .hunk-header {
+  background: var(--fx-raised);
+  border-top-color: var(--border-subtle);
+  border-bottom-color: var(--border-subtle);
+  color: var(--fx-accent-hi);
+  /* Geist Mono шире стандартного моно: заголовок хунка не должен переноситься,
+     иначе левая и правая колонки разъезжаются (высоты строк фиксированы). */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+:root[data-skin="focus"] .diff-view .hunk-btn {
+  border-color: var(--border);
+  border-radius: 5px;
+  background: transparent;
+  color: var(--fx-accent-hi);
+  font-family: var(--font-sans);
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .diff-view .hunk-btn:hover:not(:disabled) {
+  border-color: var(--fx-accent-line);
+  background: var(--fx-accent-soft);
+}
+:root[data-skin="focus"] .diff-view .hunk-btn.danger {
+  color: var(--fx-del);
+}
+:root[data-skin="focus"] .diff-view .hunk-btn.danger:hover:not(:disabled) {
+  border-color: color-mix(in srgb, var(--fx-del) 45%, transparent);
+  background: var(--fx-del-soft);
+  color: var(--fx-del);
+}
+:root[data-skin="focus"] .diff-view .diff-line .line-no,
+:root[data-skin="focus"] .diff-panel .diff-line .line-no {
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+:root[data-skin="focus"] .diff-view .diff-line .line-prefix,
+:root[data-skin="focus"] .diff-panel .diff-line .line-prefix {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .diff-view .diff-line.added,
+:root[data-skin="focus"] .diff-panel .diff-line.added {
+  background: var(--diff-added-bg);
+}
+:root[data-skin="focus"] .diff-view .diff-line.removed,
+:root[data-skin="focus"] .diff-panel .diff-line.removed {
+  background: var(--diff-removed-bg);
+}
+:root[data-skin="focus"] .diff-view .diff-line.added .line-no,
+:root[data-skin="focus"] .diff-view .diff-line.added .line-prefix,
+:root[data-skin="focus"] .diff-panel .diff-line.added .line-no,
+:root[data-skin="focus"] .diff-panel .diff-line.added .line-prefix {
+  color: var(--fx-add);
+  opacity: 1;
+}
+:root[data-skin="focus"] .diff-view .diff-line.removed .line-no,
+:root[data-skin="focus"] .diff-view .diff-line.removed .line-prefix,
+:root[data-skin="focus"] .diff-panel .diff-line.removed .line-no,
+:root[data-skin="focus"] .diff-panel .diff-line.removed .line-prefix {
+  color: var(--fx-del);
+  opacity: 1;
+}
+/* Пустая сторона side-by-side — штриховка (.d2 .e макета) */
+:root[data-skin="focus"] .diff-view .diff-line.placeholder-line {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--border-subtle) 5px 6px);
+}
+:root[data-skin="focus"] .diff-view .word-diff,
+:root[data-skin="focus"] .diff-panel .word-diff {
+  border-radius: 3px;
+}
+:root[data-skin="focus"] .diff-view .word-diff.added,
+:root[data-skin="focus"] .diff-panel .word-diff.added {
+  background: var(--diff-word-added-bg);
+}
+:root[data-skin="focus"] .diff-view .word-diff.removed,
+:root[data-skin="focus"] .diff-panel .word-diff.removed {
+  background: var(--diff-word-removed-bg);
+}
+/* Выбор строк для частичного stage */
+:root[data-skin="focus"] .diff-view .diff-line.selectable:hover {
+  box-shadow: inset 2px 0 0 var(--text-muted);
+}
+:root[data-skin="focus"] .diff-view .diff-line.line-selected,
+:root[data-skin="focus"] .diff-view .diff-line.selectable.line-selected:hover {
+  background-color: transparent;
+  background-image: linear-gradient(var(--fx-accent-soft-2), var(--fx-accent-soft-2));
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+:root[data-skin="focus"] .diff-view .diff-line.added.line-selected {
+  background-color: var(--diff-added-bg);
+}
+:root[data-skin="focus"] .diff-view .diff-line.removed.line-selected {
+  background-color: var(--diff-removed-bg);
+}
+:root[data-skin="focus"] .diff-view .diff-line.line-selected .line-no {
+  color: var(--fx-accent-hi);
+  opacity: 1;
+}
+/* Бинарные файлы и превью изображений */
+:root[data-skin="focus"] .diff-view .binary-view {
+  background: var(--bg-primary);
+}
+:root[data-skin="focus"] .diff-view .side-label {
+  background: var(--bg-primary);
+  border-bottom-color: var(--border-subtle);
+  padding: 6px 14px;
+}
+:root[data-skin="focus"] .diff-view .binary-img {
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  background: repeating-conic-gradient(var(--fx-raised) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+  box-shadow: var(--fx-shadow-sm);
+}
+:root[data-skin="focus"] .diff-view .binary-note,
+:root[data-skin="focus"] .diff-view .binary-sub {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .diff-view .binary-title {
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+/* Превью конфликтов (в диалогах merge/rebase/pull) */
+:root[data-skin="focus"] .conflict-preview .conflict-warning {
+  color: var(--fx-mod);
+}
+:root[data-skin="focus"] .conflict-preview .conflict-paths {
+  padding: 6px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--fx-raised);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+/* ================================================================== */
+/* Строка состояния                                                    */
+/* ================================================================== */
+:root[data-skin="focus"] .statusbar {
+  gap: 6px;
+  padding: 0 6px 0 8px;
+  background: var(--statusbar-bg);
+  border-top: 1px solid var(--border-subtle);
+  color: var(--statusbar-fg);
+  font-size: 11.5px;
+}
+:root[data-skin="focus"] .statusbar .statusbar-left {
+  gap: 2px;
+}
+:root[data-skin="focus"] .statusbar .branch-indicator,
+:root[data-skin="focus"] .statusbar .sync-indicator {
+  height: 20px;
+  gap: 5px;
+  padding: 0 8px;
+  border-radius: 10px;
+  color: var(--statusbar-fg);
+  transition: background 0.12s;
+}
+:root[data-skin="focus"] .statusbar .branch-indicator:hover,
+:root[data-skin="focus"] .statusbar .sync-indicator:hover {
+  background: var(--statusbar-hover);
+}
+:root[data-skin="focus"] .statusbar .branch-indicator .branch-name {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+:root[data-skin="focus"] .statusbar .codicon {
+  color: var(--statusbar-fg-muted);
+}
+:root[data-skin="focus"] .statusbar .sync-indicator {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="focus"] .statusbar .sync-indicator .behind {
+  color: var(--fx-mod);
+}
+:root[data-skin="focus"] .statusbar .sync-indicator .ahead {
+  color: var(--fx-accent-hi);
+}
+/* Прогресс операции — чип «занято» (.schip.busy) */
+:root[data-skin="focus"] .statusbar .status-message.progress {
+  height: 20px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--fx-accent-soft);
+  color: var(--fx-accent-hi);
+}
+/* Крутилка — только пока идёт операция (есть подпись); после неё остаётся
+   лишь шеврон лога, без анимации. */
+:root[data-skin="focus"] .statusbar .status-message.progress:has(> span:empty) {
+  padding: 0 6px;
+  background: transparent;
+  color: var(--statusbar-fg-muted);
+}
+:root[data-skin="focus"] .statusbar .status-message.progress:has(> span:empty):hover {
+  background: var(--statusbar-hover);
+}
+:root[data-skin="focus"] .statusbar .status-message.progress:not(:has(> span:empty))::before {
+  content: "";
+  flex: none;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: fx-status-spin 0.7s linear infinite;
+}
+:root[data-skin="focus"] .statusbar .status-message.clickable:hover {
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .statusbar .git-output-btn {
+  width: 26px;
+  height: 20px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--statusbar-fg-muted);
+  opacity: 1;
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="focus"] .statusbar .git-output-btn:hover,
+:root[data-skin="focus"] .statusbar .git-output-btn.active {
+  background: var(--statusbar-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="focus"] .statusbar .git-output-btn.active {
+  color: var(--fx-accent-hi);
+}
+/* Кнопка «вернуть тост конфликта» из App.vue — чип-предупреждение */
+:root[data-skin="focus"] .statusbar .conflict-reopen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 20px;
+  margin-right: 4px;
+  padding: 0 10px;
+  border-radius: 10px;
+  background: var(--fx-mod-soft);
+  color: var(--fx-mod);
+  font-size: 11.5px;
+  font-weight: 500;
+  transition: background 0.12s;
+}
+:root[data-skin="focus"] .statusbar .conflict-reopen::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+:root[data-skin="focus"] .statusbar .conflict-reopen:hover {
+  background: color-mix(in srgb, var(--fx-mod) 24%, transparent);
+}
+
+@keyframes fx-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
