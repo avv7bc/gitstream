@@ -1,0 +1,670 @@
+/* Скин «graphite»: layout — каркас раскладки, ручки ресайза, общий заголовок
+   панели, тулбар, строка состояния. См. graphite.css.
+
+   Каркас плоский: сайдбар и правая колонка — --gr-panel, граф и diff —
+   --gr-app. Границы контейнеров убраны — разделителями служат сами ручки
+   ресайза (линия 1px), так нет двойных линий рядом с ручкой. */
+
+/* ---------- каркас ---------- */
+:root[data-skin="graphite"] .app-layout,
+:root[data-skin="graphite"] .app-body {
+  background: var(--gr-app);
+}
+
+:root[data-skin="graphite"] .left-sidebar,
+:root[data-skin="graphite"] .right-pane {
+  background: var(--gr-panel);
+  border: none;
+}
+:root[data-skin="graphite"] .main-area,
+:root[data-skin="graphite"] .top-row,
+:root[data-skin="graphite"] .graph-pane,
+:root[data-skin="graphite"] .bottom-row,
+:root[data-skin="graphite"] .diff-pane {
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .branches-section,
+:root[data-skin="graphite"] .files-pane {
+  border-top: none;
+}
+
+/* ---------- ручки ресайза: линия 1px ----------
+   Видимая часть — 1px --gr-line; область захвата (::after) — 7px поверх
+   соседних панелей (z-index ручки из main.css = 10). На hover/drag линия
+   становится акцентной и толще (тень по обе стороны). */
+:root[data-skin="graphite"] .resize-handle-v,
+:root[data-skin="graphite"] .resize-handle-h {
+  background: var(--gr-line);
+  transition: background 0.12s, box-shadow 0.12s;
+}
+:root[data-skin="graphite"] .resize-handle-v {
+  width: 1px;
+}
+:root[data-skin="graphite"] .resize-handle-h {
+  height: 1px;
+}
+:root[data-skin="graphite"] .resize-handle-v::after {
+  inset: 0 -3px;
+}
+:root[data-skin="graphite"] .resize-handle-h::after {
+  inset: -3px 0;
+}
+:root[data-skin="graphite"] .resize-handle-v:hover,
+:root[data-skin="graphite"] .resize-handle-v:active {
+  background: var(--accent);
+  box-shadow: -1px 0 0 var(--accent), 1px 0 0 var(--accent);
+}
+:root[data-skin="graphite"] .resize-handle-h:hover,
+:root[data-skin="graphite"] .resize-handle-h:active {
+  background: var(--accent);
+  box-shadow: 0 -1px 0 var(--accent), 0 1px 0 var(--accent);
+}
+
+/* ---------- общий заголовок панели ---------- */
+:root[data-skin="graphite"] .panel-title-bar {
+  height: var(--gr-head-h);
+  min-height: var(--gr-head-h);
+  padding: 0 6px 0 10px;
+  gap: 6px;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line-2);
+  flex-shrink: 0;
+}
+
+/* ---------- тулбар ---------- */
+:root[data-skin="graphite"] .toolbar {
+  z-index: 20;
+  flex-shrink: 0;
+  height: var(--toolbar-height);
+  padding: 0 8px;
+  gap: 4px;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line);
+}
+
+/* Бренд (.toolbar-brand): плашка 32px с рамкой на фоне --gr-app — синий
+   квадрат-значок + имя репозитория и текущая ветка (моно, приглушённо) в две
+   строки, как переключатель репозитория в макете. Без открытого репозитория —
+   «GitStream». Иконка значка — маска на ::after, цвет --gr-on-solid. */
+:root[data-skin="graphite"] .toolbar .toolbar-brand {
+  display: flex;
+  gap: 8px;
+  height: 32px;
+  min-width: 0;
+  margin-right: 4px;
+  padding: 0 10px 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand.has-repo .toolbar-brand-name {
+  display: none;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand-repo {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-width: 0;
+  max-width: 180px;
+  line-height: 1.15;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand-repo-name,
+:root[data-skin="graphite"] .toolbar .toolbar-brand-branch {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand-repo-name {
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand-branch {
+  color: var(--text-secondary);
+  font: 400 10.5px/1.25 var(--font-mono);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand-mark {
+  position: relative;
+  width: 22px;
+  height: 22px;
+  border-radius: 5px;
+  background: var(--gr-solid);
+  flex-shrink: 0;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand-mark::after {
+  content: "";
+  position: absolute;
+  inset: 4px;
+  background: var(--gr-on-solid);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3v10M5 9c4 0 6-1.5 6-5'/%3E%3Ccircle cx='11' cy='3.5' r='1.3'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 3v10M5 9c4 0 6-1.5 6-5'/%3E%3Ccircle cx='11' cy='3.5' r='1.3'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-brand-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+/* Меню Repository▾ / Local▾ / Branch▾ — «призрачные» кнопки 28px:
+   без рамки и фона, как текстовые меню макета. Иконку-префикс прячем
+   (в макете только подпись + шеврон); на узком окне она возвращается. */
+:root[data-skin="graphite"] .toolbar .toolbar-btn {
+  height: 28px;
+  padding: 0 8px;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn:not(.icon-only) > svg:first-child {
+  display: none;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn > svg:last-child:not(:first-child) {
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn:hover:not(:disabled) {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn:active:not(:disabled) {
+  background: var(--bg-active);
+}
+/* Открытое меню (.open из AppToolbar): кнопка подсвечена, пока виден dropdown. */
+:root[data-skin="graphite"] .toolbar .toolbar-btn.open {
+  background: var(--gr-hover);
+}
+
+/* Иконочные кнопки справа (Stats / Settings) — квадрат 26px. */
+:root[data-skin="graphite"] .toolbar .toolbar-btn.icon-only {
+  width: var(--gr-btn-h);
+  height: var(--gr-btn-h);
+  padding: 0;
+  justify-content: center;
+  color: var(--text-secondary);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn.icon-only > svg {
+  width: 15px;
+  height: 15px;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn.icon-only:hover:not(:disabled) {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+
+/* Fetch / Pull / Push — обычные кнопки скина: 26px, рамка, фон --gr-raised,
+   нейтральный текст; иконки приглушены. Без зелёного/красного тона базы. */
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action,
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-green,
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-red {
+  height: var(--gr-btn-h);
+  min-width: 0;
+  padding: 0 10px;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--gr-raised);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action > svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-green:hover:not(:disabled),
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-red:hover:not(:disabled) {
+  background: var(--gr-hover);
+  border-color: var(--gr-check);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action:hover:not(:disabled) > svg {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action:active:not(:disabled) {
+  background: var(--bg-active);
+}
+
+/* Fetch — сплит-кнопка: шеврон отделён тонкой линией и занимает всю высоту. */
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action.fetch-split {
+  padding-left: 9px;
+  padding-right: 28px;
+}
+:root[data-skin="graphite"] .toolbar .fetch-caret {
+  top: 0;
+  bottom: 0;
+  right: 0;
+  width: 19px;
+  padding: 0;
+  justify-content: center;
+  transform: none;
+  border-left: 1px solid var(--border);
+  border-radius: 0 3px 3px 0;
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .toolbar .fetch-caret:hover {
+  background: var(--gr-line);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .toolbar .fetch-split:hover:not(:disabled) .fetch-caret {
+  border-left-color: var(--gr-check);
+}
+:root[data-skin="graphite"] .toolbar .fetch-caret.open {
+  background: var(--gr-line);
+  color: var(--text-primary);
+}
+
+/* Счётчики на Pull (↓ behind) и Push (↑ ahead) — моно-чипы; при 0 их нет. */
+:root[data-skin="graphite"] .toolbar .toolbar-count {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font: 500 10.5px/1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-count-behind {
+  background: var(--gr-down-bg);
+  color: var(--gr-down-fg);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-count-ahead {
+  background: var(--gr-up-bg);
+  color: var(--gr-up-fg);
+}
+
+/* Подсказка горячей клавиши под Pull/Push — клавиша в стиле .kbd. */
+:root[data-skin="graphite"] .toolbar .toolbar-btn-action[data-shortcut]::after {
+  top: calc(100% + 6px);
+  height: 17px;
+  display: inline-flex;
+  align-items: center;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--gr-app);
+  color: var(--text-secondary);
+  font: 500 10.5px/1 var(--font-mono);
+  box-shadow: var(--gr-shadow-pop);
+}
+
+/* Выпадающие меню тулбара */
+:root[data-skin="graphite"] .toolbar .dropdown-menu {
+  top: calc(100% + 4px);
+  min-width: 210px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--gr-raised);
+  box-shadow: var(--gr-shadow-pop);
+}
+:root[data-skin="graphite"] .toolbar .dropdown-item {
+  gap: 8px;
+  min-height: var(--gr-btn-h);
+  padding: 0 8px;
+  border-radius: 3px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 400;
+  white-space: nowrap;
+  transition: background 0.1s;
+}
+:root[data-skin="graphite"] .toolbar .dropdown-item > svg {
+  flex-shrink: 0;
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .toolbar .dropdown-item:hover:not(:disabled) {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .toolbar .dropdown-item:hover:not(:disabled) > svg {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .toolbar .dropdown-item:disabled {
+  opacity: 0.45;
+}
+:root[data-skin="graphite"] .toolbar .dropdown-shortcut {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  margin-left: auto;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--gr-app);
+  color: var(--text-secondary);
+  font: 500 10.5px/1 var(--font-mono);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .toolbar .dropdown-separator {
+  margin: 4px -4px;
+  background: var(--gr-line-2);
+}
+
+/* ---------- раскладка тулбара ----------
+   В общем стиле Fetch/Pull/Push центрируются абсолютно и на узком окне
+   наезжают на Branch▾. Здесь, как в макете, группа стоит в потоке сразу
+   после меню, а первая распорка становится вертикальным разделителем (.sep
+   макета). Свободное место уходит во вторую распорку — перед иконками
+   справа, поэтому ничего ни на что не наезжает. */
+:root[data-skin="graphite"] .toolbar .toolbar-group-center {
+  position: static;
+  transform: none;
+  flex-shrink: 0;
+  gap: 4px;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-spacer {
+  flex: 1 1 0;
+  min-width: 8px;
+}
+:root[data-skin="graphite"] .toolbar .toolbar-group + .toolbar-spacer {
+  flex: 0 0 1px;
+  min-width: 1px;
+  height: 20px;
+  margin: 0 6px;
+  background: var(--border);
+}
+:root[data-skin="graphite"] .toolbar .toolbar-group {
+  flex-shrink: 0;
+}
+
+/* Узко: сначала текст бренда сжимается, потом уходит (остаётся значок), потом
+   подписи — остаются иконки (подписи есть в title у меню и Fetch; у Pull/Push —
+   подсказка клавиши). Счётчики ↓/↑ остаются всегда. */
+@media (max-width: 1100px) {
+  :root[data-skin="graphite"] .toolbar .toolbar-brand-repo {
+    max-width: 120px;
+  }
+}
+@media (max-width: 860px) {
+  :root[data-skin="graphite"] .toolbar .toolbar-brand-name,
+  :root[data-skin="graphite"] .toolbar .toolbar-brand-repo {
+    display: none;
+  }
+  :root[data-skin="graphite"] .toolbar .toolbar-brand {
+    height: auto;
+    margin-right: 2px;
+    padding: 0 2px;
+    border-color: transparent;
+    background: transparent;
+  }
+}
+@media (max-width: 720px) {
+  :root[data-skin="graphite"] .toolbar .toolbar-btn:not(.icon-only) > svg:first-child {
+    display: block;
+  }
+  :root[data-skin="graphite"] .toolbar .toolbar-btn > span,
+  :root[data-skin="graphite"] .toolbar .toolbar-btn-action > span:not(.fetch-caret):not(.toolbar-count) {
+    display: none;
+  }
+  :root[data-skin="graphite"] .toolbar .toolbar-btn-action,
+  :root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-green,
+  :root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-red {
+    padding: 0 7px;
+  }
+  :root[data-skin="graphite"] .toolbar .toolbar-btn-action.fetch-split {
+    padding-left: 7px;
+    padding-right: 26px;
+  }
+}
+
+/* ---------- строка состояния ---------- */
+:root[data-skin="graphite"] .statusbar {
+  flex-shrink: 0;
+  height: var(--statusbar-height);
+  padding: 0 4px 0 6px;
+  gap: 8px;
+  background: var(--statusbar-bg);
+  border-top: 1px solid var(--gr-line);
+  color: var(--statusbar-fg-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .statusbar .statusbar-left {
+  gap: 4px;
+}
+:root[data-skin="graphite"] .statusbar .statusbar-right {
+  gap: 4px;
+  padding: 0;
+}
+
+/* Репозиторий: иконка-книга акцентом + имя */
+:root[data-skin="graphite"] .statusbar .statusbar-repo {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  height: 20px;
+  padding: 0 6px;
+  color: var(--statusbar-fg);
+}
+:root[data-skin="graphite"] .statusbar .statusbar-repo > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+:root[data-skin="graphite"] .statusbar .statusbar-repo-name {
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Ветка: иконка + имя моноширинным + «→ upstream» приглушённо */
+:root[data-skin="graphite"] .statusbar .branch-indicator,
+:root[data-skin="graphite"] .statusbar .sync-indicator {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius);
+}
+:root[data-skin="graphite"] .statusbar .branch-indicator {
+  gap: 5px;
+  color: var(--statusbar-fg);
+}
+:root[data-skin="graphite"] .statusbar .branch-indicator .codicon {
+  width: 12px;
+  height: 12px;
+  color: var(--statusbar-fg-muted);
+}
+:root[data-skin="graphite"] .statusbar .statusbar-upstream {
+  display: inline;
+  color: var(--text-muted);
+  font: 400 11.5px var(--font-mono);
+}
+:root[data-skin="graphite"] .statusbar .branch-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+}
+:root[data-skin="graphite"] .statusbar .branch-indicator:hover,
+:root[data-skin="graphite"] .statusbar .sync-indicator:hover {
+  background: var(--statusbar-hover);
+}
+
+/* ahead / behind — цветной моно-текст со стрелками «↑2 ↓1» (как в макете:
+   сначала исходящие). Значок синхронизации виден, только когда счётчиков нет. */
+:root[data-skin="graphite"] .statusbar .sync-indicator {
+  gap: 6px;
+  color: var(--statusbar-fg-muted);
+}
+:root[data-skin="graphite"] .statusbar .sync-indicator .codicon {
+  width: 12px;
+  height: 12px;
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .statusbar .sync-indicator > .codicon:not(:only-child) {
+  display: none;
+}
+:root[data-skin="graphite"] .statusbar .sync-indicator .ahead,
+:root[data-skin="graphite"] .statusbar .sync-indicator .behind {
+  font: 500 11.5px/1 var(--font-mono);
+}
+:root[data-skin="graphite"] .statusbar .sync-indicator .ahead {
+  order: 1;
+  color: var(--gr-up-fg);
+}
+:root[data-skin="graphite"] .statusbar .sync-indicator .ahead::before {
+  content: "↑";
+}
+:root[data-skin="graphite"] .statusbar .sync-indicator .behind {
+  order: 2;
+  color: var(--gr-down-fg);
+}
+:root[data-skin="graphite"] .statusbar .sync-indicator .behind::before {
+  content: "↓";
+}
+
+/* Сводка рабочей копии: «8 изменений · 4 в индексе» */
+:root[data-skin="graphite"] .statusbar .statusbar-changes {
+  display: inline;
+  padding: 0 4px;
+  color: var(--statusbar-fg-muted);
+}
+
+/* Прогресс операции — слева, после сводки, через разделитель; пока операция
+   идёт (.busy) — крутилка-кольцо акцентом. */
+:root[data-skin="graphite"] .statusbar .statusbar-center {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 100%;
+  text-align: left;
+}
+:root[data-skin="graphite"] .statusbar .statusbar-center:has(> .status-message)::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 14px;
+  background: var(--border);
+}
+:root[data-skin="graphite"] .statusbar .status-message {
+  min-width: 0;
+  color: var(--statusbar-fg-muted);
+}
+:root[data-skin="graphite"] .statusbar .status-message.progress.busy::before {
+  content: "";
+  flex: none;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid var(--gr-accent-line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: gr-status-spin 0.9s linear infinite;
+}
+@keyframes gr-status-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="graphite"] .statusbar .status-message.progress.busy::before {
+    animation: none;
+  }
+}
+
+/* Последняя операция — справа, перед Git output */
+:root[data-skin="graphite"] .statusbar .statusbar-last-op {
+  display: inline;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0 6px;
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .statusbar .status-message.clickable {
+  padding: 0 6px;
+  border-radius: var(--radius);
+}
+:root[data-skin="graphite"] .statusbar .status-message.clickable:hover {
+  background: var(--statusbar-hover);
+  color: var(--statusbar-fg);
+}
+
+/* Git output — «призрачная» кнопка: иконка + подпись + клавиша
+   (.git-output-label / .git-output-kbd из StatusBar). */
+:root[data-skin="graphite"] .statusbar .git-output-btn {
+  height: 20px;
+  padding: 0 4px 0 7px;
+  gap: 6px;
+  border-radius: var(--radius);
+  color: var(--statusbar-fg-muted);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .statusbar .git-output-label {
+  display: inline;
+}
+:root[data-skin="graphite"] .statusbar .git-output-kbd {
+  display: inline-flex;
+  align-items: center;
+  height: 15px;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  background: var(--gr-app);
+  color: var(--text-secondary);
+  font: 500 10px/1 var(--font-mono);
+}
+:root[data-skin="graphite"] .statusbar .git-output-btn:hover {
+  background: var(--statusbar-hover);
+  color: var(--statusbar-fg);
+}
+:root[data-skin="graphite"] .statusbar .git-output-btn.active {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+
+/* Вернуть плашку конфликта — чип цвета «конфликт» */
+:root[data-skin="graphite"] .statusbar .conflict-reopen {
+  display: inline-flex;
+  align-items: center;
+  height: 18px;
+  padding: 0 8px;
+  border-radius: var(--radius);
+  background: var(--gr-st-c-bg);
+  color: var(--gr-st-c-fg);
+  font-size: 12px;
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .statusbar .conflict-reopen:hover {
+  background: var(--gr-st-c-bg);
+  box-shadow: inset 0 0 0 1px currentColor;
+}
+
+/* Узко: по очереди уходят последняя операция, upstream и сводка, подпись
+   Git output, имя репозитория — ветка, ↑/↓ и прогресс остаются. */
+@media (max-width: 1100px) {
+  :root[data-skin="graphite"] .statusbar .statusbar-last-op {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  :root[data-skin="graphite"] .statusbar .statusbar-upstream,
+  :root[data-skin="graphite"] .statusbar .statusbar-changes {
+    display: none;
+  }
+}
+@media (max-width: 860px) {
+  :root[data-skin="graphite"] .statusbar .git-output-label,
+  :root[data-skin="graphite"] .statusbar .git-output-kbd {
+    display: none;
+  }
+  :root[data-skin="graphite"] .statusbar .git-output-btn {
+    padding: 0 6px;
+  }
+}
+@media (max-width: 680px) {
+  :root[data-skin="graphite"] .statusbar .statusbar-repo {
+    display: none;
+  }
+}

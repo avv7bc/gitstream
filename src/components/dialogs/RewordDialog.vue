@@ -2,6 +2,7 @@
 import { ref, onMounted } from "vue";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
+import DialogSubtitle from "./DialogSubtitle.vue";
 
 const props = defineProps<{
   oid: string;
@@ -44,6 +45,7 @@ function onTextareaKeydown(e: KeyboardEvent) {
     <div class="rw-dialog" :style="dragStyle" @mousedown.stop>
       <div class="rw-titlebar" @mousedown="onDragStart">
         <span class="rw-title">Edit Message — {{ oid.slice(0, 8) }}</span>
+        <DialogSubtitle />
         <button class="rw-close" @click="emit('close')" title="Close">
           <svg width="14" height="14" viewBox="0 0 16 16">
             <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/>
@@ -64,9 +66,9 @@ function onTextareaKeydown(e: KeyboardEvent) {
       </div>
 
       <div class="rw-footer">
-        <button class="rw-btn-cancel" @click="emit('close')">{{ i18n.dialog.reword.cancel }}</button>
+        <button class="rw-btn-cancel" @click="emit('close')">{{ i18n.dialog.reword.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button class="rw-btn-confirm" :disabled="busy || !text.trim()" @click="doConfirm">
-          {{ busy ? i18n.dialog.reword.save + '…' : i18n.dialog.reword.save }}
+          {{ busy ? i18n.dialog.reword.save + '…' : i18n.dialog.reword.save }}<kbd class="btn-kbd" aria-hidden="true">Ctrl+↵</kbd>
         </button>
       </div>
     </div>

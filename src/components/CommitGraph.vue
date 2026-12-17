@@ -9,6 +9,7 @@ import { useRepo } from "@/composables/useRepo";
 import type { RefLabel, GraphLine } from "@/types";
 import { highlight } from "@/utils/highlight";
 import { filterCommits } from "@/utils/commitFilter";
+import { useI18n } from "@/composables/useI18n";
 
 const emit = defineEmits<{
   commit: [];
@@ -21,6 +22,7 @@ const emit = defineEmits<{
 
 const { commits, selectedCommit, hasMore, isLoadingMore, loadMore, resetTo, revertCommit, cherryPick } = useLog();
 const { branches } = useBranches();
+const { i18n } = useI18n();
 const currentBranch = computed(() => branches.value.find((b) => b.is_current));
 function isCurrentBranchRow(c: { refs: { kind: string }[] }): boolean {
   return c.refs.some((r) => r.kind === "current-branch");
@@ -283,6 +285,12 @@ function triggerReword(oid: string | null) {
 }
 
 const ctxIsWorkingTree = computed(() => ctxCommitOid.value === "__worktree__");
+// Шапка меню (опциональный хук .ctx-header): короткий SHA + сабж коммита.
+const ctxCommit = computed(() => {
+  const oid = ctxCommitOid.value;
+  if (!oid || oid === "__worktree__") return null;
+  return commits.value.find((c) => c.oid === oid) ?? null;
+});
 const canSquash = computed(() =>
   selectedOids.value.length >= 2 && rangeIncludesHead.value
 );
@@ -495,6 +503,16 @@ function formatDate(iso: string): string {
 
 
     <div ref="graphBodyRef" class="graph-body" tabindex="0" role="listbox" @keydown="handleKeyDown">
+      <!-- Шапка колонок — опциональный хук: скрыта по умолчанию, скин включает
+           её через display. Лежит внутри прокручиваемого .graph-body (sticky),
+           чтобы ширины колонок совпадали со строками и с полосой прокрутки. -->
+      <div class="graph-header" aria-hidden="true">
+        <span class="graph-col graph-col-head"><span class="graph-header-label">{{ i18n.commitGraph.colGraph }}</span></span>
+        <span class="message-col"><span class="graph-header-label">{{ i18n.commitGraph.colMessage }}</span></span>
+        <span class="author-col"><span class="graph-header-label">{{ i18n.commitGraph.colAuthor }}</span></span>
+        <span class="date-col"><span class="graph-header-label">{{ i18n.commitGraph.colDate }}</span></span>
+        <span class="hash-col"><span class="graph-header-label">{{ i18n.commitGraph.colSha }}</span></span>
+      </div>
       <!-- Working Tree / Index row (когда HEAD сверху списка или вовсе отсутствует) -->
       <div
         v-if="wtAtTop"
@@ -525,6 +543,7 @@ function formatDate(iso: string): string {
         </div>
         <span class="author-col"></span>
         <span class="date-col"></span>
+        <span class="hash-col"></span>
       </div>
 
       <template v-for="(commit, idx) in filteredCommits" :key="commit.oid">
@@ -566,6 +585,7 @@ function formatDate(iso: string): string {
           </div>
           <span class="author-col"></span>
           <span class="date-col"></span>
+          <span class="hash-col"></span>
         </div>
 
         <div
@@ -654,6 +674,7 @@ function formatDate(iso: string): string {
 
         <span class="author-col" v-html="highlight(commit.author, graphFilter)" />
         <span class="date-col" v-html="highlight(formatDate(commit.date), graphFilter)" />
+        <span class="hash-col" v-html="highlight(commit.short_oid, graphFilter)" />
       </div>
       </template>
 
@@ -674,6 +695,10 @@ function formatDate(iso: string): string {
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         @click.stop
       >
+        <div v-if="ctxCommit" class="ctx-header">
+          <span class="ctx-header-sha">{{ ctxCommit.short_oid }}</span>
+          <span class="ctx-header-subject">{{ ctxCommit.message.split('\n', 1)[0] }}</span>
+        </div>
         <button class="ctx-item" :disabled="!ctxIsWorkingTree" @click="ctxAction('commit')">
           <span class="ctx-label">Commit</span>
         </button>
@@ -751,18 +776,30 @@ function formatDate(iso: string): string {
   border-color: var(--border);
 }
 
+/* Шапка колонок — опциональный хук (скрыта; скин включает display: flex).
+   Колонки — те же классы, что в строках, поэтому ширины совпадают. */
 .graph-header {
-  display: flex;
+  display: none;
+  position: sticky;
+  top: 0;
+  z-index: 2;
   align-items: center;
-  padding: 4px 8px;
+  height: 24px;
+  padding: 0 8px;
   background: var(--bg-secondary);
   border-bottom: 1px solid var(--border-subtle);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
+  font-size: var(--font-size-sm);
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
+  white-space: nowrap;
   user-select: none;
+}
+/* Ширина колонки автора задана в ch (--author-col-w) и зависит от шрифта
+   ячейки, поэтому ячейки шапки держат шрифт строк, а мелкий кегль — только
+   у подписи внутри. */
+.graph-header-label {
+  font-size: var(--font-size-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .graph-body {
@@ -861,12 +898,17 @@ function formatDate(iso: string): string {
   .date-col { display: none; }
 }
 
+/* Колонка SHA — опциональный хук (скрыта; скин включает display: block). */
 .hash-col {
+  display: none;
   width: 70px;
   flex-shrink: 0;
+  font-family: var(--font-mono);
   font-size: var(--font-size-xs);
   color: var(--text-muted);
   text-align: right;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 /* Догрузка истории при прокрутке */
@@ -958,6 +1000,27 @@ function formatDate(iso: string): string {
   border-radius: var(--radius-lg);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   padding: 4px 0;
+}
+/* Шапка меню (SHA + сабж) — опциональный хук (скрыта; скин включает). */
+.ctx-header {
+  display: none;
+  gap: 6px;
+  /* Длинный сабж не раздувает меню — ширину задают пункты. */
+  contain: inline-size;
+  padding: 6px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+.ctx-header-sha {
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+}
+.ctx-header-subject {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .ctx-item {
   display: flex;

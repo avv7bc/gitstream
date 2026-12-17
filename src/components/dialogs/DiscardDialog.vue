@@ -4,6 +4,9 @@ import { useFiles } from "@/composables/useFiles";
 import { useDraggable } from "@/composables/useDraggable";
 import { logError } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
+import type { FileStatus } from "@/types";
+import DialogSubtitle from "./DialogSubtitle.vue";
+import { statusLetter, statusI18nKey } from "./dialogParts";
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -49,6 +52,10 @@ const selectedPaths = computed(() =>
 );
 
 const canDiscard = computed(() => !busy.value && selectedPaths.value.length > 0);
+
+function statusTitle(f: FileStatus): string {
+  return (i18n.value.files as Record<string, string>)[statusI18nKey(f.state)] || f.state;
+}
 
 function fileName(path: string): string {
   const parts = path.split("/");
@@ -103,6 +110,7 @@ async function handleDiscard() {
     <div class="modal-dialog discard-dialog" :style="dragStyle">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.discard.title }}</h3>
+        <DialogSubtitle />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -114,19 +122,23 @@ async function handleDiscard() {
 
         <div class="revert-to">
           <span class="revert-label">{{ i18n.dialog.discard.revertTo }}</span>
-          <label class="radio-label">
-            <input type="radio" v-model="revertTo" value="head" />
-            <span>{{ i18n.dialog.discard.head }}</span>
-          </label>
-          <label class="radio-label">
-            <input type="radio" v-model="revertTo" value="index" />
-            <span>{{ i18n.dialog.discard.index }}</span>
-          </label>
+          <!-- .seg-control: хук скина (сегментный переключатель); здесь display: contents — раскладка как прежде -->
+          <div class="seg-control revert-seg" role="radiogroup" :aria-label="i18n.dialog.discard.revertTo">
+            <label class="radio-label">
+              <input type="radio" v-model="revertTo" value="head" />
+              <span>{{ i18n.dialog.discard.head }}</span>
+            </label>
+            <label class="radio-label">
+              <input type="radio" v-model="revertTo" value="index" />
+              <span>{{ i18n.dialog.discard.index }}</span>
+            </label>
+          </div>
         </div>
 
         <div class="file-table">
           <div class="file-table-header">
             <span class="col-check"></span>
+            <span class="file-status-badge" aria-hidden="true"></span>
             <span class="col-name">{{ i18n.dialog.discard.name }}</span>
             <span class="col-dir">{{ i18n.dialog.discard.directory }}</span>
           </div>
@@ -137,6 +149,7 @@ async function handleDiscard() {
               class="file-row"
             >
               <input type="checkbox" v-model="selected[f.path]" class="col-check" />
+              <span class="file-status-badge" :data-st="f.state" :title="statusTitle(f)">{{ statusLetter(f.state) }}</span>
               <span class="col-name">{{ fileName(f.path) }}</span>
               <span class="col-dir">{{ fileDir(f.path) }}</span>
             </label>
@@ -147,7 +160,7 @@ async function handleDiscard() {
       <div class="dialog-footer">
         <button class="btn btn-danger" :disabled="!canDiscard" @click="handleDiscard">{{ i18n.dialog.discard.discard }}</button>
         <div class="footer-spacer"></div>
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.discard.cancel }}</button>
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.discard.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
       </div>
     </div>
   </div>
@@ -177,6 +190,11 @@ async function handleDiscard() {
   align-items: center;
   gap: 12px;
   margin-bottom: 12px;
+}
+
+/* обёртка радиокнопок для скинов (.seg-control) — в раскладке не участвует */
+.revert-seg {
+  display: contents;
 }
 
 .revert-label {

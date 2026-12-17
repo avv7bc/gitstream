@@ -67,13 +67,13 @@ onMounted(() => {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.renameNode.cancel }}</button>
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.renameNode.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button
           class="btn btn-primary"
           :disabled="!canRename"
           @click="$emit('confirm', newName.trim())"
         >
-          {{ i18n.dialog.renameNode.rename }}
+          {{ i18n.dialog.renameNode.rename }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd>
         </button>
       </div>
     </div>

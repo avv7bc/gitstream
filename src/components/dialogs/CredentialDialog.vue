@@ -133,8 +133,8 @@ function cancel() {
           <button class="btn btn-primary" @click="confirmYes">{{ c.yes }}</button>
         </template>
         <template v-else>
-          <button class="btn btn-secondary" @click="cancel">{{ c.cancel }}</button>
-          <button class="btn btn-primary" @click="submit">{{ c.ok }}</button>
+          <button class="btn btn-secondary" @click="cancel">{{ c.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
+          <button class="btn btn-primary" @click="submit">{{ c.ok }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd></button>
         </template>
       </div>
     </div>

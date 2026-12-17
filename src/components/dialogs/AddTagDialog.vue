@@ -2,6 +2,9 @@
 import { ref, computed, onMounted } from "vue";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
+import DialogSubtitle from "./DialogSubtitle.vue";
+import DialogFooterCmd from "./DialogFooterCmd.vue";
+import { gitCmd, firstLine } from "./dialogParts";
 
 const props = defineProps<{
   target: { oid: string; subject: string } | null;
@@ -32,6 +35,14 @@ const targetLabel = computed(() =>
     : "HEAD",
 );
 
+// Превью команды (опциональный хук скина) — как create_tag в mutation.rs.
+const footerCmd = computed(() => {
+  if (!canCreate.value) return null;
+  const msg = message.value.trim() ? firstLine(message.value) : null;
+  return gitCmd("tag", force.value && "-f", msg && "-a", msg && "-m", msg, name.value.trim(),
+    props.target ? props.target.oid.slice(0, 7) : null);
+});
+
 function submit() {
   if (!canCreate.value) return;
   emit("confirm", {
@@ -51,6 +62,7 @@ onMounted(() => {
     <div class="modal-dialog add-tag-dialog" :style="dragStyle">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.addTag.title }}</h3>
+        <DialogSubtitle />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -91,9 +103,10 @@ onMounted(() => {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.addTag.cancel }}</button>
+        <DialogFooterCmd :cmd="footerCmd" />
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.addTag.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button class="btn btn-primary" :disabled="!canCreate" @click="submit">
-          {{ i18n.dialog.addTag.add }}
+          {{ i18n.dialog.addTag.add }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd>
         </button>
       </div>
     </div>

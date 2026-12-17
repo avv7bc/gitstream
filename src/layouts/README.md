@@ -48,6 +48,42 @@
 - AppToolbar: `.toolbar-brand` (`.toolbar-brand-mark`, `.toolbar-brand-name`),
   по умолчанию `display: none`.
 
+### Опциональные элементы (скрыты по умолчанию)
+
+Элементы ниже есть в разметке, но в scoped-стилях компонента (или в
+`src/styles/dialogs.css`) у них `display: none`. Скин включает нужные правилом
+`:root[data-skin="<id>"] .класс { display: … }`; остальные скины их не видят.
+Сейчас все их показывает Graphite.
+
+- AppToolbar: `.toolbar-brand-repo` (`.toolbar-brand-repo-name`,
+  `.toolbar-brand-branch`; у бренда класс `.has-repo`), счётчики на Pull/Push
+  `.toolbar-count.toolbar-count-behind / -ahead`. Открытое меню — `.open` и
+  `aria-expanded` на `.toolbar-btn` и `.fetch-caret` (не скрыто).
+- StatusBar: `.statusbar-repo`, `.statusbar-upstream`, `.statusbar-changes`,
+  `.statusbar-last-op` (useLastOperation), `.git-output-label`, `.git-output-kbd`.
+- RepositoriesPanel: кнопки заголовка `.repos-head-btn` (`.repos-head-add`,
+  `.repos-head-more`), `.folder-count`, `.changes-count`, `.ctx-header`.
+  Ветка репозитория — `.repo-branch` без скобок в тексте; скобки рисуют
+  `::before/::after` (скин может убрать: `content: none`).
+- BranchPanel: имя remote-ветки — `.remote-prefix` + `.branch-short` (не скрыто),
+  `.no-upstream-label`, `.ctx-header` (`.ctx-header--name`); иконка строк
+  секции Remotes — `.bp-icon--remote-mgmt`.
+- CommitGraph: шапка колонок `.graph-header` (`.graph-header-label`), колонка
+  `.hash-col`, `.ctx-header` в меню коммита.
+- CommitDetails: `.panel-title-sha`, `.panel-title-stats`, `.detail-date`;
+  тело сообщения — `.commit-body-sep` + `.commit-body-text` (не скрыто:
+  позволяет скину переставить ключи между сабжем и телом через `order`).
+- FileList: `.filter-count`; цвета статусов — по `data-state` в
+  `:where()`-селекторах (перекрываются обычным селектором скина).
+- SideBySideDiffView: `.side-ref`, `.side-stat`, `.path-state` (`.st-m/a/d/r/c/u`),
+  `.selection-bar`, `.tab-count`; путь — `.path-dir` / `.path-sep` / `.path-name`,
+  заголовок хунка — `.hunk-range` / `.hunk-context` (не скрыто).
+- GitOutputPanel: время строки — `.log-ts` (не скрыто).
+- Диалоги: `.dialog-subtitle` (DialogSubtitle.vue), `.footer-cmd`
+  (DialogFooterCmd.vue), `kbd.btn-kbd` на кнопках футера,
+  `.file-status-badge[data-st]` в таблицах Commit/Discard, обёртка `.seg-control`
+  у радиогрупп (Pull Mode, Discard Revert to).
+
 ## Размеры
 
 `usePanelResize(storageKey, specs)` — общий drag-resize с сохранением в
@@ -57,5 +93,5 @@ localStorage. У каждой раскладки свой ключ (`gitstream-l
 
 ## Раскладки
 
-- `ClassicLayout.vue` — Default, Fjord.
+- `ClassicLayout.vue` — Default, Fjord, Graphite.
 - `FocusLayout.vue` — своя (иконочная рейка, выдвижной навигатор, diff-лист).

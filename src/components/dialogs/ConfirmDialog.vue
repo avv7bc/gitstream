@@ -2,6 +2,7 @@
 import { ref, onMounted } from "vue";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
+import DialogSubtitle from "./DialogSubtitle.vue";
 
 const props = defineProps<{
   message: string;
@@ -11,6 +12,10 @@ const props = defineProps<{
   checkboxLabel?: string;
   items?: string[];
   confirmDisabled?: boolean;
+  /** Подзаголовок шапки (объект операции); по умолчанию — «репозиторий · ветка». */
+  subtitle?: string;
+  /** Показывать subtitle моноширинным (имя ветки/тега). */
+  subtitleMono?: boolean;
 }>();
 
 const emit = defineEmits<{
@@ -48,6 +53,7 @@ function onConfirm() {
     <div class="modal-dialog confirm-dialog" :style="dragStyle" tabindex="-1" ref="dialogRef" @keydown.enter="onEnterKey">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.confirm.title }}</h3>
+        <DialogSubtitle :text="subtitle || null" :mono="subtitleMono" />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -67,7 +73,7 @@ function onConfirm() {
 
       <div class="dialog-footer">
         <button v-if="cancelLabel !== ''" class="btn btn-secondary" @click="$emit('close')">
-          {{ cancelLabel ?? i18n.dialog.confirm.cancel }}
+          {{ cancelLabel ?? i18n.dialog.confirm.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd>
         </button>
         <button
           class="btn"
@@ -75,7 +81,7 @@ function onConfirm() {
           :disabled="confirmDisabled"
           @click="onConfirm"
         >
-          {{ confirmLabel || i18n.dialog.confirm.ok }}
+          {{ confirmLabel || i18n.dialog.confirm.ok }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd>
         </button>
       </div>
     </div>

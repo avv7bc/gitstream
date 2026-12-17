@@ -122,8 +122,8 @@ onMounted(() => {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.addRepo.cancel }}</button>
-        <button class="btn btn-primary" :disabled="!canAdd" @click="submit">{{ i18n.dialog.addRepo.ok }}</button>
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.addRepo.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
+        <button class="btn btn-primary" :disabled="!canAdd" @click="submit">{{ i18n.dialog.addRepo.ok }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd></button>
       </div>
     </div>
   </div>

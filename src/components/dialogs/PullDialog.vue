@@ -9,6 +9,9 @@ import { useI18n } from "@/composables/useI18n";
 import { logError } from "@/composables/useProgress";
 import { readPullPreferences, savePullPreferences, type PullMode, type PullRequest, type PullTarget } from "@/composables/usePull";
 import ConflictPreview from "@/components/ConflictPreview.vue";
+import DialogSubtitle from "./DialogSubtitle.vue";
+import DialogFooterCmd from "./DialogFooterCmd.vue";
+import { gitCmd } from "./dialogParts";
 
 const props = defineProps<{ initialMode?: PullMode | null; syncTarget?: Pick<PullTarget, "branch" | "reference"> | null }>();
 const emit = defineEmits<{
@@ -74,6 +77,19 @@ watch([repoPath, () => repoInfo.value?.current_branch], async ([path], _, onClea
   }
 }, { immediate: true });
 
+// Превью команд (опциональный хук скина) — как do_pull: [stash] → fetch --tags
+// <remote> → merge / merge --ff-only / rebase на upstream.
+const footerCmd = computed(() => {
+  if (!targetApplies.value || !target.value) return null;
+  const parts: string[] = [];
+  if (saveChanges.value) parts.push(gitCmd("stash", "push", includeUntracked.value && "--include-untracked"));
+  if (target.value.remote !== ".") parts.push(gitCmd("fetch", "--tags", target.value.remote));
+  const incoming = targetLabel.value;
+  parts.push(pullMode.value === "rebase" ? gitCmd("rebase", incoming)
+    : gitCmd("merge", pullMode.value === "ff-only" && "--ff-only", incoming));
+  return parts.join(" && ");
+});
+
 function handlePull() {
   const path = repoPath.value;
   const destination = target.value;
@@ -102,6 +118,7 @@ onMounted(() => dialogRef.value?.focus());
     <div class="modal-dialog pull-dialog" :style="dragStyle" @keydown.enter.prevent="handlePull" @keydown.escape="$emit('close')" tabindex="-1" ref="dialogRef">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.pull.title }}</h3>
+        <DialogSubtitle />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -140,7 +157,7 @@ onMounted(() => dialogRef.value?.focus());
         <div v-if="targetApplies" class="pull-options">
           <div class="form-group">
             <label class="form-label">{{ i18n.dialog.pull.mode }}</label>
-            <div class="radio-group">
+            <div class="radio-group seg-control" role="radiogroup" :aria-label="i18n.dialog.pull.mode">
               <label class="radio-label">
                 <input type="radio" v-model="pullMode" value="merge" />
                 <span>{{ i18n.dialog.pull.merge }}</span>
@@ -173,8 +190,9 @@ onMounted(() => dialogRef.value?.focus());
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.pull.cancel }}</button>
-        <button class="btn btn-primary" :disabled="!targetApplies || loadingTarget" @click="handlePull">{{ saveChanges ? i18n.dialog.pull.saveAndPull : i18n.dialog.pull.pull }}</button>
+        <DialogFooterCmd :cmd="footerCmd" />
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.pull.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
+        <button class="btn btn-primary" :disabled="!targetApplies || loadingTarget" @click="handlePull">{{ saveChanges ? i18n.dialog.pull.saveAndPull : i18n.dialog.pull.pull }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd></button>
         <button class="btn btn-secondary" :disabled="!selectedRemote || selectedRemote === '.'" @click="handleFetch">{{ i18n.dialog.pull.fetch }}</button>
       </div>
     </div>

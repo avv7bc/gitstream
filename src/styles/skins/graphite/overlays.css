@@ -1,0 +1,1523 @@
+/* Скин «graphite»: всплывающее — контекстные меню, тултипы, тосты, модальные
+   диалоги (dialogs.css + собственные окна Settings / Stats / File Compare /
+   Reword / Squash / File History / Blame / Credential …). См. graphite.css.
+
+   Язык макета A (docs/design/A/dialogs.html, states.html, tools.html):
+   плоско, без стекла; окно — фон --gr-panel, рамка --border, радиус 7px,
+   тень --gr-shadow-dialog; шапка 44px с нижней линией --gr-line-2; футер на
+   подложке, кнопки справа: [Отмена] [Основное]. Кнопки 26px / радиус 4px.
+   Меню и тосты — карточка --gr-raised с тенью --gr-shadow-pop.
+
+   Селекторы окон начинаются с .modal-overlay / .fc-overlay: так их
+   специфичность заведомо выше scoped-стилей компонентов (.btn.danger[data-v]
+   и т.п.), даже если стили компонента подключились позже. */
+
+/* ================================================================== */
+/* Контекстные меню (телепортированы в body; scoped-стили панелей)     */
+/* ================================================================== */
+:root[data-skin="graphite"] .ctx-menu {
+  min-width: 200px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-raised);
+  box-shadow: var(--gr-shadow-pop);
+  font-family: var(--font-sans);
+}
+:root[data-skin="graphite"] .ctx-menu .ctx-item {
+  min-height: 26px;
+  padding: 4px 10px;
+  border-radius: 4px;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 400;
+  line-height: 18px;
+  transition: background 0.08s;
+}
+:root[data-skin="graphite"] .ctx-menu .ctx-item--keyed {
+  gap: 24px;
+}
+:root[data-skin="graphite"] .ctx-menu .ctx-item:hover:not(:disabled),
+:root[data-skin="graphite"] .ctx-menu .ctx-item:focus-visible {
+  background: var(--gr-hover);
+  outline: none;
+}
+:root[data-skin="graphite"] .ctx-menu .ctx-item:disabled {
+  color: var(--text-muted);
+  opacity: 0.6;
+  background: transparent;
+}
+:root[data-skin="graphite"] .ctx-menu .ctx-item.ctx-danger:not(:disabled) {
+  color: var(--red);
+}
+:root[data-skin="graphite"] .ctx-menu .ctx-item.ctx-danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+:root[data-skin="graphite"] .ctx-menu .ctx-separator {
+  height: 1px;
+  margin: 4px 6px;
+  border: none;
+  background: var(--gr-line-2);
+}
+/* Горячие клавиши — справа, приглушённым моно */
+:root[data-skin="graphite"] .ctx-menu .ctx-shortcut,
+:root[data-skin="graphite"] .ctx-menu .ctx-hotkey {
+  margin-left: auto;
+  padding-left: 16px;
+  color: var(--text-muted);
+  font: 400 11px/18px var(--font-mono);
+  opacity: 1;
+}
+
+/* Шапка меню (.ctx-header: SHA / путь / имя ветки или тега — объект меню).
+   Вне Graphite её прячут сами компоненты; здесь — приглушённым моно над
+   пунктами, с линией снизу. */
+:root[data-skin="graphite"] .ctx-menu .ctx-header {
+  display: block;
+  margin: -4px -4px 4px;
+  padding: 6px 14px 5px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--gr-line-2);
+  color: var(--text-muted);
+  font: 400 11px/16px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+/* ================================================================== */
+/* Тултипы (директива v-tooltip)                                       */
+/* ================================================================== */
+:root[data-skin="graphite"] .vscode-tooltip {
+  padding: 5px 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--bg-tooltip);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: var(--gr-shadow-pop);
+}
+
+/* ================================================================== */
+/* Тосты                                                               */
+/* ================================================================== */
+:root[data-skin="graphite"] .toast-stack {
+  right: 14px;
+  bottom: calc(var(--statusbar-height) + 10px);
+  gap: 8px;
+  width: min(380px, calc(100vw - 28px));
+}
+:root[data-skin="graphite"] .toast-stack .toast {
+  --toast-color: var(--accent);
+  position: relative;
+  gap: 10px;
+  padding: 10px 8px 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-raised);
+  box-shadow: var(--gr-shadow-pop);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+:root[data-skin="graphite"] .toast-stack .toast.toast-success { --toast-color: var(--green); }
+:root[data-skin="graphite"] .toast-stack .toast.toast-warning { --toast-color: var(--yellow); }
+:root[data-skin="graphite"] .toast-stack .toast.toast-error { --toast-color: var(--red); }
+/* Цветная полоска слева — тип уведомления */
+:root[data-skin="graphite"] .toast-stack .toast::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  bottom: -1px;
+  left: -1px;
+  width: 3px;
+  border-radius: 6px 0 0 6px;
+  background: var(--toast-color);
+  pointer-events: none;
+}
+/* Иконка — маленький тонированный кружок */
+:root[data-skin="graphite"] .toast-stack .toast .toast-avatar {
+  width: 20px;
+  height: 20px;
+  margin-top: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--toast-color) 18%, transparent);
+  color: var(--toast-color);
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-avatar svg {
+  width: 12px;
+  height: 12px;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-main {
+  gap: 2px;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-head {
+  align-items: flex-start;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-title {
+  padding-top: 1px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 18px;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-close {
+  width: 22px;
+  height: 22px;
+  margin: -2px 0 0;
+  border-radius: 4px;
+  color: var(--text-muted);
+  opacity: 0.8;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-close:hover:not(:disabled) {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-text {
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-text code {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-primary);
+}
+
+/* Действия: маленькие кнопки 22px.
+   Главное действие залито --gr-solid:
+   - SyncToast помечает его сам (.recommended);
+   - в ConflictToast (Continue), PullToast (Restore), UpdateToast
+     (Download / Install / Restart) главная — единственная без модификатора:
+     второстепенные там .muted, опасные — .danger.
+   .muted — обычная контурная кнопка, .danger — красный контур. */
+:root[data-skin="graphite"] .toast-stack .toast .toast-actions {
+  gap: 6px;
+  margin: 8px 0 0;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-btn {
+  display: inline-flex;
+  align-items: center;
+  height: var(--gr-btn-h-sm);
+  padding: 0 8px;
+  border: 1px solid var(--gr-solid);
+  border-radius: 4px;
+  background: var(--gr-solid);
+  color: var(--gr-on-solid);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-btn:hover:not(:disabled) {
+  border-color: var(--gr-solid-hover);
+  background: var(--gr-solid-hover);
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-btn.muted {
+  border-color: var(--border);
+  background: var(--gr-raised);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-btn.muted:hover:not(:disabled) {
+  border-color: var(--gr-check);
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-btn.danger {
+  border-color: color-mix(in srgb, var(--red) 55%, transparent);
+  background: transparent;
+  color: var(--red);
+}
+:root[data-skin="graphite"] .toast-stack .toast .toast-btn.danger:hover:not(:disabled) {
+  border-color: var(--red);
+  background: color-mix(in srgb, var(--red) 12%, transparent);
+}
+/* Недоступное главное (Continue, пока есть конфликты) — без заливки */
+:root[data-skin="graphite"] .toast-stack .toast .toast-btn:disabled {
+  border-color: var(--border);
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0.7;
+}
+/* ConflictToast: файлы и компактные действия-ссылки по каждому */
+:root[data-skin="graphite"] .toast-stack .toast .conflict-file {
+  border-top-color: var(--gr-line-2);
+}
+:root[data-skin="graphite"] .toast-stack .toast .cf-path {
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .toast-stack .toast .cf-btns {
+  gap: 2px;
+  margin-left: -6px;
+}
+:root[data-skin="graphite"] .toast-stack .toast .cf-btns .toast-btn {
+  height: 20px;
+  padding: 0 6px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent);
+  font-size: 11.5px;
+}
+:root[data-skin="graphite"] .toast-stack .toast .cf-btns .toast-btn:hover:not(:disabled) {
+  border-color: transparent;
+  background: var(--gr-accent-soft);
+}
+:root[data-skin="graphite"] .toast-stack .toast .cf-btns .toast-btn.muted {
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .toast-stack .toast .cf-btns .toast-btn.muted:hover:not(:disabled) {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .toast-stack .toast .update-hint {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .toast-stack .toast .update-error {
+  color: var(--red);
+}
+/* Появление — короткий подъём снизу, уход вправо */
+:root[data-skin="graphite"] .toast-stack .toast-enter-active,
+:root[data-skin="graphite"] .toast-stack .toast-leave-active {
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+:root[data-skin="graphite"] .toast-stack .toast-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+:root[data-skin="graphite"] .toast-stack .toast-leave-to {
+  opacity: 0;
+  transform: translateX(24px);
+}
+
+/* ================================================================== */
+/* Модальные окна: подложка, рамка, шапка, тело, футер                 */
+/* ================================================================== */
+:root[data-skin="graphite"] .modal-overlay,
+:root[data-skin="graphite"] .fc-overlay {
+  background: var(--gr-overlay);
+}
+:root[data-skin="graphite"] .modal-overlay .modal-dialog,
+:root[data-skin="graphite"] .modal-overlay .rw-dialog,
+:root[data-skin="graphite"] .modal-overlay .sq-dialog,
+:root[data-skin="graphite"] .modal-overlay .st-dialog,
+:root[data-skin="graphite"] .modal-overlay .vs-settings,
+:root[data-skin="graphite"] .fc-overlay .fc-window {
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  background: var(--gr-panel);
+  color: var(--text-primary);
+  box-shadow: var(--gr-shadow-dialog);
+  font-family: var(--font-sans);
+}
+/* футер с подложкой не должен вылезать за скругление */
+:root[data-skin="graphite"] .modal-overlay .modal-dialog,
+:root[data-skin="graphite"] .modal-overlay .rw-dialog,
+:root[data-skin="graphite"] .modal-overlay .sq-dialog {
+  overflow: hidden;
+}
+
+/* Шапки: 44px, заголовок 15px/600, нижняя линия */
+:root[data-skin="graphite"] .modal-overlay .dialog-header,
+:root[data-skin="graphite"] .modal-overlay .rw-titlebar,
+:root[data-skin="graphite"] .modal-overlay .sq-titlebar,
+:root[data-skin="graphite"] .modal-overlay .st-titlebar,
+:root[data-skin="graphite"] .modal-overlay .vs-titlebar,
+:root[data-skin="graphite"] .fc-overlay .fc-titlebar {
+  min-height: 44px;
+  height: auto;
+  gap: 8px;
+  padding: 0 8px 0 16px;
+  border-bottom: 1px solid var(--gr-line-2);
+  border-radius: 0;
+  background: transparent;
+}
+:root[data-skin="graphite"] .modal-overlay .st-titlebar,
+:root[data-skin="graphite"] .modal-overlay .vs-titlebar,
+:root[data-skin="graphite"] .fc-overlay .fc-titlebar {
+  height: 44px;
+}
+:root[data-skin="graphite"] .modal-overlay .dialog-header h3,
+:root[data-skin="graphite"] .modal-overlay .rw-title,
+:root[data-skin="graphite"] .modal-overlay .sq-title,
+:root[data-skin="graphite"] .modal-overlay .st-title,
+:root[data-skin="graphite"] .modal-overlay .vs-title,
+:root[data-skin="graphite"] .fc-overlay .fc-title {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+/* Путь файла в шапке File History / Blame — подзаголовок моно */
+:root[data-skin="graphite"] .modal-overlay .fh-path,
+:root[data-skin="graphite"] .modal-overlay .bl-path {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 1;
+}
+
+/* Крестики и иконки шапок */
+:root[data-skin="graphite"] .modal-overlay .close-btn,
+:root[data-skin="graphite"] .modal-overlay .rw-close,
+:root[data-skin="graphite"] .modal-overlay .sq-close,
+:root[data-skin="graphite"] .modal-overlay .vs-icon-btn,
+:root[data-skin="graphite"] .modal-overlay .st-icon-btn,
+:root[data-skin="graphite"] .fc-overlay .fc-wb {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-icon-btn.sm {
+  width: 22px;
+  height: 22px;
+}
+:root[data-skin="graphite"] .modal-overlay .close-btn:hover,
+:root[data-skin="graphite"] .modal-overlay .rw-close:hover,
+:root[data-skin="graphite"] .modal-overlay .sq-close:hover,
+:root[data-skin="graphite"] .modal-overlay .vs-icon-btn:hover,
+:root[data-skin="graphite"] .modal-overlay .vs-icon-btn.close:hover,
+:root[data-skin="graphite"] .modal-overlay .st-icon-btn:hover,
+:root[data-skin="graphite"] .modal-overlay .st-icon-btn.close:hover,
+:root[data-skin="graphite"] .fc-overlay .fc-wb:hover,
+:root[data-skin="graphite"] .fc-overlay .fc-wb.close:hover {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+
+/* Тело */
+:root[data-skin="graphite"] .modal-overlay .dialog-body {
+  padding: 16px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+:root[data-skin="graphite"] .modal-overlay .rw-body,
+:root[data-skin="graphite"] .modal-overlay .sq-body {
+  padding: 16px;
+}
+/* Подзаголовок-пояснение в начале тела */
+:root[data-skin="graphite"] .modal-overlay .dialog-hint {
+  margin-bottom: 2px;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .modal-overlay .dialog-subhint,
+:root[data-skin="graphite"] .modal-overlay .confirm-message {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+:root[data-skin="graphite"] .modal-overlay .confirm-message {
+  font-size: 13px;
+}
+
+/* Футер: подложка, верхняя линия, кнопки справа */
+:root[data-skin="graphite"] .modal-overlay .dialog-footer,
+:root[data-skin="graphite"] .modal-overlay .rw-footer,
+:root[data-skin="graphite"] .modal-overlay .sq-footer {
+  gap: 8px;
+  padding: 10px 12px 10px 16px;
+  border-top: 1px solid var(--gr-line-2);
+  background: color-mix(in srgb, var(--gr-app) 55%, var(--gr-panel));
+}
+/* Порядок кнопок — как в разметке (одинаков во всех скинах и совпадает
+   с обходом по Tab). */
+/* подсказки слева в футере (Blame, Conflict editor) */
+:root[data-skin="graphite"] .modal-overlay .dialog-footer .bl-hint,
+:root[data-skin="graphite"] .modal-overlay .dialog-footer .editor-progress {
+  margin-right: auto;
+  color: var(--text-muted);
+  font-size: 12px;
+  opacity: 1;
+}
+
+/* Порядок кнопок — как в разметке; распорки .footer-spacer (Commit, Discard)
+   в Graphite не нужны: кнопки — справа, слева — превью команды. */
+:root[data-skin="graphite"] .modal-overlay .dialog-footer > .footer-spacer {
+  display: none;
+}
+
+/* ------------------------------------------------------------------ */
+/* Опциональные хуки диалогов (в dialogs.css скрыты, здесь включены):   */
+/* .dialog-subtitle — контекст в шапке, .footer-cmd — превью git-       */
+/* команды, .btn-kbd — подсказки клавиш, .file-status-badge — статусы,  */
+/* .seg-control — радиокнопки сегментным переключателем                 */
+/* ------------------------------------------------------------------ */
+/* Шапка: [заголовок][контекст …][×] — контекст забирает остаток ширины */
+:root[data-skin="graphite"] .modal-overlay .dialog-header h3,
+:root[data-skin="graphite"] .modal-overlay .rw-title,
+:root[data-skin="graphite"] .modal-overlay .sq-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .modal-overlay .dialog-subtitle {
+  display: block;
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .modal-overlay .dialog-subtitle-ref {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* Превью git-команды — слева в футере, моно, обрезка многоточием */
+:root[data-skin="graphite"] .modal-overlay .footer-cmd {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-right: auto;
+  overflow: hidden;
+  color: var(--text-muted);
+  font: 400 11.5px/1 var(--font-mono);
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .modal-overlay .footer-cmd-icon {
+  flex: none;
+}
+:root[data-skin="graphite"] .modal-overlay .footer-cmd-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Подсказки клавиш на кнопках: ↵ — основное действие, Esc — отмена */
+:root[data-skin="graphite"] .modal-overlay .btn-kbd {
+  display: inline-block;
+  padding: 0 4px;
+  border: 1px solid var(--border);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+  background: var(--gr-panel);
+  color: var(--text-secondary);
+  font: 500 10.5px/13px var(--font-mono);
+}
+/* на сплошной кнопке — полупрозрачный белый поверх заливки */
+:root[data-skin="graphite"] .modal-overlay .btn.btn-primary .btn-kbd,
+:root[data-skin="graphite"] .modal-overlay .btn.btn-danger .btn-kbd,
+:root[data-skin="graphite"] .modal-overlay .btn.danger .btn-kbd,
+:root[data-skin="graphite"] .modal-overlay .rw-btn-confirm .btn-kbd,
+:root[data-skin="graphite"] .modal-overlay .sq-btn-confirm .btn-kbd {
+  border-color: color-mix(in srgb, var(--gr-on-solid) 34%, transparent);
+  background: color-mix(in srgb, var(--gr-on-solid) 16%, transparent);
+  color: color-mix(in srgb, var(--gr-on-solid) 92%, transparent);
+}
+
+/* Бейджи статусов файлов (Commit / Discard) — как .bd макета */
+:root[data-skin="graphite"] .modal-overlay .file-status-badge {
+  display: inline-block;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: var(--gr-st-m-bg);
+  color: var(--gr-st-m-fg);
+  font: 600 10px/16px var(--font-mono);
+  text-align: center;
+}
+:root[data-skin="graphite"] .modal-overlay .file-status-badge[data-st="added"] {
+  background: var(--gr-st-a-bg);
+  color: var(--gr-st-a-fg);
+}
+:root[data-skin="graphite"] .modal-overlay .file-status-badge[data-st="deleted"] {
+  background: var(--gr-st-d-bg);
+  color: var(--gr-st-d-fg);
+}
+:root[data-skin="graphite"] .modal-overlay .file-status-badge[data-st="renamed"] {
+  background: var(--gr-st-r-bg);
+  color: var(--gr-st-r-fg);
+}
+:root[data-skin="graphite"] .modal-overlay .file-status-badge[data-st="untracked"] {
+  background: var(--gr-st-u-bg);
+  color: var(--gr-st-u-fg);
+}
+:root[data-skin="graphite"] .modal-overlay .file-status-badge[data-st="conflicted"] {
+  background: var(--gr-st-c-bg);
+  color: var(--gr-st-c-fg);
+}
+:root[data-skin="graphite"] .modal-overlay .file-status-badge[data-st="unchanged"] {
+  background: transparent;
+  color: var(--text-muted);
+}
+/* пустышка в заголовке таблицы — держит колонку «Имя» над именами */
+:root[data-skin="graphite"] .modal-overlay .file-table-header .file-status-badge {
+  visibility: hidden;
+}
+
+/* Радиокнопки .seg-control — сегментный переключатель (.seg макета).
+   Сам <input type=radio> остаётся на месте (прозрачный, на всю площадь
+   сегмента): клик, Tab и стрелки работают как у обычных радиокнопок. */
+:root[data-skin="graphite"] .modal-overlay .seg-control {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .modal-overlay .seg-control > .radio-label {
+  position: relative;
+  flex: 1 1 0;
+  justify-content: center;
+  min-width: 0;
+  height: 24px;
+  gap: 0;
+  margin: 0;
+  padding: 0 12px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .modal-overlay .seg-control > .radio-label > input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+:root[data-skin="graphite"] .modal-overlay .seg-control > .radio-label:hover {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .seg-control > .radio-label:has(> input:checked) {
+  background: var(--gr-hover);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .seg-control > .radio-label:has(> input:focus-visible) {
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 3px var(--gr-focus-ring);
+}
+
+/* ================================================================== */
+/* Формы                                                               */
+/* ================================================================== */
+:root[data-skin="graphite"] .modal-overlay .form-group {
+  margin-bottom: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .form-label,
+:root[data-skin="graphite"] .modal-overlay .fetch-from-label,
+:root[data-skin="graphite"] .modal-overlay .checkout-remote-dialog .label {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .modal-overlay .form-input,
+:root[data-skin="graphite"] .modal-overlay .form-select,
+:root[data-skin="graphite"] .modal-overlay .local-input,
+:root[data-skin="graphite"] .modal-overlay .search-input {
+  height: var(--gr-btn-h);
+  padding: 0 8px;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: calc(var(--gr-btn-h) - 2px);
+}
+:root[data-skin="graphite"] .modal-overlay textarea.form-input {
+  height: auto;
+  padding: 6px 8px;
+  line-height: 1.5;
+}
+/* Списки выбора: стрелка — CSS-градиентами из токенов (без SVG-цвета) */
+:root[data-skin="graphite"] .modal-overlay select,
+:root[data-skin="graphite"] .fc-overlay select {
+  appearance: none;
+  -webkit-appearance: none;
+  padding-right: 26px;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--text-secondary) 50%),
+    linear-gradient(135deg, var(--text-secondary) 50%, transparent 50%);
+  background-position: calc(100% - 14px) 50%, calc(100% - 10px) 50%;
+  background-size: 4px 4px, 4px 4px;
+  background-repeat: no-repeat;
+  cursor: pointer;
+}
+:root[data-skin="graphite"] .modal-overlay select option {
+  background: var(--gr-raised);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .form-input[readonly] {
+  background-color: var(--gr-panel);
+  color: var(--text-secondary);
+}
+/* Поле сообщения коммита и тексты Reword / Squash — моно, как в макете */
+:root[data-skin="graphite"] .modal-overlay .commit-message-input,
+:root[data-skin="graphite"] .modal-overlay .rw-textarea,
+:root[data-skin="graphite"] .modal-overlay .sq-textarea {
+  padding: 8px 10px;
+  border: 1px solid var(--gr-line);
+  border-radius: 4px;
+  background: var(--gr-app);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+:root[data-skin="graphite"] .modal-overlay .rw-textarea:focus,
+:root[data-skin="graphite"] .modal-overlay .sq-textarea:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--gr-focus-ring);
+}
+:root[data-skin="graphite"] .modal-overlay .message-indicator {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="graphite"] .modal-overlay .message-indicator.ok { color: var(--text-muted); }
+:root[data-skin="graphite"] .modal-overlay .message-indicator.warning { color: var(--yellow); }
+:root[data-skin="graphite"] .modal-overlay .message-indicator.error { color: var(--red); }
+:root[data-skin="graphite"] .modal-overlay .selected-count {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Флажки и переключатели: подпись основным цветом 13px */
+:root[data-skin="graphite"] .modal-overlay .checkbox-label,
+:root[data-skin="graphite"] .modal-overlay .radio-label,
+:root[data-skin="graphite"] .modal-overlay .confirm-checkbox,
+:root[data-skin="graphite"] .modal-overlay .pull-option,
+:root[data-skin="graphite"] .modal-overlay .add-tag-force,
+:root[data-skin="graphite"] .modal-overlay .cb-opt,
+:root[data-skin="graphite"] .modal-overlay .stash-opt,
+:root[data-skin="graphite"] .modal-overlay .cred-remember,
+:root[data-skin="graphite"] .modal-overlay .option-row,
+:root[data-skin="graphite"] .modal-overlay .track-row,
+:root[data-skin="graphite"] .modal-overlay .revert-label {
+  gap: 8px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+:root[data-skin="graphite"] .modal-overlay input[type="checkbox"],
+:root[data-skin="graphite"] .modal-overlay input[type="radio"] {
+  accent-color: var(--gr-solid);
+}
+
+/* «Обзор…» рядом с путём */
+:root[data-skin="graphite"] .modal-overlay .btn-browse {
+  height: var(--gr-btn-h);
+  padding: 0 10px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--gr-raised);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .modal-overlay .btn-browse:hover {
+  border-color: var(--gr-check);
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .modal-overlay .status-ok { color: var(--green); }
+:root[data-skin="graphite"] .modal-overlay .status-warn { color: var(--yellow); }
+:root[data-skin="graphite"] .modal-overlay .status-error,
+:root[data-skin="graphite"] .modal-overlay .error,
+:root[data-skin="graphite"] .modal-overlay .editor-error,
+:root[data-skin="graphite"] .modal-overlay .recovery-error {
+  color: var(--red);
+}
+:root[data-skin="graphite"] .modal-overlay .path-status {
+  font-size: 12px;
+}
+
+/* ================================================================== */
+/* Кнопки окон                                                         */
+/* ================================================================== */
+:root[data-skin="graphite"] .modal-overlay .btn,
+:root[data-skin="graphite"] .modal-overlay .rw-btn-cancel,
+:root[data-skin="graphite"] .modal-overlay .rw-btn-confirm,
+:root[data-skin="graphite"] .modal-overlay .sq-btn-cancel,
+:root[data-skin="graphite"] .modal-overlay .sq-btn-confirm {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: var(--gr-btn-h);
+  padding: 0 12px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--gr-raised);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  white-space: nowrap;
+  opacity: 1;
+  transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .modal-overlay .btn:hover:not(:disabled),
+:root[data-skin="graphite"] .modal-overlay .rw-btn-cancel:hover,
+:root[data-skin="graphite"] .modal-overlay .sq-btn-cancel:hover {
+  border-color: var(--gr-check);
+  background: var(--gr-hover);
+  color: var(--text-primary);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .modal-overlay .btn:disabled,
+:root[data-skin="graphite"] .modal-overlay .rw-btn-confirm:disabled,
+:root[data-skin="graphite"] .modal-overlay .sq-btn-confirm:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+/* Основная */
+:root[data-skin="graphite"] .modal-overlay .btn.btn-primary,
+:root[data-skin="graphite"] .modal-overlay .rw-btn-confirm,
+:root[data-skin="graphite"] .modal-overlay .sq-btn-confirm {
+  border-color: var(--gr-solid);
+  background: var(--gr-solid);
+  color: var(--gr-on-solid);
+}
+:root[data-skin="graphite"] .modal-overlay .btn.btn-primary:hover:not(:disabled),
+:root[data-skin="graphite"] .modal-overlay .rw-btn-confirm:hover:not(:disabled),
+:root[data-skin="graphite"] .modal-overlay .sq-btn-confirm:hover:not(:disabled) {
+  border-color: var(--gr-solid-hover);
+  background: var(--gr-solid-hover);
+  color: var(--gr-on-solid);
+}
+/* Вторичное позитивное (Commit & Push) — обычная кнопка с акцентным текстом */
+:root[data-skin="graphite"] .modal-overlay .btn.btn-accent {
+  color: var(--gr-accent-ink);
+}
+:root[data-skin="graphite"] .modal-overlay .btn.btn-accent:hover:not(:disabled) {
+  border-color: var(--gr-accent-line);
+  background: var(--gr-accent-soft);
+  color: var(--gr-accent-ink);
+}
+/* Опасная (Discard, Delete, force-push) */
+:root[data-skin="graphite"] .modal-overlay .btn.btn-danger,
+:root[data-skin="graphite"] .modal-overlay .btn.danger {
+  border-color: var(--gr-danger-solid);
+  background: var(--gr-danger-solid);
+  color: var(--gr-on-solid);
+}
+:root[data-skin="graphite"] .modal-overlay .btn.btn-danger:hover:not(:disabled),
+:root[data-skin="graphite"] .modal-overlay .btn.danger:hover:not(:disabled) {
+  border-color: var(--gr-danger-solid-hover);
+  background: var(--gr-danger-solid-hover);
+  color: var(--gr-on-solid);
+}
+
+/* ================================================================== */
+/* Списки и таблицы в диалогах                                         */
+/* ================================================================== */
+:root[data-skin="graphite"] .modal-overlay .file-table,
+:root[data-skin="graphite"] .modal-overlay .branch-list,
+:root[data-skin="graphite"] .modal-overlay .confirm-list,
+:root[data-skin="graphite"] .modal-overlay .sq-commit-list,
+:root[data-skin="graphite"] .modal-overlay .worktree-delete-preview {
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .modal-overlay .file-table {
+  margin-top: 12px;
+}
+/* Заголовок таблицы — как .lh макета */
+:root[data-skin="graphite"] .modal-overlay .file-table-header {
+  height: 26px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--gr-line-2);
+  background: var(--gr-panel);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:root[data-skin="graphite"] .modal-overlay .file-row {
+  height: 26px;
+  padding: 0 10px;
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .file-row:hover {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .modal-overlay .file-row .col-name {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .file-row .col-dir {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .file-table-body .empty {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+/* Checkout: список веток */
+:root[data-skin="graphite"] .modal-overlay .branch-list {
+  padding: 2px 0;
+}
+:root[data-skin="graphite"] .modal-overlay .branch-option {
+  min-height: 26px;
+  padding: 0 10px;
+  border-radius: 0;
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .branch-option:hover {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .modal-overlay .branch-option.selected {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:root[data-skin="graphite"] .modal-overlay .branch-option.current {
+  color: var(--accent);
+}
+:root[data-skin="graphite"] .modal-overlay .current-badge,
+:root[data-skin="graphite"] .modal-overlay .remote-hint {
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-style: normal;
+}
+:root[data-skin="graphite"] .modal-overlay .confirm-list {
+  padding: 6px 10px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .worktree-delete-preview {
+  padding: 8px 10px;
+}
+:root[data-skin="graphite"] .modal-overlay .worktree-delete-path {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* ================================================================== */
+/* Отдельные диалоги                                                   */
+/* ================================================================== */
+/* Pull: блок-заголовок */
+:root[data-skin="graphite"] .modal-overlay .hero {
+  border-bottom-color: var(--gr-line-2);
+}
+:root[data-skin="graphite"] .modal-overlay .hero-heading {
+  font-size: 14px;
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .modal-overlay .hero-description,
+:root[data-skin="graphite"] .modal-overlay .behind-info {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .behind-info strong {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .hero-icon {
+  color: var(--accent);
+}
+:root[data-skin="graphite"] .modal-overlay .pull-options {
+  border-top-color: var(--gr-line-2);
+}
+
+/* Push: сводка и предупреждение о force — как .note макета */
+:root[data-skin="graphite"] .modal-overlay .push-info {
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .modal-overlay .force-warning {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--red) 30%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--red) 8%, transparent);
+  color: var(--red);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+/* Checkout remote: заголовок в теле и карточка ветки */
+:root[data-skin="graphite"] .modal-overlay .checkout-remote-dialog .title {
+  font-size: 13px;
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .modal-overlay .checkout-remote-dialog .subtitle {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .remote-info {
+  padding: 6px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .modal-overlay .remote-info .remote-name {
+  color: var(--gr-chip-remote-fg);
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .suboption {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+/* Credential: метаданные запроса и сам prompt */
+:root[data-skin="graphite"] .modal-overlay .cred-meta {
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .cred-meta-label {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .modal-overlay .cred-meta-value {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+}
+:root[data-skin="graphite"] .modal-overlay .cred-prompt {
+  padding: 8px 10px;
+  border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent);
+  border-radius: 6px;
+  background: var(--gr-accent-soft);
+  color: var(--gr-accent-ink);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* Recovery */
+:root[data-skin="graphite"] .modal-overlay .recovery-list li + li {
+  border-top-color: var(--gr-line-2);
+}
+:root[data-skin="graphite"] .modal-overlay .recovery-summary code {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+}
+
+/* Conflict editor */
+:root[data-skin="graphite"] .modal-overlay .conflict-editor pre,
+:root[data-skin="graphite"] .modal-overlay .conflict-editor textarea {
+  border: 1px solid var(--gr-line);
+  border-radius: 4px;
+  background: var(--gr-app);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+}
+:root[data-skin="graphite"] .modal-overlay .editor-block {
+  border-top-color: var(--gr-line-2);
+}
+:root[data-skin="graphite"] .modal-overlay .editor-block h4 {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:root[data-skin="graphite"] .modal-overlay .editor-path,
+:root[data-skin="graphite"] .modal-overlay .result-label {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .modal-overlay .editor-path {
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+/* ================================================================== */
+/* Reword / Squash                                                     */
+/* ================================================================== */
+:root[data-skin="graphite"] .modal-overlay .rw-label,
+:root[data-skin="graphite"] .modal-overlay .sq-label {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+:root[data-skin="graphite"] .modal-overlay .rw-hint,
+:root[data-skin="graphite"] .modal-overlay .sq-hint,
+:root[data-skin="graphite"] .modal-overlay .sq-hint-small {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  opacity: 1;
+}
+:root[data-skin="graphite"] .modal-overlay .sq-commit-item {
+  align-items: center;
+  min-height: 26px;
+  padding: 0 10px;
+  border-bottom-color: var(--gr-line-2);
+  font-size: 12.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .sq-hash {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .sq-msg {
+  color: var(--text-primary);
+}
+
+/* ================================================================== */
+/* Параметры (SettingsDialog, vs-*) — tools.html #01                   */
+/* ================================================================== */
+:root[data-skin="graphite"] .modal-overlay .vs-search-row {
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--gr-line-2);
+  background: transparent;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-search {
+  height: var(--gr-btn-h);
+  padding: 0 2px 0 0;
+  border: 1px solid var(--gr-line);
+  border-radius: 4px;
+  background: var(--gr-app);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-search:hover {
+  border-color: var(--gr-check);
+}
+:root[data-skin="graphite"] .modal-overlay .vs-search:focus-within {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--gr-focus-ring);
+}
+:root[data-skin="graphite"] .modal-overlay .vs-search input,
+:root[data-skin="graphite"] .modal-overlay .vs-search input:hover,
+:root[data-skin="graphite"] .modal-overlay .vs-search input:focus {
+  height: 100%;
+  padding: 0 8px;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  font-size: 13px;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-sidebar {
+  width: 200px;
+  padding: 8px;
+  border-right: 1px solid var(--gr-line-2);
+  background: transparent;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-cat {
+  height: 30px;
+  margin-bottom: 1px;
+  padding: 0 10px 0 8px;
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-cat:hover {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .vs-cat.active {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-content {
+  padding: 18px 28px 28px;
+  background: transparent;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-section-title {
+  margin-bottom: 4px;
+  padding-bottom: 10px;
+  border-bottom: none;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+}
+/* Строки настроек — с разделителем сверху, как .sr макета */
+:root[data-skin="graphite"] .modal-overlay .vs-setting {
+  margin-bottom: 0;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--gr-line-2);
+}
+:root[data-skin="graphite"] .modal-overlay .vs-setting-label {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-setting-desc {
+  margin-bottom: 8px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-setting-note,
+:root[data-skin="graphite"] .modal-overlay .vs-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-select {
+  height: var(--gr-btn-h);
+  padding: 0 26px 0 8px;
+  border: 1px solid var(--gr-line);
+  border-radius: 4px;
+  background-color: var(--gr-app);
+  font-size: 13px;
+}
+:root[data-skin="graphite"] .modal-overlay .vs-select:focus {
+  border-color: var(--accent);
+}
+/* Выбор скина — карточки с превью */
+:root[data-skin="graphite"] .modal-overlay .skin-picker {
+  gap: 10px;
+}
+:root[data-skin="graphite"] .modal-overlay .skin-card {
+  padding: 6px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-raised);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+:root[data-skin="graphite"] .modal-overlay .skin-card:hover {
+  border-color: var(--gr-check);
+}
+:root[data-skin="graphite"] .modal-overlay .skin-card.active {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--gr-accent-soft);
+}
+:root[data-skin="graphite"] .modal-overlay .skin-preview {
+  border-color: var(--gr-line-2);
+  border-radius: 4px;
+}
+:root[data-skin="graphite"] .modal-overlay .skin-name {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .modal-overlay .skin-desc {
+  color: var(--text-secondary);
+  font-size: 11.5px;
+}
+
+/* ================================================================== */
+/* Статистика (StatsDialog)                                            */
+/* ================================================================== */
+/* Периоды — сегментный переключатель .seg */
+:root[data-skin="graphite"] .modal-overlay .st-period-tabs {
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .modal-overlay .st-period-btn {
+  height: 22px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .modal-overlay .st-period-btn:hover {
+  background: transparent;
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .st-period-btn.active {
+  background: var(--gr-hover);
+  box-shadow: 0 0 0 1px var(--border);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .st-body {
+  background: transparent;
+}
+:root[data-skin="graphite"] .modal-overlay .st-loading {
+  background: color-mix(in srgb, var(--gr-panel) 72%, transparent);
+}
+:root[data-skin="graphite"] .modal-overlay .st-spinner {
+  border-color: var(--gr-line);
+  border-top-color: var(--accent);
+}
+:root[data-skin="graphite"] .modal-overlay .st-progress-track,
+:root[data-skin="graphite"] .modal-overlay .st-bar-track {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .modal-overlay .st-bar-track {
+  height: 6px;
+}
+:root[data-skin="graphite"] .modal-overlay .st-progress-fill,
+:root[data-skin="graphite"] .modal-overlay .st-bar-fill {
+  background: var(--accent);
+}
+:root[data-skin="graphite"] .modal-overlay .st-section-title,
+:root[data-skin="graphite"] .modal-overlay .st-section-title-row {
+  border-bottom-color: var(--gr-line-2);
+}
+:root[data-skin="graphite"] .modal-overlay .st-section-title {
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+:root[data-skin="graphite"] .modal-overlay .st-kv,
+:root[data-skin="graphite"] .modal-overlay .st-tr td,
+:root[data-skin="graphite"] .modal-overlay .st-td-idx {
+  border-bottom-color: var(--gr-line-2);
+}
+:root[data-skin="graphite"] .modal-overlay .st-kv-value,
+:root[data-skin="graphite"] .modal-overlay .st-td-num,
+:root[data-skin="graphite"] .modal-overlay .st-bar-count,
+:root[data-skin="graphite"] .modal-overlay .st-td-date {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="graphite"] .modal-overlay .st-kv-value {
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .modal-overlay .st-kv-label,
+:root[data-skin="graphite"] .modal-overlay .st-bar-label,
+:root[data-skin="graphite"] .modal-overlay .st-bar-pct,
+:root[data-skin="graphite"] .modal-overlay .st-pct,
+:root[data-skin="graphite"] .modal-overlay .st-td-date,
+:root[data-skin="graphite"] .modal-overlay .st-td-idx,
+:root[data-skin="graphite"] .modal-overlay .st-author-email,
+:root[data-skin="graphite"] .modal-overlay .st-hm-day-label,
+:root[data-skin="graphite"] .modal-overlay .st-hm-month-cell,
+:root[data-skin="graphite"] .modal-overlay .st-hm-legend {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .modal-overlay .st-green { color: var(--green); }
+:root[data-skin="graphite"] .modal-overlay .st-red { color: var(--red); }
+:root[data-skin="graphite"] .modal-overlay .st-table th,
+:root[data-skin="graphite"] .modal-overlay .st-th-idx {
+  border-bottom-color: var(--gr-line);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+:root[data-skin="graphite"] .modal-overlay .st-th-sort:hover {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .modal-overlay .st-sort-icon {
+  color: var(--accent);
+}
+:root[data-skin="graphite"] .modal-overlay .st-tr:hover {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .modal-overlay .st-hm-cell {
+  border-radius: 2px;
+}
+:root[data-skin="graphite"] .modal-overlay .st-hm-cell.lv-0 { background: var(--gr-hover); }
+:root[data-skin="graphite"] .modal-overlay .st-hm-cell.lv-1 { background: color-mix(in srgb, var(--accent) 30%, var(--gr-hover)); }
+:root[data-skin="graphite"] .modal-overlay .st-hm-cell.lv-2 { background: color-mix(in srgb, var(--accent) 55%, var(--gr-hover)); }
+:root[data-skin="graphite"] .modal-overlay .st-hm-cell.lv-3 { background: color-mix(in srgb, var(--accent) 78%, var(--gr-hover)); }
+:root[data-skin="graphite"] .modal-overlay .st-hm-cell.lv-4 { background: var(--accent); }
+
+/* ================================================================== */
+/* File Compare — tools.html #04: шапка, тулбар 40px, код на --gr-app  */
+/* ================================================================== */
+:root[data-skin="graphite"] .fc-overlay .fc-window {
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-titlebar {
+  background: var(--gr-panel);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-title {
+  font-size: 13.5px;
+}
+:root[data-skin="graphite"] .fc-overlay .fc-wb {
+  width: 28px;
+}
+:root[data-skin="graphite"] .fc-overlay .fc-toolbar {
+  gap: 2px;
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--gr-line-2);
+  background: var(--gr-panel);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-tb {
+  border-radius: 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  transition: background 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .fc-overlay .fc-tb:hover:not(:disabled) {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-tb.active {
+  background: var(--gr-accent-soft);
+  color: var(--gr-accent-ink);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-tb.active span {
+  border-bottom-color: transparent;
+}
+:root[data-skin="graphite"] .fc-overlay .fc-paths {
+  gap: 0;
+  border-bottom: 1px solid var(--gr-line-2);
+  background: var(--gr-panel);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-path {
+  margin: 4px 6px;
+  padding: 3px 8px;
+  border: 1px solid var(--gr-line-2);
+  border-radius: 4px;
+  background: var(--gr-app);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .fc-overlay .fc-body {
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-lno {
+  border-right-color: var(--gr-line-2);
+  background: var(--gr-app);
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-row.filler {
+  background: repeating-linear-gradient(135deg, transparent 0 5px, var(--gr-line-2) 5px 6px);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-curve.current {
+  stroke: var(--accent);
+}
+:root[data-skin="graphite"] .fc-overlay .fc-statusbar {
+  height: 26px;
+  border-top: 1px solid var(--gr-line-2);
+  background: var(--gr-panel);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .fc-overlay .fc-statusbar .pos {
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+}
+
+/* ================================================================== */
+/* File History / Blame — tools.html #02 / #03                         */
+/* ================================================================== */
+/* Окна-инструменты — без внутренних рамок: список слева на панели,
+   код/diff справа на --gr-app, разделитель — тонкая линия */
+:root[data-skin="graphite"] .modal-overlay .fh-body {
+  gap: 0;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-list {
+  border-right: 1px solid var(--gr-line-2);
+  background: var(--gr-panel);
+}
+:root[data-skin="graphite"] .modal-overlay .fh-filter {
+  width: auto;
+  margin: 8px;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-commits,
+:root[data-skin="graphite"] .modal-overlay .fh-diff,
+:root[data-skin="graphite"] .modal-overlay .bl-body {
+  border: none;
+  border-radius: 0;
+  background: var(--gr-app);
+}
+:root[data-skin="graphite"] .modal-overlay .fh-commits {
+  border-top: 1px solid var(--gr-line-2);
+  background: transparent;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-commit {
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--gr-line-2);
+}
+:root[data-skin="graphite"] .modal-overlay .fh-commit:hover {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .modal-overlay .fh-commit.selected {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:root[data-skin="graphite"] .modal-overlay .fh-subject {
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-commit-top {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-sha,
+:root[data-skin="graphite"] .modal-overlay .bl-sha {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-author,
+:root[data-skin="graphite"] .modal-overlay .fh-date,
+:root[data-skin="graphite"] .modal-overlay .fh-empty,
+:root[data-skin="graphite"] .modal-overlay .fh-note,
+:root[data-skin="graphite"] .modal-overlay .bl-empty,
+:root[data-skin="graphite"] .modal-overlay .bl-date,
+:root[data-skin="graphite"] .modal-overlay .bl-lineno {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-author,
+:root[data-skin="graphite"] .modal-overlay .fh-date {
+  font-size: 11.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-diff-scroll,
+:root[data-skin="graphite"] .modal-overlay .bl-scroll {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-hunk-header {
+  padding: 3px 10px;
+  border-block: 1px solid var(--gr-line-2);
+  background: var(--gr-accent-soft);
+  color: var(--accent);
+  font-size: 11.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-line.added {
+  background: var(--diff-added-bg);
+}
+:root[data-skin="graphite"] .modal-overlay .fh-line.removed {
+  background: var(--diff-removed-bg);
+}
+:root[data-skin="graphite"] .modal-overlay .fh-prefix {
+  color: var(--text-muted);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .modal-overlay .fh-line.added .fh-prefix { color: var(--green); }
+:root[data-skin="graphite"] .modal-overlay .fh-line.removed .fh-prefix { color: var(--red); }
+:root[data-skin="graphite"] .modal-overlay .bl-row:hover {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .modal-overlay .bl-gutter {
+  border-right: 1px solid var(--gr-line-2);
+  background: var(--gr-panel);
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+:root[data-skin="graphite"] .modal-overlay .bl-gutter.group-start {
+  color: var(--text-secondary);
+  box-shadow: inset 0 1px 0 var(--gr-line);
+}
+:root[data-skin="graphite"] .modal-overlay .bl-gutter.group-start:hover {
+  background: var(--gr-accent-soft);
+  color: var(--text-primary);
+}
+
+/* ================================================================== */
+/* reduced-motion: переходы скина гасит graphite.css; тосты — без      */
+/* сдвига, только прозрачность                                         */
+/* ================================================================== */
+@media (prefers-reduced-motion: reduce) {
+  :root[data-skin="graphite"] .toast-stack .toast-enter-from,
+  :root[data-skin="graphite"] .toast-stack .toast-leave-to {
+    transform: none;
+  }
+}

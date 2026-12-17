@@ -6,8 +6,8 @@ import { useFiles } from "@/composables/useFiles";
 import { useBranches } from "@/composables/useBranches";
 
 const { commits, selectedCommit } = useLog();
-const { i18n } = useI18n();
-const { files } = useFiles();
+const { i18n, locale } = useI18n();
+const { files, commitFiles, commitFilesOid } = useFiles();
 const { branches } = useBranches();
 
 // Выбрана рабочая копия — показываем сводку вместо пустой панели.
@@ -17,11 +17,35 @@ const stagedCount = computed(() => files.value.filter((f) => f.staged === "stage
 const unstagedCount = computed(() => files.value.filter((f) => f.staged === "unstaged" || f.staged === "partial").length);
 
 // Первая строка сообщения — тема, остальное — тело (скины оформляют их по-разному).
+// Тело делим на ведущие переводы строк (bodySep) и сам текст (bodyText):
+// в p.commit-msg (pre-wrap) они идут подряд и выглядят как раньше, а скин
+// может вынести .commit-body-text отдельным блоком (без пустых строк сверху).
 const subject = computed(() => commit.value?.message.split("\n", 1)[0] ?? "");
-const body = computed(() => {
+const bodyParts = computed(() => {
   const msg = commit.value?.message ?? "";
   const i = msg.indexOf("\n");
-  return i < 0 ? "" : msg.slice(i);
+  if (i < 0) return { sep: "", text: "" };
+  const rest = msg.slice(i);
+  const sep = /^\s*\n/.exec(rest)?.[0] ?? "";
+  return { sep, text: rest.slice(sep.length).trimEnd() };
+});
+
+// Сводка для заголовка панели (опциональный хук .panel-title-stats):
+// «+N −N · N файлов» по файлам коммита, которые грузит FileList.
+const commitStats = computed(() => {
+  const c = commit.value;
+  if (!c || commitFilesOid.value !== c.oid) return null;
+  let add = 0;
+  let del = 0;
+  for (const f of commitFiles.value) {
+    add += f.insertions;
+    del += f.deletions;
+  }
+  const n = commitFiles.value.length;
+  const cd = i18n.value.commitDetails;
+  const form = new Intl.PluralRules(locale.value).select(n);
+  const word = form === "one" ? cd.filesOne : form === "few" ? cd.filesFew : cd.filesMany;
+  return { add, del, files: `${n} ${word}` };
 });
 
 const commit = computed(() => {
@@ -50,6 +74,9 @@ const formattedDate = computed(() => {
   <div class="commit-details" @contextmenu.prevent>
     <div class="panel-title-bar">
       <span class="panel-title">{{ i18n.commitDetails.title }}</span>
+      <!-- Опциональные хуки (скрыты; скин включает): короткий SHA и сводка изменений -->
+      <span v-if="commit" class="panel-title-sha">{{ commit.short_oid }}</span>
+      <span v-if="commitStats" class="panel-title-stats"><span class="stat-add">+{{ commitStats.add }}</span> <span class="stat-del">&minus;{{ commitStats.del }}</span> <span class="stat-files">· {{ commitStats.files }}</span></span>
       <span v-if="commit" class="panel-title-date">{{ formattedDate }}</span>
     </div>
 
@@ -63,10 +90,16 @@ const formattedDate = computed(() => {
           <div class="detail-row">
             <span class="detail-label">{{ i18n.commitDetails.by }}</span>
             <span class="detail-value author">{{ commit.author }}</span>
+            <!-- Опциональный хук: дата рядом с автором (скрыта; скин включает) -->
+            <span class="detail-value detail-date">· {{ formattedDate }}</span>
           </div>
           <div v-if="commit.parents.length" class="detail-row">
-            <span class="detail-label">{{ i18n.commitDetails.parent }}</span>
-            <span class="detail-value hash link">{{ commit.parents[0].slice(0, 8) }}</span>
+            <span class="detail-label">{{ commit.parents.length > 1 ? i18n.commitDetails.parents : i18n.commitDetails.parent }}</span>
+            <span
+              v-for="p in commit.parents"
+              :key="p"
+              class="detail-value hash link"
+            >{{ p.slice(0, 8) }}</span>
           </div>
         </div>
 
@@ -82,7 +115,7 @@ const formattedDate = computed(() => {
         </div>
       </div>
 
-      <p class="commit-msg"><span class="commit-subject">{{ subject }}</span><span v-if="body" class="commit-body">{{ body }}</span></p>
+      <p class="commit-msg"><span class="commit-subject">{{ subject }}</span><template v-if="bodyParts.text"><span class="commit-body-sep">{{ bodyParts.sep }}</span><span class="commit-body commit-body-text">{{ bodyParts.text }}</span></template></p>
     </div>
 
     <div v-else-if="isWorkingTree" class="details-body wt-summary">
@@ -130,6 +163,11 @@ const formattedDate = computed(() => {
   border-bottom: 1px solid var(--border-subtle);
   user-select: none;
   flex-shrink: 0;
+}
+/* Опциональные хуки заголовка: SHA и «+N −N · N файлов» (скрыты). */
+.panel-title-sha,
+.panel-title-stats {
+  display: none;
 }
 .panel-title-date {
   margin-left: auto;
@@ -191,6 +229,11 @@ const formattedDate = computed(() => {
 }
 .detail-value.author {
   font-weight: 400;
+}
+/* Дата у автора — опциональный хук (скрыта; скин включает). */
+.detail-value.detail-date {
+  display: none;
+  color: var(--text-muted);
 }
 .commit-msg {
   font-size: var(--font-size-sm);

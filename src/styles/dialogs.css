@@ -151,3 +151,21 @@
 .checkbox-label input {
   accent-color: var(--accent);
 }
+
+/* Опциональные хуки скинов: подзаголовок шапки (DialogSubtitle), превью
+   git-команды в футере (DialogFooterCmd), подсказки клавиш на кнопках
+   (<kbd class="btn-kbd">) и бейджи статусов файлов в таблицах Commit/Discard.
+   По умолчанию скрыты — вид остальных скинов не меняется; скин включает их
+   правилом :root[data-skin="<id>"] … (src/styles/skins/README.md). */
+.dialog-subtitle,
+.footer-cmd,
+.btn-kbd,
+.file-status-badge {
+  display: none;
+}
+/* скины могут оформлять все <kbd> (Focus: `:root[data-skin] kbd`) — подсказки
+   на кнопках диалогов прячем специфичнее; скин-включатель пишет
+   `:root[data-skin="<id>"] .modal-overlay .btn-kbd` (ещё специфичнее). */
+:root .modal-overlay kbd.btn-kbd {
+  display: none;
+}

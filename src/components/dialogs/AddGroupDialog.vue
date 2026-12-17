@@ -47,13 +47,13 @@ onMounted(() => {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.addGroup.cancel }}</button>
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.addGroup.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button
           class="btn btn-primary"
           :disabled="!canAdd"
           @click="$emit('confirm', groupName.trim())"
         >
-          {{ i18n.dialog.addGroup.add }}
+          {{ i18n.dialog.addGroup.add }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd>
         </button>
       </div>
     </div>

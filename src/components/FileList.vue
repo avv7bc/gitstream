@@ -16,7 +16,7 @@ import { highlight } from "@/utils/highlight";
 const emit = defineEmits<{ commit: []; stashCreated: [] }>();
 
 const { i18n } = useI18n();
-const { files, allPaths, selectedFile, selectedPaths, refresh, stageFiles, unstageFiles, discardFiles, removeFiles, deleteFiles } = useFiles();
+const { files, allPaths, commitFiles, commitFilesOid, selectedFile, selectedPaths, refresh, stageFiles, unstageFiles, discardFiles, removeFiles, deleteFiles } = useFiles();
 const { selectedCommit } = useLog();
 const { repoPath } = useRepo();
 const { diffFile, diffCommit, clearDiff } = useDiff();
@@ -44,7 +44,7 @@ function toggleStateFilter(key: StateFilterKey) {
 }
 
 const fileFilter = ref("");
-const commitFiles = ref<FileDiff[]>([]);
+// commitFiles / commitFilesOid — общий стейт useFiles (сводка в CommitDetails).
 // Все файлы дерева выбранного коммита — заполняется только при "Show all files".
 const commitAllPaths = ref<string[]>([]);
 
@@ -297,6 +297,7 @@ watch(selectedCommit, async (oid, prevOid) => {
   if (!oid || oid === "__worktree__" || !repoPath.value) {
     commitFilesSeq++;
     commitFiles.value = [];
+    commitFilesOid.value = null;
     commitAllPaths.value = [];
     return;
   }
@@ -311,6 +312,7 @@ watch(selectedCommit, async (oid, prevOid) => {
     const data = await invoke<FileDiff[]>("get_diff_commit", { repoPath: repoPath.value, oid });
     if (seq !== commitFilesSeq) return;
     commitFiles.value = data;
+    commitFilesOid.value = oid;
     // Автоматически выбираем первый файл, чтобы дифф отображался сразу —
     // без ручного клика после переключения ветки или выбора коммита.
     if (data.length > 0) {
@@ -323,6 +325,7 @@ watch(selectedCommit, async (oid, prevOid) => {
   } catch {
     if (seq !== commitFilesSeq) return;
     commitFiles.value = [];
+    commitFilesOid.value = null;
   }
 }, { immediate: true });
 
@@ -567,23 +570,25 @@ function selectDir(path: string) {
 }
 
 // Кнопки-тогглы фильтра по состоянию: буквенный бейдж + цвет, как в строках файлов.
-const stateFilterDefs: { key: StateFilterKey; letter: string; color: string; label: string }[] = [
-  { key: "modified", letter: "M", color: "var(--blue)", label: "Modified" },
-  { key: "staged", letter: "S", color: "var(--green)", label: "Staged" },
-  { key: "untracked", letter: "?", color: "var(--text-muted)", label: "Untracked" },
-  { key: "conflicted", letter: "C", color: "var(--red)", label: "Conflicted" },
+// Цвет — по data-state в стилях (скины перекрашивают без !important).
+const stateFilterDefs: { key: StateFilterKey; letter: string; label: string }[] = [
+  { key: "modified", letter: "M", label: "Modified" },
+  { key: "staged", letter: "S", label: "Staged" },
+  { key: "untracked", letter: "?", label: "Untracked" },
+  { key: "conflicted", letter: "C", label: "Conflicted" },
 ];
 const stateFilterTitle = (key: StateFilterKey, fallback: string): string =>
   (i18n.value.files as Record<string, string>)[key] || fallback;
 
-const stateIcons: Record<string, { color: string; letter: string; i18nKey: string }> = {
-  modified: { color: "var(--blue)", letter: "M", i18nKey: "stModified" },
-  added: { color: "var(--green)", letter: "A", i18nKey: "stAdded" },
-  deleted: { color: "var(--red)", letter: "D", i18nKey: "stDeleted" },
-  renamed: { color: "var(--purple)", letter: "R", i18nKey: "stRenamed" },
-  conflicted: { color: "var(--red)", letter: "C", i18nKey: "stConflicted" },
-  untracked: { color: "var(--text-muted)", letter: "?", i18nKey: "stUntracked" },
-  unchanged: { color: "var(--text-muted)", letter: "·", i18nKey: "stUnchanged" },
+// Цвета статусов — в стилях по data-state (.state-badge / .state-text).
+const stateIcons: Record<string, { letter: string; i18nKey: string }> = {
+  modified: { letter: "M", i18nKey: "stModified" },
+  added: { letter: "A", i18nKey: "stAdded" },
+  deleted: { letter: "D", i18nKey: "stDeleted" },
+  renamed: { letter: "R", i18nKey: "stRenamed" },
+  conflicted: { letter: "C", i18nKey: "stConflicted" },
+  untracked: { letter: "?", i18nKey: "stUntracked" },
+  unchanged: { letter: "·", i18nKey: "stUnchanged" },
 };
 
 // Текстовая метка состояния файла (колонка State). Помимо
@@ -726,13 +731,10 @@ function compareCommitFile(path: string) {
             class="state-filter"
             :data-state="f.key"
             :class="{ active: stateFilters[f.key] }"
-            :style="{ color: f.color }"
             :disabled="stateCounts[f.key] === 0"
             @click="toggleStateFilter(f.key)"
             :title="stateFilterTitle(f.key, f.label)"
-          >
-            {{ f.letter }}
-          </button>
+          >{{ f.letter }}<span class="filter-count">{{ stateCounts[f.key] }}</span></button>
         </div>
       </div>
     </div>
@@ -806,7 +808,6 @@ function compareCommitFile(path: string) {
           <span
             class="state-badge"
             :data-state="file.state"
-            :style="{ color: stateIcons[file.state]?.color }"
             :title="file.state"
           >
             {{ stateIcons[file.state]?.letter }}
@@ -828,7 +829,6 @@ function compareCommitFile(path: string) {
           <span
             class="state-text"
             :data-state="file.state"
-            :style="{ color: stateIcons[file.state]?.color }"
           >{{ stateText(file) }}</span>
         </div>
       </template>
@@ -847,14 +847,12 @@ function compareCommitFile(path: string) {
           <span
             class="state-badge"
             :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
-            :style="{ color: commitChangedPaths.has(cf.path) ? 'var(--blue)' : 'var(--text-muted)' }"
           >{{ commitChangedPaths.has(cf.path) ? 'M' : '·' }}</span>
           <span class="file-name" v-html="highlight(fileName(cf.path), fileFilter)" />
           <span class="file-dir" v-html="highlight(fileDir(cf.path), fileFilter)" />
           <span
             class="state-text"
             :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
-            :style="{ color: commitChangedPaths.has(cf.path) ? 'var(--blue)' : 'var(--text-muted)' }"
           >{{ commitChangedPaths.has(cf.path) ? i18n.files.stModified : i18n.files.stUnchanged }}</span>
           <span v-if="commitChangedPaths.has(cf.path)" class="file-stats">
             <span class="stat-add">+{{ cf.insertions }}</span>
@@ -984,6 +982,28 @@ function compareCommitFile(path: string) {
   background: none;
   filter: grayscale(1);
 }
+/* Число файлов в тоггле — опциональный хук (скрыт; скин включает display). */
+.filter-count {
+  display: none;
+}
+
+/* Цвета статусов (бейдж, текст статуса, тоггл фильтра) по data-state.
+   :where() держит специфичность на уровне одного класса — скинам хватает
+   обычного селектора, чтобы перекрасить. */
+.state-badge:where([data-state="modified"]),
+.state-text:where([data-state="modified"]),
+.state-filter:where([data-state="modified"]) { color: var(--blue); }
+.state-badge:where([data-state="added"]),
+.state-text:where([data-state="added"]),
+.state-filter:where([data-state="staged"]) { color: var(--green); }
+.state-badge:where([data-state="deleted"], [data-state="conflicted"]),
+.state-text:where([data-state="deleted"], [data-state="conflicted"]),
+.state-filter:where([data-state="conflicted"]) { color: var(--red); }
+.state-badge:where([data-state="renamed"]),
+.state-text:where([data-state="renamed"]) { color: var(--purple); }
+.state-badge:where([data-state="untracked"], [data-state="unchanged"]),
+.state-text:where([data-state="untracked"], [data-state="unchanged"]),
+.state-filter:where([data-state="untracked"]) { color: var(--text-muted); }
 
 .file-list-main {
   flex: 1;

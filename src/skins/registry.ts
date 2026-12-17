@@ -12,10 +12,11 @@
 // - раскладка выбирается по полю `layout` (компоненты в `src/layouts/`).
 
 import fjordPreview from "./previews/fjord.webp";
+import graphitePreview from "./previews/graphite.webp";
 import focusPreview from "./previews/focus.webp";
 import defaultPreview from "./previews/default.webp";
 
-export type SkinId = "default" | "fjord" | "focus";
+export type SkinId = "default" | "fjord" | "graphite" | "focus";
 
 /** Раскладка панелей. classic — текущая (граф | детали+файлы, diff снизу). */
 export type SkinLayout = "classic" | "focus";
@@ -34,6 +35,7 @@ export interface SkinDef {
 export const SKINS: readonly SkinDef[] = [
   { id: "default", layout: "classic", defaultVariant: "system", preview: defaultPreview },
   { id: "fjord", layout: "classic", defaultVariant: "dark", preview: fjordPreview },
+  { id: "graphite", layout: "classic", defaultVariant: "dark", preview: graphitePreview },
   { id: "focus", layout: "focus", defaultVariant: "dark", preview: focusPreview },
 ];
 

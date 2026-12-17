@@ -1,0 +1,746 @@
+/* Скин «graphite»: panels — граф коммитов, детали коммита, список файлов.
+   См. graphite.css (токены --gr-*, общие приёмы).
+
+   Язык панелей (макет A «Графит», docs/design/A/main.html):
+     - плоский фон панели --gr-panel, тонкие линии --gr-line-2;
+     - строки: hover --bg-hover, выделение --bg-active + inset 2px --accent;
+     - SHA, даты, refs, счётчики — моно; chips refs — тонированные, 17px;
+     - бейджи статусов файлов — квадраты 16px с тонировкой по статусу.
+
+   Высота строки графа (24px) зашита в CommitGraph (GRAPH_ROW_H, высота SVG),
+   поэтому её не меняем — 26px из макета здесь недостижимы без правки
+   компонента. Размеры текста считаются от --font-size-sm/-xs, чтобы
+   пользовательский размер шрифта продолжал работать. */
+
+/* ======================================================================
+   Фоны панелей и заливка полых узлов графа
+   ====================================================================== */
+:root[data-skin="graphite"] {
+  /* Полые (запушенные) узлы залиты фоном панели — как в макете. */
+  --graph-node-fill: var(--gr-panel);
+}
+
+:root[data-skin="graphite"] .commit-graph,
+:root[data-skin="graphite"] .commit-details,
+:root[data-skin="graphite"] .file-list {
+  background: var(--gr-panel);
+  color: var(--text-primary);
+}
+
+/* ======================================================================
+   Граф коммитов
+   ====================================================================== */
+:root[data-skin="graphite"] .commit-graph .panel-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Фильтр лога: поле 22px с иконкой-воронкой слева (иконка — маска,
+   цвет из токена, чтобы работала и в светлом варианте). */
+:root[data-skin="graphite"] .commit-graph .graph-toolbar {
+  position: relative;
+  min-width: 0;
+}
+:root[data-skin="graphite"] .commit-graph .graph-toolbar::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  margin-top: -6px;
+  background: var(--text-muted);
+  pointer-events: none;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2.5 3h11l-4.2 5v4.5l-2.6 1V8z'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.5' stroke-linejoin='round'%3E%3Cpath d='M2.5 3h11l-4.2 5v4.5l-2.6 1V8z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+:root[data-skin="graphite"] .commit-graph .graph-filter {
+  width: 240px;
+  height: 22px;
+  padding: 0 8px 0 24px;
+  font-size: var(--font-size-xs);
+}
+@container (max-width: 560px) {
+  :root[data-skin="graphite"] .commit-graph .graph-filter {
+    width: 140px;
+  }
+}
+
+:root[data-skin="graphite"] .graph-body {
+  background: var(--gr-panel);
+  /* Шапка колонок — sticky внутри .graph-body: прокрутка к выбранной
+     строке (scrollIntoView) не должна прятать её под шапкой. */
+  scroll-padding-top: 24px;
+}
+
+/* Шапка колонок (хук .graph-header, в компоненте скрыта): 24px, 11.5px,
+   приглушённая, с нижней линией. Ячейки — те же классы, что в строках,
+   поэтому ширины (граф, автор в ch, дата, SHA) совпадают со строками. */
+:root[data-skin="graphite"] .graph-header {
+  display: flex;
+  height: 24px;
+  padding: 0 10px 0 0;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line-2);
+  color: var(--text-muted);
+  font-size: var(--font-size-sm);
+}
+:root[data-skin="graphite"] .graph-header .graph-header-label {
+  font-size: calc(var(--font-size-xs) - 0.5px);
+  font-weight: 400;
+}
+:root[data-skin="graphite"] .graph-header .graph-col-head {
+  padding-left: 10px;
+}
+:root[data-skin="graphite"] .graph-header .message-col {
+  margin-right: 10px;
+}
+/* Ширина автора — в ch: кегль ячейки как у строк (.graph-row .author-col). */
+:root[data-skin="graphite"] .graph-header .author-col {
+  font-size: var(--font-size-sm);
+}
+:root[data-skin="graphite"] .graph-header .date-col,
+:root[data-skin="graphite"] .graph-header .hash-col {
+  text-align: left;
+}
+:root[data-skin="graphite"] .graph-body:focus-visible {
+  outline: none;
+}
+
+:root[data-skin="graphite"] .graph-row {
+  padding: 0 10px 0 0;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+:root[data-skin="graphite"] .graph-row:hover {
+  background: var(--bg-hover);
+}
+:root[data-skin="graphite"] .graph-row.in-range {
+  background: var(--gr-accent-soft);
+}
+:root[data-skin="graphite"] .graph-row.selected,
+:root[data-skin="graphite"] .graph-row.in-range.selected {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+:root[data-skin="graphite"] .graph-row .message-col {
+  gap: 5px;
+  margin-right: 10px;
+}
+:root[data-skin="graphite"] .graph-row .commit-message {
+  color: var(--text-primary);
+}
+/* Строка текущей ветки — сабж чуть плотнее, merge-коммиты — приглушены. */
+:root[data-skin="graphite"] .graph-row.is-head .commit-message {
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .graph-row.is-merge .commit-message {
+  color: var(--text-secondary);
+}
+
+:root[data-skin="graphite"] .graph-row .author-col {
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+}
+:root[data-skin="graphite"] .graph-row .date-col,
+:root[data-skin="graphite"] .graph-row .hash-col {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+}
+
+/* Колонка SHA (хук .hash-col, в компоненте скрыта) — в шапке и строках.
+   В строках — короткий SHA моно, цветом локального chip (как в макете). */
+:root[data-skin="graphite"] .commit-graph .hash-col {
+  display: block;
+  width: 62px;
+}
+:root[data-skin="graphite"] .graph-row .hash-col {
+  color: var(--gr-chip-local-fg);
+}
+/* На узкой панели SHA уходит первым — раньше автора (500px) и даты
+   (380px), которые скрывают container-запросы компонента. */
+@container (max-width: 640px) {
+  :root[data-skin="graphite"] .commit-graph .hash-col {
+    display: none;
+  }
+}
+
+/* Коммиты выше HEAD (только с remote) — вся строка полупрозрачная,
+   цвет текста не меняем (как в макете). */
+:root[data-skin="graphite"] .graph-row.above-head .commit-message,
+:root[data-skin="graphite"] .graph-row.above-head .author-col,
+:root[data-skin="graphite"] .graph-row.above-head .date-col,
+:root[data-skin="graphite"] .graph-row.above-head .hash-col {
+  color: inherit;
+  opacity: 0.55;
+}
+:root[data-skin="graphite"] .graph-row.above-head .author-col {
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .graph-row.above-head .date-col {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .graph-row.above-head .hash-col {
+  color: var(--gr-chip-local-fg);
+}
+:root[data-skin="graphite"] .graph-row.above-head .ref-label {
+  opacity: 0.55;
+}
+
+/* Линии и узлы */
+:root[data-skin="graphite"] .graph-svg .lane-path {
+  stroke-linecap: round;
+}
+:root[data-skin="graphite"] .graph-svg .graph-node.is-unpushed {
+  fill: var(--unpushed);
+  stroke: color-mix(in srgb, var(--unpushed) 30%, transparent);
+  stroke-width: 5;
+  paint-order: stroke;
+}
+
+/* Рабочая копия: полый пунктирный кружок, подпись 600 */
+:root[data-skin="graphite"] .wt-row .graph-svg circle {
+  fill: var(--gr-panel);
+  stroke: var(--text-secondary);
+  stroke-width: 1.6;
+  stroke-dasharray: 2.4 2;
+}
+:root[data-skin="graphite"] .wt-row .wt-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+:root[data-skin="graphite"] .load-more-sentinel {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+
+/* ======================================================================
+   Чипы refs (граф — .ref-label, детали — .ref-badge)
+   ====================================================================== */
+:root[data-skin="graphite"] .ref-label,
+:root[data-skin="graphite"] .ref-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  box-sizing: border-box;
+  height: var(--gr-chip-h);
+  padding: 0 5px;
+  border: 1px solid var(--gr-chip-local-bd);
+  border-radius: 4px;
+  background: var(--gr-chip-local-bg);
+  color: var(--gr-chip-local-fg);
+  font: 500 calc(var(--font-size-xs) - 1px) / 1 var(--font-mono);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+/* Иконки в чипах не нужны — вид ссылки читается по тонировке. */
+:root[data-skin="graphite"] .ref-label .ref-icon {
+  display: none;
+}
+
+:root[data-skin="graphite"] .ref-head,
+:root[data-skin="graphite"] .ref-current-branch {
+  background: var(--gr-solid);
+  border-color: var(--gr-solid);
+  color: var(--gr-on-solid);
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .ref-local-branch {
+  background: var(--gr-chip-local-bg);
+  border-color: var(--gr-chip-local-bd);
+  color: var(--gr-chip-local-fg);
+}
+:root[data-skin="graphite"] .ref-remote-branch {
+  background: var(--gr-chip-remote-bg);
+  border-color: var(--gr-chip-remote-bd);
+  color: var(--gr-chip-remote-fg);
+}
+:root[data-skin="graphite"] .ref-tag {
+  background: var(--gr-chip-tag-bg);
+  border-color: var(--gr-chip-tag-bd);
+  color: var(--gr-chip-tag-fg);
+}
+:root[data-skin="graphite"] .ref-stash {
+  background: var(--gr-chip-stash-bg);
+  border-color: var(--gr-chip-stash-bd);
+  color: var(--gr-chip-stash-fg);
+}
+/* ahead / behind у строки текущей ветки */
+:root[data-skin="graphite"] .ref-ahead {
+  background: var(--gr-up-bg);
+  border-color: transparent;
+  color: var(--gr-up-fg);
+}
+:root[data-skin="graphite"] .ref-behind {
+  background: var(--gr-down-bg);
+  border-color: transparent;
+  color: var(--gr-down-fg);
+}
+
+/* ======================================================================
+   Детали коммита
+   ====================================================================== */
+/* Заголовок: «КОММИТ  bf738e9 ······ +412 −37 · 9 файлов» (хуки
+   .panel-title-sha / .panel-title-stats). Дата уезжает в строку автора
+   (хук .detail-date), чтобы заголовку хватало ширины. */
+:root[data-skin="graphite"] .commit-details .panel-title-sha {
+  display: inline;
+  margin-left: 8px;
+  color: var(--gr-chip-local-fg);
+  font: 400 var(--font-size-xs) var(--font-mono);
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .commit-details .panel-title-stats {
+  display: inline;
+  margin-left: auto;
+  padding-left: 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font: 500 calc(var(--font-size-xs) - 1px) var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .commit-details .panel-title-stats .stat-add {
+  color: var(--gr-st-a-fg);
+}
+:root[data-skin="graphite"] .commit-details .panel-title-stats .stat-del {
+  color: var(--gr-st-d-fg);
+}
+:root[data-skin="graphite"] .commit-details .panel-title-stats .stat-files {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .commit-details .panel-title-date {
+  display: none;
+}
+:root[data-skin="graphite"] .commit-details .detail-date {
+  display: inline;
+  color: var(--text-muted);
+}
+
+:root[data-skin="graphite"] .details-body {
+  gap: 5px;
+  padding: 8px 12px 10px;
+  font-size: calc(var(--font-size-sm) - 0.5px);
+}
+
+/* Порядок как в макете: сабж → строки «ключ-значение» и refs → тело.
+   p.commit-msg растворяется (display: contents), его части становятся
+   flex-элементами .details-body и расставляются через order; ведущие
+   переводы строк тела (.commit-body-sep) не нужны — тело отдельным блоком. */
+:root[data-skin="graphite"] .commit-msg {
+  display: contents;
+  color: var(--text-secondary);
+  font-size: calc(var(--font-size-sm) - 0.5px);
+  line-height: 1.45;
+}
+:root[data-skin="graphite"] .commit-subject {
+  order: -1;
+  display: block;
+  margin-bottom: 3px;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+:root[data-skin="graphite"] .commit-body-sep {
+  display: none;
+}
+:root[data-skin="graphite"] .commit-body-text {
+  order: 1;
+  display: block;
+  margin-top: 3px;
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}
+
+/* Ключи и значения в колонку, refs — строкой под ними, по колонке значений */
+:root[data-skin="graphite"] .details-top {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+}
+:root[data-skin="graphite"] .detail-row {
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  min-height: 18px;
+  line-height: 18px;
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .details-info .detail-row + .detail-row {
+  margin-top: 5px;
+}
+:root[data-skin="graphite"] .detail-label {
+  width: 64px;
+  min-width: 64px;
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .detail-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .detail-value.hash {
+  color: var(--accent);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="graphite"] .detail-value.hash.link {
+  text-decoration: underline;
+  text-decoration-color: var(--gr-accent-line);
+  text-underline-offset: 2px;
+}
+:root[data-skin="graphite"] .detail-value.hash.link:hover {
+  color: var(--accent-hover);
+  text-decoration-color: var(--accent-hover);
+}
+:root[data-skin="graphite"] .commit-refs {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  padding-left: 70px; /* 64px ключ + 6px зазор */
+}
+
+/* Сводка рабочей копии */
+:root[data-skin="graphite"] .wt-summary .wt-summary-title {
+  margin: 0 0 5px;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .wt-summary .detail-value {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+:root[data-skin="graphite"] .wt-summary .wt-count {
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="graphite"] .wt-summary .wt-ahead,
+:root[data-skin="graphite"] .wt-summary .wt-behind {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-left: 0;
+  padding: 0 5px;
+  border-radius: 8px;
+  font: 500 calc(var(--font-size-xs) - 1.5px) / 1 var(--font-mono);
+}
+:root[data-skin="graphite"] .wt-summary .wt-ahead {
+  background: var(--gr-up-bg);
+  color: var(--gr-up-fg);
+}
+:root[data-skin="graphite"] .wt-summary .wt-behind {
+  background: var(--gr-down-bg);
+  color: var(--gr-down-fg);
+}
+
+/* ======================================================================
+   Файлы
+   ====================================================================== */
+:root[data-skin="graphite"] .file-list-header {
+  height: var(--gr-head-h);
+  min-height: var(--gr-head-h);
+  flex-shrink: 0;
+  gap: 6px;
+  padding: 0 6px 0 10px;
+  background: transparent;
+  border-bottom: 1px solid var(--gr-line-2);
+}
+:root[data-skin="graphite"] .file-list .header-left {
+  gap: 6px;
+}
+:root[data-skin="graphite"] .file-list .header-right {
+  gap: 4px;
+  min-width: 0;
+}
+/* Счётчик файлов — «пилюля» .cn из макета */
+:root[data-skin="graphite"] .file-list .files-hidden {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--gr-raised);
+  color: var(--text-secondary);
+  font: 500 calc(var(--font-size-xs) - 1.5px) / 1 var(--font-mono);
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .file-filter-input {
+  flex: 0 1 130px;
+  width: auto;
+  min-width: 44px;
+  height: 22px;
+  padding: 0 7px;
+  font-size: var(--font-size-xs);
+}
+
+/* Кнопки «дерево» / «все файлы» — иконочные 22px, вкл. = тоггл .tg.on */
+:root[data-skin="graphite"] .file-list .tree-toggle {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .file-list .tree-toggle:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .file-list .tree-toggle.active {
+  background: var(--gr-accent-soft);
+  border-color: var(--gr-accent-line);
+  color: var(--gr-accent-ink);
+}
+
+/* Фильтры состояния — тогглы .tg макета: нейтральный тоггл, вкл. —
+   акцентный; справа число файлов (хук .filter-count, в компоненте скрыт). */
+:root[data-skin="graphite"] .file-list .filter-tabs {
+  gap: 3px;
+  flex-shrink: 0;
+}
+:root[data-skin="graphite"] .file-list .state-filter {
+  gap: 4px;
+  width: auto;
+  min-width: 22px;
+  height: 22px;
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--text-secondary);
+  font: 600 calc(var(--font-size-xs) - 1px) / 1 var(--font-mono);
+  filter: none;
+  opacity: 1;
+}
+:root[data-skin="graphite"] .file-list .state-filter:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  opacity: 1;
+}
+:root[data-skin="graphite"] .file-list .state-filter.active {
+  background: var(--gr-accent-soft);
+  border-color: var(--gr-accent-line);
+  color: var(--gr-accent-ink);
+}
+:root[data-skin="graphite"] .file-list .state-filter.active:hover:not(:disabled) {
+  background: var(--gr-accent-soft);
+  color: var(--gr-accent-ink);
+}
+:root[data-skin="graphite"] .file-list .state-filter:disabled {
+  background: transparent;
+  border-color: var(--border-subtle);
+  color: var(--text-muted);
+  filter: none;
+  opacity: 0.45;
+}
+:root[data-skin="graphite"] .file-list .filter-count {
+  display: inline;
+  font: 500 calc(var(--font-size-xs) - 1.5px) / 1 var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+
+:root[data-skin="graphite"] .file-list-body {
+  padding: 2px 0;
+}
+:root[data-skin="graphite"] .file-list-main.split .file-list-body {
+  padding-left: 0;
+}
+
+/* Строка файла: 22px, выделение как в графе */
+:root[data-skin="graphite"] .file-list .file-item {
+  gap: 7px;
+  height: var(--gr-row-h);
+  padding: 0 10px;
+  font-size: calc(var(--font-size-sm) - 0.5px);
+}
+:root[data-skin="graphite"] .file-list .file-item:hover {
+  background: var(--bg-hover);
+}
+:root[data-skin="graphite"] .file-list .file-item.selected {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Бейдж статуса: квадрат 16px, тонировка по data-state */
+:root[data-skin="graphite"] .file-list .state-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text-muted);
+  font: 600 calc(var(--font-size-xs) - 1.5px) / 1 var(--font-mono);
+}
+:root[data-skin="graphite"] .file-list .state-badge[data-state="modified"] {
+  background: var(--gr-st-m-bg);
+  color: var(--gr-st-m-fg);
+}
+:root[data-skin="graphite"] .file-list .state-badge[data-state="added"] {
+  background: var(--gr-st-a-bg);
+  color: var(--gr-st-a-fg);
+}
+:root[data-skin="graphite"] .file-list .state-badge[data-state="deleted"] {
+  background: var(--gr-st-d-bg);
+  color: var(--gr-st-d-fg);
+}
+:root[data-skin="graphite"] .file-list .state-badge[data-state="renamed"] {
+  background: var(--gr-st-r-bg);
+  color: var(--gr-st-r-fg);
+}
+:root[data-skin="graphite"] .file-list .state-badge[data-state="untracked"] {
+  background: var(--gr-st-u-bg);
+  color: var(--gr-st-u-fg);
+}
+:root[data-skin="graphite"] .file-list .state-badge[data-state="conflicted"] {
+  background: var(--gr-st-c-bg);
+  color: var(--gr-st-c-fg);
+}
+
+/* Точка «в индексе» / «частично» */
+:root[data-skin="graphite"] .file-list .staged-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--gr-st-a-fg);
+}
+:root[data-skin="graphite"] .file-list .staged-dot.partial {
+  background: var(--gr-st-m-fg);
+}
+
+:root[data-skin="graphite"] .file-list .file-name {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .file-list .file-item[data-state="deleted"] .file-name {
+  text-decoration: line-through;
+  text-decoration-color: color-mix(in srgb, var(--text-primary) 45%, transparent);
+}
+:root[data-skin="graphite"] .file-list .file-item[data-state="unchanged"] .file-name {
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .file-list .file-dir {
+  min-width: 0;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size-xs) - 0.5px);
+}
+
+/* Текст статуса справа — в цвете бейджа (цвета по data-state; базовые —
+   в компоненте, здесь — палитра скина) */
+:root[data-skin="graphite"] .file-list .state-text {
+  padding-left: 10px;
+  color: var(--text-muted);
+  font-size: calc(var(--font-size-xs) - 1px);
+}
+:root[data-skin="graphite"] .file-list .state-text[data-state="modified"] { color: var(--gr-st-m-fg); }
+:root[data-skin="graphite"] .file-list .state-text[data-state="added"] { color: var(--gr-st-a-fg); }
+:root[data-skin="graphite"] .file-list .state-text[data-state="deleted"] { color: var(--gr-st-d-fg); }
+:root[data-skin="graphite"] .file-list .state-text[data-state="renamed"] { color: var(--gr-st-r-fg); }
+:root[data-skin="graphite"] .file-list .state-text[data-state="untracked"] { color: var(--gr-st-u-fg); }
+:root[data-skin="graphite"] .file-list .state-text[data-state="conflicted"] { color: var(--gr-st-c-fg); }
+
+/* +N / −N у файлов коммита */
+:root[data-skin="graphite"] .file-list .file-stats {
+  gap: 5px;
+  font: 500 calc(var(--font-size-xs) - 1px) / 1 var(--font-mono);
+}
+:root[data-skin="graphite"] .file-list .stat-add {
+  color: var(--gr-st-a-fg);
+}
+:root[data-skin="graphite"] .file-list .stat-del {
+  color: var(--gr-st-d-fg);
+}
+
+/* ---------- древовидный режим ---------- */
+:root[data-skin="graphite"] .file-list .folder-tree {
+  padding-bottom: 4px;
+}
+:root[data-skin="graphite"] .file-list .tree-toolbar {
+  gap: 2px;
+  height: 26px;
+  align-items: center;
+  padding: 0 6px;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line-2);
+}
+:root[data-skin="graphite"] .file-list .tree-tool-btn {
+  width: 22px;
+  height: 20px;
+  padding: 0;
+  border-radius: 4px;
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .file-list .tree-tool-btn:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .file-list .tree-resizer {
+  width: 5px;
+  margin-left: 0;
+  border-left: 1px solid var(--gr-line);
+}
+:root[data-skin="graphite"] .file-list .tree-resizer:hover {
+  border-left-color: var(--accent);
+}
+/* padding-left задаётся inline (глубина), здесь — только верт./правый */
+:root[data-skin="graphite"] .file-list .tree-row {
+  gap: 4px;
+  height: var(--gr-row-h);
+  padding-top: 0;
+  padding-right: 8px;
+  padding-bottom: 0;
+  font-size: calc(var(--font-size-sm) - 0.5px);
+}
+:root[data-skin="graphite"] .file-list .tree-row:hover {
+  background: var(--bg-hover);
+}
+:root[data-skin="graphite"] .file-list .tree-row.selected {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:root[data-skin="graphite"] .file-list .tree-chevron,
+:root[data-skin="graphite"] .file-list .tree-chevron-spacer {
+  width: 12px;
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .file-list .tree-chevron:hover {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .file-list .tree-name {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .file-list .tree-row.has-changes .tree-name {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .file-list .tree-count {
+  font-family: var(--font-mono);
+  font-size: calc(var(--font-size-xs) - 1.5px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ======================================================================
+   Шапка контекстного меню коммита (хук .ctx-header в CommitGraph, в
+   компоненте скрыта): «bf738e9 · сабж». Общий вид шапок меню (моно 11px,
+   приглушённо, линия снизу) — overlays.css; тут только разделитель.
+   ====================================================================== */
+:root[data-skin="graphite"] .ctx-menu .ctx-header-sha::after {
+  content: " · ";
+}

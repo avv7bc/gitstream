@@ -3,6 +3,9 @@ import { ref, computed, onMounted, nextTick, useTemplateRef } from "vue";
 import { useBranches } from "@/composables/useBranches";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
+import DialogSubtitle from "./DialogSubtitle.vue";
+import DialogFooterCmd from "./DialogFooterCmd.vue";
+import { gitCmd } from "./dialogParts";
 
 const props = defineProps<{ remoteBranch: string }>();
 const emit = defineEmits<{ close: []; checkedOut: [] }>();
@@ -35,6 +38,13 @@ const canCheckout = computed(() => {
   return localName.value.trim().length > 0;
 });
 
+// Превью команды (опциональный хук скина) — как checkout_remote в mutation.rs.
+const footerCmd = computed(() => {
+  if (mode.value === "detach") return gitCmd("checkout", "--detach", props.remoteBranch);
+  const local = localName.value.trim();
+  return local ? gitCmd("switch", "-c", local, "--track", props.remoteBranch) : null;
+});
+
 async function handleCheckout() {
   if (!canCheckout.value || busy.value) return;
   busy.value = true;
@@ -59,6 +69,7 @@ async function handleCheckout() {
     <div class="modal-dialog checkout-remote-dialog" :style="dragStyle" @keydown.enter="handleCheckout">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.checkoutRemote.title }}</h3>
+        <DialogSubtitle :text="remoteBranch" mono />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -102,13 +113,14 @@ async function handleCheckout() {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.checkoutRemote.cancel }}</button>
+        <DialogFooterCmd :cmd="footerCmd" />
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.checkoutRemote.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button
           class="btn btn-primary"
           :disabled="!canCheckout || busy"
           @click="handleCheckout"
         >
-          {{ i18n.dialog.checkoutRemote.checkout }}
+          {{ i18n.dialog.checkoutRemote.checkout }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd>
         </button>
       </div>
     </div>

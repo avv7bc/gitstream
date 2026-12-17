@@ -5,6 +5,9 @@ import { useDraggable } from "@/composables/useDraggable";
 import { logError } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
 import { highlight } from "@/utils/highlight";
+import DialogSubtitle from "./DialogSubtitle.vue";
+import DialogFooterCmd from "./DialogFooterCmd.vue";
+import { gitCmd } from "./dialogParts";
 
 const emit = defineEmits<{ close: []; checkedOut: [] }>();
 
@@ -26,6 +29,15 @@ const filteredBranches = computed(() => {
     b.name.toLowerCase().includes(q) ||
     (b.upstream && b.upstream.toLowerCase().includes(q))
   );
+});
+
+// Превью команды (опциональный хук скина) — как checkout в mutation.rs:
+// локальная ветка — switch; remote — switch -c <локальное имя> <remote>.
+const footerCmd = computed(() => {
+  const b = branches.value.find((x) => x.name === selectedBranch.value);
+  if (!b || b.is_current) return null;
+  if (!b.is_remote) return gitCmd("switch", b.name);
+  return gitCmd("switch", "-c", b.name.split("/").pop() ?? b.name, b.name);
 });
 
 async function handleCheckout() {
@@ -50,6 +62,7 @@ async function handleCheckout() {
     <div class="modal-dialog checkout-dialog" :style="dragStyle">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.checkout.title }}</h3>
+        <DialogSubtitle />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -83,7 +96,8 @@ async function handleCheckout() {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.checkout.cancel }}</button>
+        <DialogFooterCmd :cmd="footerCmd" />
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.checkout.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button
           class="btn btn-primary"
           :disabled="busy || !selectedBranch || branches.find(b => b.name === selectedBranch)?.is_current"

@@ -1,0 +1,568 @@
+/* Скин «graphite»: diff (SideBySideDiffView; DiffPanel / DiffLinesPair —
+   на случай повторного использования) и вкладка Git output. См. graphite.css.
+
+   ВАЖНО: высота строки diff и заголовка хунка — ровно 20px. Виртуальный
+   список (useVirtualList, LINE_HEIGHT = 20) и прокрутка к хунку
+   (SideBySideDiffView, LINE_HEIGHT = 20) считают все элементы по 20px,
+   а левая и правая колонки прокручиваются синхронно — любое отклонение
+   рассинхронизирует стороны. Поэтому 18px-строки и 26px-заголовок хунка
+   из макета ужаты до 20px, а кнопки хунка — до 16px. */
+
+/* ---------- полоса вкладок «Changes | Git output» ---------- */
+:root[data-skin="graphite"] .diff-view > .panel-title-bar {
+  height: 32px;
+  padding: 0 8px 0 4px;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line-2);
+}
+:root[data-skin="graphite"] .diff-view .panel-tabs {
+  align-items: stretch;
+  gap: 2px;
+  height: 100%;
+  margin-left: 0;
+}
+:root[data-skin="graphite"] .diff-view .panel-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 100%;
+  padding: 0 10px;
+  border: none;
+  background: none;
+  box-shadow: inset 0 -2px 0 transparent;
+  color: var(--text-secondary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  transition: color 0.12s, box-shadow 0.12s;
+}
+:root[data-skin="graphite"] .diff-view .panel-tab:hover {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .diff-view .panel-tab.active {
+  color: var(--text-primary);
+  box-shadow: inset 0 -2px 0 var(--accent);
+}
+/* Счётчик ошибок у вкладки Git output (хук .tab-count, в других скинах
+   скрыт) — пилюля .cn макета в цветах «удалено» */
+:root[data-skin="graphite"] .diff-view .panel-tab .tab-count {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--gr-st-d-bg);
+  color: var(--gr-st-d-fg);
+  font: 500 10.5px/1 var(--font-mono);
+}
+
+/* ---------- подзаголовок сторон + путь файла + навигация ---------- */
+:root[data-skin="graphite"] .diff-subheader {
+  height: 24px;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line-2);
+}
+:root[data-skin="graphite"] .diff-subheader .sub-col {
+  gap: 6px;
+  padding: 0 6px 0 12px;
+}
+:root[data-skin="graphite"] .diff-subheader .sub-divider {
+  background: var(--border);
+}
+:root[data-skin="graphite"] .diff-subheader .side-label-text {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 400;
+  letter-spacing: 0;
+  text-transform: none;
+}
+/* Контекст сторон (хуки .side-ref / .side-stat): «HEAD · sha», «Индекс»,
+   «Рабочая копия», sha родителя/коммита и «+N −N» */
+:root[data-skin="graphite"] .diff-subheader .side-ref {
+  display: inline-block;
+  overflow: hidden;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+:root[data-skin="graphite"] .diff-subheader .side-label-text + .side-ref::before {
+  content: "·";
+  margin-right: 6px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+}
+:root[data-skin="graphite"] .diff-subheader .side-stat {
+  display: inline-block;
+  flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .side-stat .stat-add {
+  color: var(--gr-st-a-fg);
+}
+:root[data-skin="graphite"] .side-stat .stat-del {
+  color: var(--gr-st-d-fg);
+}
+
+/* Путь файла: каталоги и разделители приглушены, имя — основным цветом */
+:root[data-skin="graphite"] .diff-breadcrumb {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 400;
+}
+:root[data-skin="graphite"] .diff-breadcrumb .path-dir {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .diff-breadcrumb .path-sep {
+  margin: 0 4px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+}
+:root[data-skin="graphite"] .diff-breadcrumb .path-name {
+  color: var(--text-primary);
+  font-weight: 500;
+}
+/* Бейдж состояния файла рядом с путём (хук .path-state) — .bdg макета */
+:root[data-skin="graphite"] .diff-subheader .path-state {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin-left: -2px;
+  border-radius: 3px;
+  background: var(--gr-st-m-bg);
+  color: var(--gr-st-m-fg);
+  font: 600 10.5px/1 var(--font-mono);
+}
+:root[data-skin="graphite"] .path-state.st-a { background: var(--gr-st-a-bg); color: var(--gr-st-a-fg); }
+:root[data-skin="graphite"] .path-state.st-d { background: var(--gr-st-d-bg); color: var(--gr-st-d-fg); }
+:root[data-skin="graphite"] .path-state.st-r { background: var(--gr-st-r-bg); color: var(--gr-st-r-fg); }
+:root[data-skin="graphite"] .path-state.st-u { background: var(--gr-st-u-bg); color: var(--gr-st-u-fg); }
+:root[data-skin="graphite"] .path-state.st-c { background: var(--gr-st-c-bg); color: var(--gr-st-c-fg); }
+:root[data-skin="graphite"] .diff-actions {
+  gap: 2px;
+}
+:root[data-skin="graphite"] .diff-nav-btn {
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .diff-nav-btn svg {
+  width: 12px;
+  height: 12px;
+}
+:root[data-skin="graphite"] .diff-nav-btn:hover:not(:disabled) {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .diff-nav-btn:disabled {
+  opacity: 0.4;
+}
+:root[data-skin="graphite"] .hunk-counter {
+  min-width: 36px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+/* «N selected» — акцентная пилюля (пока видна плашка .selection-bar —
+   скрыта: количество показывает плашка) */
+:root[data-skin="graphite"] .diff-view:has(.selection-bar) .sel-counter {
+  display: none;
+}
+:root[data-skin="graphite"] .sel-counter {
+  display: inline-flex;
+  align-items: center;
+  height: 17px;
+  margin-right: 6px;
+  padding: 0 6px;
+  border: 1px solid var(--gr-accent-line);
+  border-radius: 4px;
+  background: var(--gr-accent-soft);
+  color: var(--gr-accent-ink);
+  font: 500 11px/1 var(--font-mono);
+  white-space: nowrap;
+}
+
+/* ---------- тело diff ---------- */
+:root[data-skin="graphite"] .diff-container {
+  background: var(--bg-primary);
+}
+:root[data-skin="graphite"] .diff-side,
+:root[data-skin="graphite"] .diff-panel {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .diff-divider {
+  width: 1px;
+  background: var(--border);
+}
+:root[data-skin="graphite"] .side-label {
+  height: 24px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line-2);
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+/* Заголовок хунка @@ … @@ — ровно 20px (см. шапку файла).
+   Диапазон (.hunk-range) — акцентом, контекст функции (.hunk-context) —
+   приглушённо. */
+:root[data-skin="graphite"] .hunk-header {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  height: 20px;
+  min-height: 20px;
+  padding: 0 6px 0 12px;
+  border: none;
+  border-bottom: 1px solid var(--gr-line-2);
+  background: var(--gr-panel);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  line-height: 19px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+:root[data-skin="graphite"] .hunk-header:not(.hunk-header-actions) {
+  display: block;
+  text-overflow: ellipsis;
+}
+:root[data-skin="graphite"] .hunk-header.hunk-header-actions {
+  justify-content: space-between;
+  gap: 8px;
+}
+:root[data-skin="graphite"] .hunk-btns {
+  gap: 4px;
+}
+:root[data-skin="graphite"] .hunk-header .hunk-range {
+  color: var(--accent);
+}
+:root[data-skin="graphite"] .hunk-header .hunk-context {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .hunk-header-actions .hunk-header-text {
+  min-width: 0;
+}
+
+/* Кнопки хунка: Stage/Unstage — призрачная с рамкой, Discard — красный текст */
+:root[data-skin="graphite"] .hunk-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 7px;
+  border: 1px solid var(--border);
+  border-radius: 3px;
+  background: var(--gr-raised);
+  color: var(--text-primary);
+  font: 500 11px/1 var(--font-sans);
+  white-space: nowrap;
+  transition: background-color 0.12s, border-color 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .hunk-btn:hover:not(:disabled) {
+  background: var(--gr-hover);
+  border-color: var(--gr-check);
+}
+:root[data-skin="graphite"] .hunk-btn.danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--red);
+}
+:root[data-skin="graphite"] .hunk-btn.danger:hover:not(:disabled) {
+  background: var(--diff-removed-bg);
+  border-color: transparent;
+  color: var(--red);
+}
+:root[data-skin="graphite"] .hunk-btn:disabled {
+  opacity: 0.45;
+}
+
+/* Строки: моно 12.5px, высота ровно 20px */
+:root[data-skin="graphite"] .diff-line,
+:root[data-skin="graphite"] .diff-line-container {
+  box-sizing: border-box;
+  height: 20px;
+  min-height: 20px;
+  line-height: 20px;
+}
+:root[data-skin="graphite"] .diff-line .line-no,
+:root[data-skin="graphite"] .diff-line-container .line-no {
+  width: 40px;
+  padding: 0 8px 0 0;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-align: right;
+}
+:root[data-skin="graphite"] .diff-line .line-prefix,
+:root[data-skin="graphite"] .diff-line-container .line-prefix {
+  width: 18px;
+  color: transparent;
+}
+:root[data-skin="graphite"] .diff-line .line-content,
+:root[data-skin="graphite"] .diff-line-container .line-content {
+  padding-right: 12px;
+}
+
+:root[data-skin="graphite"] .diff-line.added,
+:root[data-skin="graphite"] .diff-line-container.added {
+  background: var(--diff-added-bg);
+}
+:root[data-skin="graphite"] .diff-line.removed,
+:root[data-skin="graphite"] .diff-line-container.removed {
+  background: var(--diff-removed-bg);
+}
+:root[data-skin="graphite"] .diff-line.added .line-prefix,
+:root[data-skin="graphite"] .diff-line-container.added .line-prefix {
+  color: var(--green);
+}
+:root[data-skin="graphite"] .diff-line.removed .line-prefix,
+:root[data-skin="graphite"] .diff-line-container.removed .line-prefix {
+  color: var(--red);
+}
+
+/* Слова внутри строки (word-diff) */
+:root[data-skin="graphite"] .word-diff.added {
+  background: var(--diff-word-added-bg);
+  border-radius: 2px;
+}
+:root[data-skin="graphite"] .word-diff.removed {
+  background: var(--diff-word-removed-bg);
+  border-radius: 2px;
+}
+
+/* Пустая сторона (строка есть только на другой) — едва заметная штриховка */
+:root[data-skin="graphite"] .diff-line.placeholder-line,
+:root[data-skin="graphite"] .diff-line.placeholder,
+:root[data-skin="graphite"] .diff-line-container.placeholder {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--text-muted) 7%, transparent) 6px 7px
+  );
+}
+
+/* Выделяемые строки: hover подсвечивает номер */
+:root[data-skin="graphite"] .diff-line.selectable:hover .line-no {
+  color: var(--accent);
+}
+:root[data-skin="graphite"] .diff-line.selectable:hover {
+  box-shadow: inset 2px 0 0 var(--gr-accent-line);
+}
+
+/* Выбранные для частичного stage строки — акцентная тонировка поверх
+   цвета added/removed + полоска слева */
+:root[data-skin="graphite"] .diff-line.line-selected {
+  background: linear-gradient(var(--gr-accent-soft), var(--gr-accent-soft)), var(--bg-primary);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:root[data-skin="graphite"] .diff-line.line-selected.added {
+  background: linear-gradient(var(--gr-accent-soft), var(--gr-accent-soft)), var(--diff-added-bg);
+}
+:root[data-skin="graphite"] .diff-line.line-selected.removed {
+  background: linear-gradient(var(--gr-accent-soft), var(--gr-accent-soft)), var(--diff-removed-bg);
+}
+:root[data-skin="graphite"] .diff-line.line-selected .line-no {
+  color: var(--accent);
+}
+:root[data-skin="graphite"] .diff-line.line-selected.selectable:hover {
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+
+/* Плавающая плашка действий над выбранными строками (хук .selection-bar):
+   «Выбрано строк: N · Stage строки · Discard» */
+/* Снизу справа: сверху плашка закрывала бы кнопки заголовка хунка */
+:root[data-skin="graphite"] .selection-bar {
+  display: flex;
+  top: auto;
+  bottom: 14px;
+  right: 22px;
+  gap: 6px;
+  padding: 4px 4px 4px 10px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--gr-raised);
+  box-shadow: var(--gr-shadow-pop);
+  font-family: var(--font-sans);
+}
+:root[data-skin="graphite"] .selection-bar-count {
+  color: var(--text-secondary);
+  font-size: 12px;
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .selection-bar-btn {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--gr-raised);
+  color: var(--text-primary);
+  font: 500 12px/1 var(--font-sans);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+:root[data-skin="graphite"] .selection-bar-btn:hover:not(:disabled) {
+  background: var(--gr-hover);
+}
+:root[data-skin="graphite"] .selection-bar-btn.primary {
+  border-color: var(--gr-solid);
+  background: var(--gr-solid);
+  color: #fff;
+}
+:root[data-skin="graphite"] .selection-bar-btn.primary:hover:not(:disabled) {
+  border-color: var(--gr-solid-hover);
+  background: var(--gr-solid-hover);
+}
+:root[data-skin="graphite"] .selection-bar-btn.danger {
+  color: var(--gr-st-d-fg);
+}
+:root[data-skin="graphite"] .selection-bar-btn.danger:hover:not(:disabled) {
+  background: var(--diff-removed-bg);
+}
+:root[data-skin="graphite"] .selection-bar-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* DiffLinesPair: разделитель колонок */
+:root[data-skin="graphite"] .old-line {
+  border-right: 1px solid var(--border);
+}
+
+/* ---------- пустое состояние и бинарные файлы ---------- */
+:root[data-skin="graphite"] .diff-empty {
+  color: var(--text-muted);
+  font-size: 12.5px;
+  background: var(--bg-primary);
+}
+:root[data-skin="graphite"] .binary-view {
+  background: var(--bg-primary);
+}
+:root[data-skin="graphite"] .binary-stage {
+  padding: 16px;
+  /* «шахматка» под прозрачными картинками — из токенов */
+  background-color: var(--gr-app);
+  background-image:
+    linear-gradient(45deg, var(--gr-line-2) 25%, transparent 25%),
+    linear-gradient(-45deg, var(--gr-line-2) 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, var(--gr-line-2) 75%),
+    linear-gradient(-45deg, transparent 75%, var(--gr-line-2) 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+}
+:root[data-skin="graphite"] .binary-img {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: var(--gr-shadow-pop);
+}
+:root[data-skin="graphite"] .binary-note {
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--gr-panel);
+  color: var(--text-muted);
+  font-size: 12px;
+}
+:root[data-skin="graphite"] .binary-message {
+  gap: 6px;
+}
+:root[data-skin="graphite"] .binary-title {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+}
+:root[data-skin="graphite"] .binary-sub {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--gr-raised);
+  color: var(--text-secondary);
+  font: 500 10.5px/1 var(--font-mono);
+}
+
+/* ---------- Git output ---------- */
+:root[data-skin="graphite"] .git-output {
+  background: var(--bg-primary);
+}
+:root[data-skin="graphite"] .git-output-toolbar {
+  height: 28px;
+  gap: 2px;
+  padding: 0 6px;
+  background: var(--gr-panel);
+  border-bottom: 1px solid var(--gr-line-2);
+}
+:root[data-skin="graphite"] .go-btn {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  transition: background-color 0.12s, color 0.12s;
+}
+:root[data-skin="graphite"] .go-btn svg {
+  width: 13px;
+  height: 13px;
+}
+:root[data-skin="graphite"] .go-btn:hover:not(:disabled) {
+  background: var(--gr-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .go-btn:disabled {
+  opacity: 0.4;
+}
+:root[data-skin="graphite"] .git-output-content {
+  padding: 8px 12px 12px;
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+}
+:root[data-skin="graphite"] .log-line {
+  padding: 0 4px;
+  border-radius: 2px;
+}
+:root[data-skin="graphite"] .log-line:hover {
+  background: var(--gr-panel);
+}
+:root[data-skin="graphite"] .log-line.log-error {
+  color: var(--red);
+}
+/* Время строки лога (.log-ts) — приглушённо, в том числе у ошибок */
+:root[data-skin="graphite"] .log-line .log-ts {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .git-output-empty {
+  padding: 0 4px;
+  color: var(--text-muted);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-style: normal;
+}

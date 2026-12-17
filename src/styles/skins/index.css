@@ -2,4 +2,5 @@
    :root[data-skin="<id>"], поэтому их можно подключать разом.
    @font-face объявления ленивые: шрифт грузится, только когда используется. */
 @import "./fjord.css";
+@import "./graphite.css";
 @import "./focus.css";

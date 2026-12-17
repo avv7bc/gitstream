@@ -2,6 +2,9 @@
 import { ref, computed, onMounted } from "vue";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
+import DialogSubtitle from "./DialogSubtitle.vue";
+import DialogFooterCmd from "./DialogFooterCmd.vue";
+import { gitCmd } from "./dialogParts";
 
 const props = defineProps<{
   defaultStart: string | null;
@@ -25,6 +28,15 @@ const canCreate = computed(() => {
   return t.length > 0 && !t.startsWith("-") && !INVALID.test(t);
 });
 
+// Превью команды (опциональный хук скина) — как create_branch в mutation.rs.
+const footerCmd = computed(() => {
+  if (!canCreate.value) return null;
+  const start = startPoint.value.trim() || null;
+  return checkout.value
+    ? gitCmd("switch", "-c", name.value.trim(), start)
+    : gitCmd("branch", name.value.trim(), start);
+});
+
 function submit() {
   if (!canCreate.value) return;
   emit("confirm", {
@@ -44,6 +56,7 @@ onMounted(() => {
     <div class="modal-dialog create-branch-dialog" :style="dragStyle">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.createBranch.title }}</h3>
+        <DialogSubtitle />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -84,9 +97,10 @@ onMounted(() => {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.createBranch.cancel }}</button>
+        <DialogFooterCmd :cmd="footerCmd" />
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.createBranch.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button class="btn btn-primary" :disabled="!canCreate" @click="submit">
-          {{ i18n.dialog.createBranch.create }}
+          {{ i18n.dialog.createBranch.create }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd>
         </button>
       </div>
     </div>

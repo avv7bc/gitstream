@@ -64,28 +64,54 @@ export function computeWordDiffs(oldText: string, newText: string): WordDiffSpan
   return spans;
 }
 
+// Доля общего (context) текста пары строк, ниже которой строки считаются
+// несвязанными: позиционное сопоставление (matchRelatedLines) нередко ставит
+// в пару совсем разные строки, и пословная подсветка превращается в шум.
+export const WORD_DIFF_MIN_SIMILARITY = 0.5;
+
+// Пословный diff пары строк, разложенный по сторонам: старой строке —
+// только context+removed (её собственный текст), новой — context+added.
+// Раньше все спаны (включая added) вешались на удалённую строку: слева
+// показывался склеенный старый+новый текст с «добавленными» словами.
+export function splitWordDiffs(
+  oldText: string,
+  newText: string,
+): { old: WordDiffSpan[]; new: WordDiffSpan[] } {
+  const spans = computeWordDiffs(oldText, newText);
+  const shared = spans.reduce((n, s) => (s.kind === "context" ? n + s.text.length : n), 0);
+  const longest = Math.max(oldText.length, newText.length);
+  if (longest > 0 && shared < longest * WORD_DIFF_MIN_SIMILARITY) {
+    return {
+      old: [{ text: oldText, kind: "removed" }],
+      new: [{ text: newText, kind: "added" }],
+    };
+  }
+  return {
+    old: spans.filter((s) => s.kind !== "added"),
+    new: spans.filter((s) => s.kind !== "removed"),
+  };
+}
+
 export function enrichHunkWithWordDiff(hunk: DiffHunk): DiffHunkWithWordDiff {
   const mapping = matchRelatedLines(hunk);
-  const enrichedLines: DiffLineWithWordDiff[] = [];
+  const enrichedLines: DiffLineWithWordDiff[] = hunk.lines.map((line) => ({ ...line }));
   const usedAddedIndices = new Set(mapping.values());
+
+  for (const [removedIdx, addedIdx] of mapping) {
+    const split = splitWordDiffs(hunk.lines[removedIdx].content, hunk.lines[addedIdx].content);
+    enrichedLines[removedIdx].wordDiffs = split.old;
+    enrichedLines[addedIdx].wordDiffs = split.new;
+  }
 
   for (let i = 0; i < hunk.lines.length; i++) {
     const line = hunk.lines[i];
-    const enrichedLine: DiffLineWithWordDiff = { ...line };
-
-    if (line.kind === "removed" && mapping.has(i)) {
-      const relatedIdx = mapping.get(i)!;
-      const relatedLine = hunk.lines[relatedIdx];
-      enrichedLine.wordDiffs = computeWordDiffs(line.content, relatedLine.content);
-    } else if (line.kind === "added" && !usedAddedIndices.has(i)) {
+    if (line.kind === "added" && !usedAddedIndices.has(i)) {
       // Orphaned added line — highlight entire content as added.
-      enrichedLine.wordDiffs = [{ text: line.content, kind: "added" }];
+      enrichedLines[i].wordDiffs = [{ text: line.content, kind: "added" }];
     } else if (line.kind === "removed" && !mapping.has(i)) {
       // Orphaned removed line — highlight entire content as removed.
-      enrichedLine.wordDiffs = [{ text: line.content, kind: "removed" }];
+      enrichedLines[i].wordDiffs = [{ text: line.content, kind: "removed" }];
     }
-
-    enrichedLines.push(enrichedLine);
   }
 
   return { ...hunk, lines: enrichedLines };

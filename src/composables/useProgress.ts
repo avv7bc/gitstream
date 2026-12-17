@@ -83,11 +83,26 @@ function ensureTicker() {
 
 const networkProgressLine = ref("");
 // Строка лога Git output: текст + признак ошибки (для красной подсветки).
+// ts — время записи «HH:MM:SS» у строк-заголовков (команда, ошибка,
+// уведомление); у строк деталей/вывода его нет. Выводится отдельным
+// элементом перед текстом в виде «[HH:MM:SS] » (см. logLineText).
 export interface LogLine {
   text: string;
   isError?: boolean;
+  ts?: string;
 }
 export const networkProgressLog = ref<LogLine[]>([]);
+
+// Полный текст строки лога — как он выглядит в Git output (для копирования).
+export function logLineText(line: LogLine): string {
+  return line.ts ? `[${line.ts}] ${line.text}` : line.text;
+}
+
+// Число ошибок в логе (строки-заголовки ошибок, без строк деталей) — для
+// счётчика у вкладки Git output.
+export const logErrorCount = computed(
+  () => networkProgressLog.value.filter((l) => l.isError && l.ts).length,
+);
 export const logOpen = ref(false);
 let networkProgressTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -96,7 +111,7 @@ function timestamp(): string {
   const hh = String(d.getHours()).padStart(2, "0");
   const mm = String(d.getMinutes()).padStart(2, "0");
   const ss = String(d.getSeconds()).padStart(2, "0");
-  return `[${hh}:${mm}:${ss}]`;
+  return `${hh}:${mm}:${ss}`;
 }
 
 function pushLines(items: LogLine[]) {
@@ -107,14 +122,10 @@ function pushLines(items: LogLine[]) {
   networkProgressLog.value = log;
 }
 
-function appendLog(...lines: string[]) {
-  pushLines(lines.map((text) => ({ text })));
-}
-
 // Записать ошибку в Git output (красным) и открыть панель — единый канал
 // для всех ошибок git-операций вместо модальных окон.
 export function logError(message: string, detail?: string[]) {
-  const items: LogLine[] = [{ text: `${timestamp()} ${message}`, isError: true }];
+  const items: LogLine[] = [{ text: message, isError: true, ts: timestamp() }];
   if (detail) for (const d of detail) if (d) items.push({ text: d, isError: true });
   pushLines(items);
   logOpen.value = true;
@@ -123,7 +134,7 @@ export function logError(message: string, detail?: string[]) {
 // Продублировать уведомление (тост) в Git output: заголовок с таймстампом +
 // строки деталей. Панель не открывается — сообщение и так видно в тосте.
 export function logNotice(title: string, detail: (string | null | undefined)[] = [], isError = false) {
-  const items: LogLine[] = [{ text: `${timestamp()} ${title}`, isError }];
+  const items: LogLine[] = [{ text: title, isError, ts: timestamp() }];
   for (const d of detail) {
     if (!d) continue;
     for (const line of d.split("\n")) if (line.trim()) items.push({ text: line, isError });
@@ -153,7 +164,7 @@ export function clearLog() {
 listen<{ op: string; line: string }>("network_progress", (event) => {
   const line = event.payload.line;
   networkProgressLine.value = line;
-  appendLog(`${timestamp()} ${line}`);
+  pushLines([{ text: line, ts: timestamp() }]);
   if (networkProgressTimer) clearTimeout(networkProgressTimer);
   networkProgressTimer = setTimeout(() => { networkProgressLine.value = ""; }, 3000);
 });
@@ -161,7 +172,7 @@ listen<{ op: string; line: string }>("network_progress", (event) => {
 listen<{ cmd: string; output: string; success: boolean }>("git_command", (event) => {
   const { cmd, output, success } = event.payload;
   const isError = success === false;
-  const items: LogLine[] = [{ text: `${timestamp()} ${cmd}`, isError }];
+  const items: LogLine[] = [{ text: cmd, isError, ts: timestamp() }];
   if (output) items.push({ text: output, isError });
   pushLines(items);
 });
@@ -239,5 +250,5 @@ export async function invoke<T>(
 }
 
 export function useProgress() {
-  return { isWorking, progressLabel, networkProgressLog };
+  return { isWorking, progressLabel, networkProgressLog, logErrorCount };
 }

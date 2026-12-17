@@ -1,0 +1,404 @@
+/* Скин «graphite». Все правила — только внутри :root[data-skin="graphite"].
+   Контракт токенов и правила написания — src/styles/skins/README.md.
+
+   Графит — дизайн A из docs/design/A/: эволюция классической раскладки.
+   Плотный, спокойный, «инструментальный»: тёмно-графитовые плоские панели
+   без теней и скруглений-островов, тонкие линии-разделители, синий акцент,
+   моноширинные SHA/даты/refs, тонированные чипы ссылок и бейджи статусов.
+   Тёмный вариант — палитра макета; светлый — тот же язык на светлом графите.
+
+   Раскладка — ClassicLayout как есть, вид меняется только CSS.
+
+   Общие приёмы (использовать во всех файлах скина):
+     - заголовок панели: 30px, 11px/600 UPPERCASE, letter-spacing .06em, --text-secondary;
+     - выделение строки: фон --bg-active + inset 2px слева цветом --accent;
+     - чипы (refs, счётчики): моно 11px, радиус 4px, фон/рамка/текст --gr-chip-*;
+     - кнопки: 26px, радиус 4px, рамка --border, фон --gr-raised; основная — --gr-solid;
+     - клавиши: .kbd-стиль (рамка, нижняя граница 2px, моно 10.5px).
+
+   Файлы:
+     graphite/layout.css   — каркас, ручки ресайза, тулбар, строка состояния
+     graphite/sidebar.css  — репозитории, ветки/теги/stashes/remotes
+     graphite/panels.css   — граф, детали коммита, файлы
+     graphite/diff.css     — diff (unified/side-by-side), Git output
+     graphite/overlays.css — меню, тултипы, тосты, диалоги, Settings, окна-инструменты */
+
+@import "@fontsource/ibm-plex-sans/latin-400.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-400.css";
+@import "@fontsource/ibm-plex-sans/cyrillic-400.css";
+@import "@fontsource/ibm-plex-sans/latin-500.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-500.css";
+@import "@fontsource/ibm-plex-sans/cyrillic-500.css";
+@import "@fontsource/ibm-plex-sans/latin-600.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-600.css";
+@import "@fontsource/ibm-plex-sans/cyrillic-600.css";
+@import "@fontsource/ibm-plex-sans/latin-700.css";
+@import "@fontsource/ibm-plex-sans/latin-ext-700.css";
+@import "@fontsource/ibm-plex-sans/cyrillic-700.css";
+@import "@fontsource/jetbrains-mono/latin-400.css";
+@import "@fontsource/jetbrains-mono/latin-ext-400.css";
+@import "@fontsource/jetbrains-mono/cyrillic-400.css";
+@import "@fontsource/jetbrains-mono/latin-500.css";
+@import "@fontsource/jetbrains-mono/latin-ext-500.css";
+@import "@fontsource/jetbrains-mono/cyrillic-500.css";
+@import "@fontsource/jetbrains-mono/latin-600.css";
+@import "@fontsource/jetbrains-mono/latin-ext-600.css";
+@import "@fontsource/jetbrains-mono/cyrillic-600.css";
+
+@import "./graphite/layout.css";
+@import "./graphite/sidebar.css";
+@import "./graphite/panels.css";
+@import "./graphite/diff.css";
+@import "./graphite/overlays.css";
+
+/* ---------- общее для обоих вариантов ---------- */
+:root[data-skin="graphite"] {
+  --font-sans: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+
+  --radius: 4px;
+  --radius-lg: 6px;
+  --toolbar-height: 44px;
+  --statusbar-height: 24px;
+
+  /* геометрия */
+  --gr-head-h: 30px;   /* заголовок панели */
+  --gr-row-h: 22px;    /* строка дерева / файла */
+  --gr-graph-row-h: 26px;
+  --gr-btn-h: 26px;
+  --gr-btn-h-sm: 22px;
+  --gr-chip-h: 17px;
+}
+
+/* ---------- тёмный: палитра макета A ---------- */
+:root[data-skin="graphite"][data-skin-variant="dark"] {
+  color-scheme: dark;
+
+  /* поверхности */
+  --gr-app: #14161b;
+  --gr-panel: #1a1d23;
+  --gr-raised: #20242c;
+  --gr-hover: #262b34;
+  --gr-sel: #233250;
+  --gr-line: #2b303a;
+  --gr-line-2: #22262e;
+  --gr-check: #4a5160;
+
+  /* сплошные кнопки */
+  --gr-solid: #3d7ef0;
+  --gr-solid-hover: #5590f5;
+  --gr-danger-solid: #c23f4b;
+  --gr-danger-solid-hover: #d24d59;
+  --gr-on-solid: #ffffff;
+
+  /* чипы refs: фон / рамка / текст */
+  --gr-chip-local-bg: rgba(91, 155, 255, 0.13);
+  --gr-chip-local-bd: rgba(91, 155, 255, 0.38);
+  --gr-chip-local-fg: #9cc3ff;
+  --gr-chip-remote-bg: rgba(76, 195, 138, 0.1);
+  --gr-chip-remote-bd: rgba(76, 195, 138, 0.34);
+  --gr-chip-remote-fg: #7ad7a9;
+  --gr-chip-tag-bg: rgba(232, 184, 90, 0.1);
+  --gr-chip-tag-bd: rgba(232, 184, 90, 0.34);
+  --gr-chip-tag-fg: #edc97f;
+  --gr-chip-stash-bg: rgba(179, 146, 240, 0.12);
+  --gr-chip-stash-bd: rgba(179, 146, 240, 0.34);
+  --gr-chip-stash-fg: #cbb4f6;
+
+  /* бейджи статусов файлов: фон / текст */
+  --gr-st-m-bg: rgba(232, 184, 90, 0.16);
+  --gr-st-m-fg: #edc97f;
+  --gr-st-a-bg: rgba(76, 195, 138, 0.16);
+  --gr-st-a-fg: #7ad7a9;
+  --gr-st-d-bg: rgba(242, 112, 122, 0.16);
+  --gr-st-d-fg: #f58c94;
+  --gr-st-r-bg: rgba(179, 146, 240, 0.16);
+  --gr-st-r-fg: #cbb4f6;
+  --gr-st-u-bg: rgba(79, 193, 201, 0.16);
+  --gr-st-u-fg: #7fd3d9;
+  --gr-st-c-bg: rgba(240, 149, 90, 0.18);
+  --gr-st-c-fg: #f4ad7e;
+
+  /* ahead / behind */
+  --gr-up-bg: rgba(91, 155, 255, 0.16);
+  --gr-up-fg: #9cc3ff;
+  --gr-down-bg: rgba(232, 184, 90, 0.15);
+  --gr-down-fg: #edc97f;
+
+  /* тонировки акцента, подсветка, тени */
+  --gr-accent-soft: rgba(91, 155, 255, 0.12);
+  --gr-accent-line: rgba(91, 155, 255, 0.45);
+  --gr-accent-ink: #cfe0ff;
+  --gr-focus-ring: rgba(91, 155, 255, 0.35);
+  --gr-mark: rgba(232, 184, 90, 0.32);
+  --gr-overlay: rgba(0, 0, 0, 0.45);
+  --gr-shadow-pop: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(0, 0, 0, 0.2);
+  --gr-shadow-dialog: 0 18px 60px rgba(0, 0, 0, 0.5);
+
+  /* контракт */
+  --bg-primary: #14161b;
+  --bg-secondary: #1a1d23;
+  --bg-tertiary: #20242c;
+  --bg-surface: #20242c;
+  --bg-hover: #262b34;
+  --bg-active: #233250;
+  --bg-tooltip: #20242c;
+
+  --text-primary: #e4e7ec;
+  --text-secondary: #a9b0bc;
+  --text-muted: #7d8594;
+
+  --border: #2b303a;
+  --border-subtle: #22262e;
+
+  --accent: #5b9bff;
+  --accent-hover: #7aaeff;
+
+  --green: #4cc38a;
+  --red: #f2707a;
+  --yellow: #e8b85a;
+  --blue: #5b9bff;
+  --purple: #b392f0;
+  --teal: #4fc1c9;
+  --orange: #f0955a;
+
+  --unpushed: #5b9bff;
+
+  --diff-added-bg: rgba(76, 195, 138, 0.13);
+  --diff-added-line: rgba(76, 195, 138, 0.07);
+  --diff-removed-bg: rgba(242, 112, 122, 0.13);
+  --diff-removed-line: rgba(242, 112, 122, 0.07);
+  --diff-word-added-bg: rgba(76, 195, 138, 0.32);
+  --diff-word-removed-bg: rgba(242, 112, 122, 0.32);
+
+  --statusbar-bg: #1a1d23;
+  --statusbar-fg: #c4cad4;
+  --statusbar-fg-muted: #a9b0bc;
+  --statusbar-hover: #262b34;
+
+  --lane-1: #5b9bff;
+  --lane-2: #4cc38a;
+  --lane-3: #b392f0;
+  --lane-4: #e8b85a;
+  --lane-5: #4fc1c9;
+  --lane-6: #f0955a;
+}
+
+/* ---------- светлый: «светлый графит» ---------- */
+:root[data-skin="graphite"][data-skin-variant="light"] {
+  color-scheme: light;
+
+  --gr-app: #fbfbfc;
+  --gr-panel: #f3f4f6;
+  --gr-raised: #ffffff;
+  --gr-hover: #e8eaee;
+  --gr-sel: #dbe6fa;
+  --gr-line: #d3d8df;
+  --gr-line-2: #e3e6eb;
+  --gr-check: #9aa2ae;
+
+  --gr-solid: #2f6fdb;
+  --gr-solid-hover: #245dc0;
+  --gr-danger-solid: #c23441;
+  --gr-danger-solid-hover: #a82a36;
+  --gr-on-solid: #ffffff;
+
+  --gr-chip-local-bg: rgba(47, 111, 219, 0.09);
+  --gr-chip-local-bd: rgba(47, 111, 219, 0.34);
+  --gr-chip-local-fg: #1f56b5;
+  --gr-chip-remote-bg: rgba(30, 138, 90, 0.09);
+  --gr-chip-remote-bd: rgba(30, 138, 90, 0.34);
+  --gr-chip-remote-fg: #16704a;
+  --gr-chip-tag-bg: rgba(180, 130, 10, 0.1);
+  --gr-chip-tag-bd: rgba(180, 130, 10, 0.38);
+  --gr-chip-tag-fg: #7a5508;
+  --gr-chip-stash-bg: rgba(123, 82, 201, 0.09);
+  --gr-chip-stash-bd: rgba(123, 82, 201, 0.34);
+  --gr-chip-stash-fg: #5e3da6;
+
+  --gr-st-m-bg: rgba(180, 130, 10, 0.14);
+  --gr-st-m-fg: #7a5508;
+  --gr-st-a-bg: rgba(30, 138, 90, 0.13);
+  --gr-st-a-fg: #16704a;
+  --gr-st-d-bg: rgba(200, 52, 63, 0.12);
+  --gr-st-d-fg: #a82a36;
+  --gr-st-r-bg: rgba(123, 82, 201, 0.12);
+  --gr-st-r-fg: #5e3da6;
+  --gr-st-u-bg: rgba(22, 128, 138, 0.12);
+  --gr-st-u-fg: #0f6870;
+  --gr-st-c-bg: rgba(184, 90, 26, 0.13);
+  --gr-st-c-fg: #93460f;
+
+  --gr-up-bg: rgba(47, 111, 219, 0.12);
+  --gr-up-fg: #1f56b5;
+  --gr-down-bg: rgba(180, 130, 10, 0.14);
+  --gr-down-fg: #7a5508;
+
+  --gr-accent-soft: rgba(47, 111, 219, 0.1);
+  --gr-accent-line: rgba(47, 111, 219, 0.45);
+  --gr-accent-ink: #1a4a9c;
+  --gr-focus-ring: rgba(47, 111, 219, 0.3);
+  --gr-mark: rgba(232, 170, 30, 0.34);
+  --gr-overlay: rgba(30, 36, 46, 0.32);
+  --gr-shadow-pop: 0 10px 28px rgba(20, 28, 40, 0.16), 0 0 0 1px rgba(20, 28, 40, 0.06);
+  --gr-shadow-dialog: 0 18px 54px rgba(20, 28, 40, 0.22);
+
+  --bg-primary: #fbfbfc;
+  --bg-secondary: #f3f4f6;
+  --bg-tertiary: #ffffff;
+  --bg-surface: #ffffff;
+  --bg-hover: #e8eaee;
+  --bg-active: #dbe6fa;
+  --bg-tooltip: #ffffff;
+
+  --text-primary: #1b1f27;
+  --text-secondary: #4a5361;
+  --text-muted: #646c79;
+
+  --border: #d3d8df;
+  --border-subtle: #e3e6eb;
+
+  --accent: #2f6fdb;
+  --accent-hover: #245dc0;
+
+  --green: #1e8a5a;
+  --red: #c8343f;
+  --yellow: #946600;
+  --blue: #2f6fdb;
+  --purple: #7b52c9;
+  --teal: #16808a;
+  --orange: #b85a1a;
+
+  --unpushed: #2f6fdb;
+
+  --diff-added-bg: rgba(30, 138, 90, 0.11);
+  --diff-added-line: rgba(30, 138, 90, 0.055);
+  --diff-removed-bg: rgba(200, 52, 63, 0.1);
+  --diff-removed-line: rgba(200, 52, 63, 0.05);
+  --diff-word-added-bg: rgba(30, 138, 90, 0.26);
+  --diff-word-removed-bg: rgba(200, 52, 63, 0.24);
+
+  --statusbar-bg: #f3f4f6;
+  --statusbar-fg: #2c333e;
+  --statusbar-fg-muted: #4a5361;
+  --statusbar-hover: #e8eaee;
+
+  --lane-1: #2f6fdb;
+  --lane-2: #1e8a5a;
+  --lane-3: #7b52c9;
+  --lane-4: #b07a00;
+  --lane-5: #16808a;
+  --lane-6: #c0651f;
+}
+
+/* ---------- база ---------- */
+:root[data-skin="graphite"] body {
+  background: var(--gr-app);
+  -webkit-font-smoothing: antialiased;
+}
+
+:root[data-skin="graphite"] ::selection {
+  background: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
+:root[data-skin="graphite"] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--gr-line) transparent;
+}
+:root[data-skin="graphite"] ::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+:root[data-skin="graphite"] ::-webkit-scrollbar-thumb {
+  background: var(--gr-line);
+  border: 2px solid transparent;
+  border-radius: 5px;
+  background-clip: padding-box;
+}
+:root[data-skin="graphite"] ::-webkit-scrollbar-thumb:hover {
+  background: var(--gr-check);
+  background-clip: padding-box;
+}
+:root[data-skin="graphite"] ::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Фокус-кольцо — только для клавиатурной навигации. Диалоги фокусируются
+   программно (tabindex=-1), им кольцо не нужно. */
+:root[data-skin="graphite"] :focus-visible:not([tabindex="-1"]):not(.modal-dialog) {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+:root[data-skin="graphite"] input:focus-visible,
+:root[data-skin="graphite"] textarea:focus-visible,
+:root[data-skin="graphite"] select:focus-visible {
+  outline: none;
+}
+
+/* Поля ввода: фон приложения, тонкая рамка, синяя рамка в фокусе */
+:root[data-skin="graphite"] input,
+:root[data-skin="graphite"] textarea,
+:root[data-skin="graphite"] select {
+  background-color: var(--gr-app);
+  border: 1px solid var(--gr-line);
+  border-radius: var(--radius);
+  color: var(--text-primary);
+  transition: border-color 0.12s, box-shadow 0.12s;
+}
+:root[data-skin="graphite"] input:hover:not(:disabled):not(:focus),
+:root[data-skin="graphite"] textarea:hover:not(:disabled):not(:focus),
+:root[data-skin="graphite"] select:hover:not(:disabled):not(:focus) {
+  border-color: var(--gr-check);
+}
+:root[data-skin="graphite"] input:focus,
+:root[data-skin="graphite"] textarea:focus,
+:root[data-skin="graphite"] select:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 2px var(--gr-focus-ring);
+}
+:root[data-skin="graphite"] input::placeholder,
+:root[data-skin="graphite"] textarea::placeholder {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] input:disabled,
+:root[data-skin="graphite"] textarea:disabled,
+:root[data-skin="graphite"] select:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+:root[data-skin="graphite"] input[type="checkbox"],
+:root[data-skin="graphite"] input[type="radio"] {
+  accent-color: var(--gr-solid);
+  box-shadow: none;
+}
+:root[data-skin="graphite"] select option {
+  background: var(--gr-raised);
+  color: var(--text-primary);
+}
+
+/* Подсветка совпадений фильтра */
+:root[data-skin="graphite"] mark.hl {
+  background: var(--gr-mark);
+  color: inherit;
+  border-radius: 2px;
+}
+
+/* Общий заголовок панели */
+:root[data-skin="graphite"] .panel-title {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Переходы скина (hover, раскрытие) — мгновенные. Функциональные
+     индикаторы (крутилки сетевых операций) не трогаем. */
+  :root[data-skin="graphite"] *,
+  :root[data-skin="graphite"] *::before,
+  :root[data-skin="graphite"] *::after {
+    transition-duration: 0s !important;
+  }
+}

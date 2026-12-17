@@ -166,6 +166,28 @@ export function repoTreeFixture() {
   ];
 }
 
+/** Дерево со вложенными папками (`?mockTree=nested`) — проверка рендера глубины > 1. */
+export function nestedRepoTreeFixture() {
+  const [work, personal] = repoTreeFixture();
+  const [gs, tp, ia] = work.children;
+  return [
+    {
+      ...work,
+      children: [
+        gs,
+        {
+          id: "f3", type: "folder" as const, name: "Plugins", expanded: true,
+          children: [
+            tp,
+            { id: "f4", type: "folder" as const, name: "Infra", expanded: true, children: [ia] },
+          ],
+        },
+      ],
+    },
+    personal,
+  ];
+}
+
 // ---------------------------------------------------------------------------
 // Ref-метки (порт parse_ref_labels из query.rs)
 // ---------------------------------------------------------------------------

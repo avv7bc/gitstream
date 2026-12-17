@@ -6,7 +6,9 @@ import { useSyncScroll } from "@/composables/useSyncScroll";
 import { useSideBySideDiff, type DiffHunkWithWordDiff, type DiffLineWithWordDiff } from "@/composables/useSideBySideDiff";
 import { useVirtualList } from "@/composables/useVirtualList";
 import { useI18n } from "@/composables/useI18n";
-import { logError, logOpen, closeLog, showOutput } from "@/composables/useProgress";
+import { useRepo } from "@/composables/useRepo";
+import { useLog } from "@/composables/useLog";
+import { logError, logOpen, closeLog, showOutput, logErrorCount } from "@/composables/useProgress";
 import GitOutputPanel from "./GitOutputPanel.vue";
 
 const LINE_HEIGHT = 20;
@@ -16,7 +18,9 @@ type FlatItem =
   | { type: "line"; hunkIdx: number; lineIdx: number; line: DiffLineWithWordDiff };
 
 const { currentDiff, diffContext } = useDiff();
-const { selectedFile, stageHunk, unstageHunk, discardHunk, applyLines } = useFiles();
+const { files, selectedFile, stageHunk, unstageHunk, discardHunk, applyLines } = useFiles();
+const { repoInfo } = useRepo();
+const { commits, selectedCommit } = useLog();
 const { leftPanelRef, rightPanelRef } = useSyncScroll();
 const { enrichAllHunks } = useSideBySideDiff();
 
@@ -99,7 +103,7 @@ async function onSelectionAction(action: "stage" | "unstage" | "discard") {
   if (payload.length === 0) return;
   if (action === "discard") {
     const n = selectedLines.value.size;
-    if (!window.confirm(`Discard changes in the selected lines (${n})? This action cannot be undone.`)) {
+    if (!window.confirm(i18n.value.diff.discardLinesConfirm.replace("{n}", String(n)))) {
       return;
     }
   }
@@ -174,6 +178,104 @@ const currentHunkIndex = ref(0);
 
 const diffFileName = computed(() => currentDiff.value?.path ?? selectedFile.value ?? "");
 
+// Путь файла по частям: каталоги (.path-dir), разделители (.path-sep), имя
+// (.path-name). Текст целиком прежний — «src/components/File.vue».
+const pathParts = computed(() => {
+  const p = diffFileName.value;
+  const i = p.lastIndexOf("/");
+  return i >= 0
+    ? { dirs: p.slice(0, i).split("/"), name: p.slice(i + 1) }
+    : { dirs: [] as string[], name: p };
+});
+
+// Бейдж состояния файла рядом с путём (.path-state; в скинах по умолчанию
+// скрыт). Рабочая копия/индекс — состояние из списка файлов; коммит —
+// по заголовку diff (new/deleted file mode, rename).
+const FILE_STATE_BADGES: Record<string, { letter: string; cls: string; i18nKey: string }> = {
+  modified: { letter: "M", cls: "st-m", i18nKey: "stModified" },
+  added: { letter: "A", cls: "st-a", i18nKey: "stAdded" },
+  deleted: { letter: "D", cls: "st-d", i18nKey: "stDeleted" },
+  renamed: { letter: "R", cls: "st-r", i18nKey: "stRenamed" },
+  conflicted: { letter: "C", cls: "st-c", i18nKey: "stConflicted" },
+  untracked: { letter: "?", cls: "st-u", i18nKey: "stUntracked" },
+};
+
+const fileStateKey = computed<string | null>(() => {
+  const d = currentDiff.value;
+  if (!d) return null;
+  if (diffContext.value === "unstaged" || diffContext.value === "staged") {
+    const st = files.value.find((f) => f.path === d.path)?.state;
+    if (st && st !== "unchanged") return st;
+  }
+  if (/^new file mode/m.test(d.header)) return "added";
+  if (/^deleted file mode/m.test(d.header)) return "deleted";
+  if (/^rename from/m.test(d.header)) return "renamed";
+  return "modified";
+});
+
+const fileStateBadge = computed(() => {
+  const key = fileStateKey.value;
+  const b = key ? FILE_STATE_BADGES[key] : undefined;
+  if (!b) return null;
+  const title = (i18n.value.files as Record<string, string>)[b.i18nKey] || key!;
+  return { ...b, title };
+});
+
+// Контекст сторон (.side-ref; по умолчанию скрыт): что сравнивается слева
+// и справа. Рабочая копия: индекс ↔ рабочая копия; индекс: HEAD ↔ индекс;
+// коммит: первый родитель ↔ коммит.
+function shortSha(oid: string | null | undefined): string {
+  return oid ? oid.slice(0, 7) : "";
+}
+
+const sideRefs = computed<{ old: string; new: string } | null>(() => {
+  if (!currentDiff.value) return null;
+  const d = i18n.value.diff;
+  if (diffContext.value === "unstaged") {
+    return { old: fileStateKey.value === "untracked" ? "" : d.sideIndex, new: d.sideWorkingCopy };
+  }
+  if (diffContext.value === "staged") {
+    const head = shortSha(repoInfo.value?.head_oid);
+    return { old: head ? `HEAD · ${head}` : "HEAD", new: d.sideIndex };
+  }
+  if (diffContext.value === "commit") {
+    const c = commits.value.find((x) => x.oid === selectedCommit.value);
+    if (!c) return null;
+    return { old: shortSha(c.parents[0]), new: c.short_oid || shortSha(c.oid) };
+  }
+  return null;
+});
+
+// «+N −N» по строкам текущего diff (.side-stat; по умолчанию скрыт).
+const lineStats = computed(() => {
+  let add = 0;
+  let del = 0;
+  for (const h of currentDiff.value?.hunks ?? []) {
+    for (const l of h.lines) {
+      if (l.kind === "added") add++;
+      else if (l.kind === "removed") del++;
+    }
+  }
+  return { add, del };
+});
+
+// Заголовок хунка по частям: диапазон «@@ -a,b +c,d @@» (.hunk-range) и
+// остаток — контекст функции (.hunk-context, с ведущим пробелом), чтобы
+// склеенный текст совпадал с прежним.
+function splitHunkHeader(header: string): { range: string; context: string } {
+  const m = /^(@@+ [^@]*@@+)([\s\S]*)$/.exec(header);
+  return m ? { range: m[1], context: m[2] } : { range: header, context: "" };
+}
+
+const hunkHeaderParts = computed(() => enrichedHunks.value.map((h) => splitHunkHeader(h.header)));
+
+// Плавающая плашка действий над выбранными строками (.selection-bar; по
+// умолчанию скрыта). Те же обработчики, что у кнопок хунка при выделении.
+const selectionBarOps = computed<"unstaged" | "staged" | null>(() => {
+  if (!hasSelection.value) return null;
+  return diffContext.value === "unstaged" || diffContext.value === "staged" ? diffContext.value : null;
+});
+
 const hasHunks = computed(() => enrichedHunks.value.length > 0);
 
 // --- Бинарные файлы: превью изображений / уведомление ---
@@ -233,12 +335,16 @@ function scrollToHunk() {
           class="panel-tab"
           :class="{ active: !logOpen }"
           @click="closeLog"
-        >Changes</button>
+        >{{ i18n.diff.tabChanges }}</button>
         <button
           class="panel-tab"
           :class="{ active: logOpen }"
           @click="showOutput"
-        >Git output</button>
+        >{{ i18n.diff.tabGitOutput }}<span
+          v-if="logErrorCount > 0"
+          class="tab-count"
+          :title="i18n.diff.tabErrorsTitle.replace('{n}', String(logErrorCount))"
+        >{{ logErrorCount }}</span></button>
       </div>
     </div>
 
@@ -249,20 +355,33 @@ function scrollToHunk() {
     <div v-show="!logOpen && !isBinary" class="diff-subheader">
       <div class="sub-col">
         <span class="side-label-text">{{ i18n.diff.oldVersion }}</span>
+        <span v-if="sideRefs?.old" class="side-ref">{{ sideRefs.old }}</span>
       </div>
       <div class="sub-divider" />
       <div class="sub-col">
         <span class="side-label-text">{{ i18n.diff.newVersion }}</span>
-        <span v-if="diffFileName" class="diff-breadcrumb">{{ diffFileName }}</span>
+        <span v-if="sideRefs?.new" class="side-ref">{{ sideRefs.new }}</span>
+        <span
+          v-if="hasHunks"
+          class="side-stat"
+          :title="i18n.diff.sideStatsTitle.replace('{add}', String(lineStats.add)).replace('{del}', String(lineStats.del))"
+        ><span class="stat-add">+{{ lineStats.add }}</span> <span class="stat-del">−{{ lineStats.del }}</span></span>
+        <span v-if="diffFileName" class="diff-breadcrumb"><template v-for="(dir, di) in pathParts.dirs" :key="di"><span class="path-dir">{{ dir }}</span><span class="path-sep">/</span></template><span class="path-name">{{ pathParts.name }}</span></span>
+        <span
+          v-if="diffFileName && fileStateBadge"
+          class="path-state"
+          :class="fileStateBadge.cls"
+          :title="fileStateBadge.title"
+        >{{ fileStateBadge.letter }}</span>
         <div class="diff-actions">
           <span class="sel-counter" v-if="hasSelection">
-            {{ selectedLines.size }} selected
+            {{ i18n.diff.selectedCount.replace("{n}", String(selectedLines.size)) }}
           </span>
           <button
             class="diff-nav-btn"
             :disabled="!hasHunks || currentHunkIndex === 0"
             @click="goToPreviousHunk"
-            title="Previous Hunk"
+            :title="i18n.diff.prevHunk"
           >
             <svg width="14" height="14" viewBox="0 0 16 16">
               <path d="M8 3l-5 5h10z" fill="currentColor" />
@@ -275,7 +394,7 @@ function scrollToHunk() {
             class="diff-nav-btn"
             :disabled="!hasHunks || currentHunkIndex === enrichedHunks.length - 1"
             @click="goToNextHunk"
-            title="Next Hunk"
+            :title="i18n.diff.nextHunk"
           >
             <svg width="14" height="14" viewBox="0 0 16 16">
               <path d="M8 13l5-5H3z" fill="currentColor" />
@@ -319,13 +438,22 @@ function scrollToHunk() {
         {{ i18n.diff.emptyDiff }}
       </div>
 
+      <!-- Плашка действий над выбранными строками (опциональный хук скина,
+           по умолчанию скрыта): те же действия, что у кнопок хунка. -->
+      <div v-if="selectionBarOps" class="selection-bar">
+        <span class="selection-bar-count">{{ i18n.diff.selectionLines.replace("{n}", String(selectedLines.size)) }}</span>
+        <template v-if="selectionBarOps === 'unstaged'">
+          <button class="selection-bar-btn primary" :disabled="busyHunk !== null" @click="onSelectionAction('stage')">{{ i18n.diff.stageLines }}</button>
+          <button class="selection-bar-btn danger" :disabled="busyHunk !== null" @click="onSelectionAction('discard')">{{ i18n.diff.discardLines }}</button>
+        </template>
+        <button v-else class="selection-bar-btn primary" :disabled="busyHunk !== null" @click="onSelectionAction('unstage')">{{ i18n.diff.unstageLines }}</button>
+      </div>
+
       <!-- LEFT: old version — placeholder for added lines -->
       <div ref="leftPanelRef" class="diff-side old">
         <div :style="{ height: paddingTop + 'px' }" />
         <template v-for="{ item, index } in visibleItems" :key="index">
-          <div v-if="item.type === 'hunk-header'" class="hunk-header">
-            {{ item.hunk.header }}
-          </div>
+          <div v-if="item.type === 'hunk-header'" class="hunk-header"><span class="hunk-title"><span class="hunk-range">{{ hunkHeaderParts[item.hunkIdx]?.range }}</span><span class="hunk-context">{{ hunkHeaderParts[item.hunkIdx]?.context }}</span></span></div>
           <template v-else-if="item.type === 'line'">
             <div v-if="item.line.kind === 'added'" class="diff-line placeholder-line" />
             <div
@@ -361,7 +489,7 @@ function scrollToHunk() {
         <div :style="{ height: paddingTop + 'px' }" />
         <template v-for="{ item, index } in visibleItems" :key="index">
           <div v-if="item.type === 'hunk-header'" class="hunk-header hunk-header-actions">
-            <span class="hunk-header-text">{{ item.hunk.header }}</span>
+            <span class="hunk-header-text"><span class="hunk-range">{{ hunkHeaderParts[item.hunkIdx]?.range }}</span><span class="hunk-context">{{ hunkHeaderParts[item.hunkIdx]?.context }}</span></span>
             <span v-if="diffContext === 'unstaged'" class="hunk-btns">
               <button class="hunk-btn" :disabled="busyHunk !== null" @click="onStageBtn(item.hunkIdx)" :title="i18n.diff.stageHunkTitle">{{ i18n.diff.stageHunk }}</button>
               <button class="hunk-btn danger" :disabled="busyHunk !== null" @click="onDiscardBtn(item.hunkIdx)" :title="i18n.diff.discardHunkTitle">{{ i18n.diff.discardHunk }}</button>
@@ -771,6 +899,27 @@ function scrollToHunk() {
 .sel-counter {
   font-size: var(--font-size-xs);
   color: var(--blue, #89b4fa);
+  user-select: none;
+}
+
+/* Опциональные хуки скинов: в скинах по умолчанию скрыты, скин включает их
+   правилом вида `:root[data-skin="<id>"] .side-ref { display: … }`
+   (специфичность (0,3,0) выше scoped (0,2,0)). */
+.tab-count,
+.side-ref,
+.side-stat,
+.path-state,
+.selection-bar {
+  display: none;
+}
+
+.selection-bar {
+  position: absolute;
+  top: 8px;
+  right: 20px;
+  z-index: 3;
+  align-items: center;
+  gap: 6px;
   user-select: none;
 }
 </style>

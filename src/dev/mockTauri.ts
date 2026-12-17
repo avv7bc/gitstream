@@ -16,7 +16,7 @@ import type {
 } from "@/types";
 import {
   GITSTREAM_PATH, MOCK_REPOS, SYSTEM_FONTS, allFilesFixture, assignLanes, commitFilesFor,
-  fakeOid, gitstreamCommits, initialWorkingTree, parseDiff, repoTreeFixture, smallRepoCommits,
+  fakeOid, gitstreamCommits, initialWorkingTree, nestedRepoTreeFixture, parseDiff, repoTreeFixture, smallRepoCommits,
   workingTreeDiffText,
 } from "./fixtures";
 import { startScenario } from "./scenario";
@@ -601,7 +601,8 @@ function readParams() {
 function seedStorage(params: URLSearchParams) {
   if (params.get("mockKeepStorage") === "1") return;
   try {
-    localStorage.setItem("gitstream:repo-tree", JSON.stringify(repoTreeFixture()));
+    const treeFixture = params.get("mockTree") === "nested" ? nestedRepoTreeFixture() : repoTreeFixture();
+    localStorage.setItem("gitstream:repo-tree", JSON.stringify(treeFixture));
     localStorage.setItem("gitstream:repo-tree-next-id", "100");
     localStorage.setItem("gitstream:last-repo-path", GITSTREAM_PATH);
     // Тема Default-скина живёт в своём ключе (useTheme), а не в ?variant:

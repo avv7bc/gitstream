@@ -1,0 +1,555 @@
+/* Скин «graphite»: sidebar — панель репозиториев и панель веток
+   (локальные/удалённые ветки, remotes, теги, stashes). См. graphite.css.
+
+   Язык макета A: плотные строки 22px, плоский фон, выделение — фон
+   --bg-active + полоса 2px акцентом слева, счётчики-пилюли, моно-чипы
+   ahead/behind. Заголовок панели (.panel-title-bar) и каркас колонок —
+   в layout.css; здесь только содержимое панелей. */
+
+/* =====================================================================
+   Repositories
+   ===================================================================== */
+
+/* --- кнопки заголовка «+» (добавить репозиторий) и «…» (меню панели):
+   опциональный хук, по умолчанию скрыт --- */
+:root[data-skin="graphite"] .repos-panel .repos-head-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: background-color 0.1s, color 0.1s;
+}
+:root[data-skin="graphite"] .repos-panel .repos-head-add {
+  margin-left: auto;
+}
+:root[data-skin="graphite"] .repos-panel .repos-head-btn:hover {
+  background: var(--gr-raised);
+  border-color: var(--gr-line);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .repos-panel .repos-head-btn:active {
+  background: var(--bg-active);
+}
+:root[data-skin="graphite"] .repos-tree {
+  padding: 2px 0 4px;
+}
+
+/* --- строки дерева --- */
+:root[data-skin="graphite"] .repos-panel .tree-node {
+  gap: 6px;
+  min-height: var(--gr-row-h);
+  padding: 0 8px 0 23px;
+  color: var(--text-primary);
+  transition: background-color 0.1s;
+}
+/* Папки — со стрелкой раскрытия, начинаются левее */
+:root[data-skin="graphite"] .repos-panel .folder-node {
+  padding-left: 6px;
+}
+/* Репозиторий внутри папки: иконка чуть правее иконки папки */
+:root[data-skin="graphite"] .repos-panel .tree-node.indented {
+  padding-left: 26px;
+}
+:root[data-skin="graphite"] .repos-panel .folder-node.indented {
+  padding-left: 20px;
+}
+:root[data-skin="graphite"] .repos-panel .tree-node:hover {
+  background: var(--bg-hover);
+}
+/* Выделенный (кликнутый, но не открытый) — лёгкая тонировка акцентом */
+:root[data-skin="graphite"] .repos-panel .tree-node.selected {
+  background: var(--gr-accent-soft);
+}
+/* Открытый репозиторий — выделение строки макета */
+:root[data-skin="graphite"] .repos-panel .tree-node.active {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+}
+:root[data-skin="graphite"] .repos-panel .tree-node.dragging {
+  opacity: 0.45;
+}
+
+/* --- имена --- */
+:root[data-skin="graphite"] .repos-panel .node-name {
+  font-weight: 400;
+}
+:root[data-skin="graphite"] .repos-panel .repo-node .node-name {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .repos-panel .tree-node.active .node-name {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .repos-panel .folder-node .node-name {
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+/* --- иконки --- */
+:root[data-skin="graphite"] .repos-panel .chevron {
+  width: 11px;
+  height: 11px;
+  color: var(--text-muted);
+  transition: transform 0.12s, color 0.1s;
+}
+:root[data-skin="graphite"] .repos-panel .chevron:hover {
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .repos-panel .folder-icon {
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .repos-panel .repo-icon {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .repos-panel .repo-icon.changes {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .repos-panel .tree-node.active .repo-icon {
+  color: var(--accent);
+}
+
+/* --- ветка репозитория: моно, приглушённо --- */
+:root[data-skin="graphite"] .repos-panel .repo-branch {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex-shrink: 1;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+:root[data-skin="graphite"] .repos-panel .tree-node.active .repo-branch {
+  color: var(--text-secondary);
+}
+/* В макете ветка без скобок */
+:root[data-skin="graphite"] .repos-panel .repo-branch::before,
+:root[data-skin="graphite"] .repos-panel .repo-branch::after {
+  content: none;
+}
+
+/* --- число репозиториев в папке: пилюля справа (опциональный хук) --- */
+:root[data-skin="graphite"] .repos-panel .folder-count {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 16px;
+  margin-left: auto;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--gr-raised);
+  box-shadow: inset 0 0 0 1px var(--gr-line-2);
+  color: var(--text-secondary);
+  font: 500 10.5px/1 var(--font-mono);
+}
+
+/* --- входящие коммиты: моно-чип ↓ --- */
+:root[data-skin="graphite"] .repos-panel .repo-incoming {
+  display: inline-flex;
+  align-items: center;
+  height: 16px;
+  margin-left: auto;
+  padding: 0 5px;
+  border-radius: 8px;
+  background: var(--gr-down-bg);
+  color: var(--gr-down-fg);
+  font: 500 10.5px/1 var(--font-mono);
+}
+:root[data-skin="graphite"] .repos-panel .net-op ~ .repo-incoming {
+  margin-left: 4px;
+}
+/* Если чип входящих есть — авто-отступ берёт он, точка просто рядом */
+:root[data-skin="graphite"] .repos-panel .repo-incoming ~ .changes-dot,
+:root[data-skin="graphite"] .repos-panel .repo-incoming ~ .repo-fetch-error {
+  margin-left: 6px;
+}
+
+/* --- ошибка фонового fetch: маленький красный кружок «!» --- */
+:root[data-skin="graphite"] .repos-panel .repo-fetch-error {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--red) 18%, transparent);
+  color: var(--red);
+  font: 700 10px/1 var(--font-mono);
+}
+:root[data-skin="graphite"] .repos-panel .repo-fetch-error ~ .changes-dot {
+  margin-left: 6px;
+}
+
+/* --- «● 8»: число изменённых файлов открытого репозитория (опциональный
+   хук); своя точка, поэтому отдельная .changes-dot рядом не нужна --- */
+:root[data-skin="graphite"] .repos-panel .changes-count {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 4px;
+  margin-left: auto;
+  color: var(--yellow);
+  font: 500 10.5px/1 var(--font-mono);
+}
+:root[data-skin="graphite"] .repos-panel .changes-count::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--yellow);
+}
+:root[data-skin="graphite"] .repos-panel .net-op ~ .changes-count,
+:root[data-skin="graphite"] .repos-panel .repo-incoming ~ .changes-count {
+  margin-left: 6px;
+}
+:root[data-skin="graphite"] .repos-panel .changes-count ~ .changes-dot {
+  display: none;
+}
+
+/* --- точка изменений (янтарная, как в макете) --- */
+:root[data-skin="graphite"] .repos-panel .changes-dot {
+  width: 6px;
+  height: 6px;
+  background: var(--yellow);
+}
+
+/* --- индикатор сетевой операции: только цвет, крутилку не трогаем.
+   ↑ push — цвет «ahead», ↓ pull — цвет «behind», fetch — акцент. --- */
+:root[data-skin="graphite"] .repos-panel .net-op.push {
+  color: var(--gr-up-fg);
+}
+:root[data-skin="graphite"] .repos-panel .net-op.pull {
+  color: var(--gr-down-fg);
+}
+:root[data-skin="graphite"] .repos-panel .net-op.fetch {
+  color: var(--accent);
+}
+
+/* --- drag-and-drop --- */
+:root[data-skin="graphite"] .repos-panel .tree-node.drop-before::before,
+:root[data-skin="graphite"] .repos-panel .tree-node.drop-after::after {
+  left: 6px;
+  right: 6px;
+  height: 2px;
+  background: var(--accent);
+}
+:root[data-skin="graphite"] .repos-panel .tree-node.drop-inside {
+  background: var(--gr-accent-soft);
+  outline: 1px solid var(--gr-accent-line);
+  outline-offset: -1px;
+  border-radius: 0;
+}
+
+/* =====================================================================
+   Branches / Remotes / Tags / Stashes
+   ===================================================================== */
+
+/* --- поле фильтра в заголовке: 22px, на всю ширину, с лупой ---
+   Лупа — псевдоэлемент заголовка, поставленный через order между
+   названием и полем и наложенный на поле отрицательным отступом;
+   цвет — маской от токена, без захардкоженных цветов. */
+:root[data-skin="graphite"] .branch-panel .panel-title-bar {
+  gap: 0;
+}
+:root[data-skin="graphite"] .branch-panel .panel-title-bar::after {
+  content: "";
+  order: 1;
+  position: relative;
+  z-index: 1;
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  margin: 0 -19px 0 12px;
+  background-color: var(--text-muted);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E") center / 12px 12px no-repeat;
+  pointer-events: none;
+}
+:root[data-skin="graphite"] .branch-panel .panel-title-bar:focus-within::after {
+  background-color: var(--accent);
+}
+:root[data-skin="graphite"] .branch-panel .filter-input {
+  order: 2;
+  flex: 1 1 auto;
+  width: auto;
+  min-width: 60px;
+  height: 22px;
+  margin: 0;
+  padding: 0 8px 0 24px;
+  font-size: var(--font-size-xs);
+}
+
+:root[data-skin="graphite"] .branch-panel .sections {
+  padding: 2px 0 6px;
+}
+:root[data-skin="graphite"] .branch-panel .section {
+  margin-bottom: 0;
+}
+
+/* --- заголовки секций: 22px, 12px/600, не капслок --- */
+:root[data-skin="graphite"] .branch-panel .section-header {
+  gap: 6px;
+  height: var(--gr-row-h);
+  padding: 0 6px;
+  color: var(--text-secondary);
+  font-size: var(--font-size-xs);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  transition: background-color 0.1s, color 0.1s;
+}
+:root[data-skin="graphite"] .branch-panel .section-header:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .branch-panel .section-header .chevron {
+  width: 11px;
+  height: 11px;
+  color: var(--text-muted);
+  transition: transform 0.12s;
+}
+:root[data-skin="graphite"] .branch-panel .section-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Счётчик — пилюля сразу за названием; кнопки уезжают вправо */
+:root[data-skin="graphite"] .branch-panel .section-count {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 16px;
+  margin-right: auto;
+  padding: 0 6px;
+  border-radius: 8px;
+  background: var(--gr-raised);
+  box-shadow: inset 0 0 0 1px var(--gr-line-2);
+  color: var(--text-secondary);
+  font: 500 10.5px/1 var(--font-mono);
+}
+
+/* --- призрачные кнопки действий секций (+, fetch, ⟲, ⇅) --- */
+:root[data-skin="graphite"] .branch-panel .section-action,
+:root[data-skin="graphite"] .branch-panel .section-add-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1;
+  transition: background-color 0.1s, color 0.1s;
+}
+:root[data-skin="graphite"] .branch-panel .section-action {
+  font-size: 15px;
+}
+:root[data-skin="graphite"] .branch-panel .section-add-btn:last-child {
+  font-size: 15px;
+}
+:root[data-skin="graphite"] .branch-panel .section-action:hover,
+:root[data-skin="graphite"] .branch-panel .section-add-btn:hover {
+  background: var(--gr-raised);
+  border-color: var(--gr-line);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .branch-panel .section-action:active,
+:root[data-skin="graphite"] .branch-panel .section-add-btn:active {
+  background: var(--bg-active);
+}
+:root[data-skin="graphite"] .branch-panel .section-items {
+  padding: 0;
+}
+
+/* --- строки: 22px; иконка на 27px (у локальных слева от неё стрелка
+   текущей ветки, вынесенная через order) --- */
+:root[data-skin="graphite"] .branch-panel .branch-item {
+  gap: 6px;
+  min-height: var(--gr-row-h);
+  padding: 0 8px 0 27px;
+  color: var(--text-primary);
+  font-weight: 400;
+  transition: background-color 0.1s;
+}
+:root[data-skin="graphite"] .branch-panel .branch-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+:root[data-skin="graphite"] .branch-panel .branch-item.selected {
+  background: var(--bg-active);
+  box-shadow: inset 2px 0 0 var(--accent);
+  color: var(--text-primary);
+}
+/* Текущая ветка — жирнее, иконка и стрелка акцентом, цвет текста обычный */
+:root[data-skin="graphite"] .branch-panel .branch-item.current {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+:root[data-skin="graphite"] .branch-panel .branch-item.current .bp-icon {
+  color: var(--accent);
+}
+
+/* Стрелка «›» → маленький треугольник ▸ слева от иконки */
+:root[data-skin="graphite"] .branch-panel .branch-arrow {
+  order: -1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 9px;
+  height: 9px;
+  margin-left: -15px;
+  font-size: 0;
+}
+:root[data-skin="graphite"] .branch-panel .branch-arrow::before {
+  content: "";
+  border-left: 5px solid currentColor;
+  border-top: 3.5px solid transparent;
+  border-bottom: 3.5px solid transparent;
+}
+:root[data-skin="graphite"] .branch-panel .branch-item.current .branch-arrow {
+  color: var(--accent);
+}
+
+/* --- иконки по типам --- */
+:root[data-skin="graphite"] .branch-panel .bp-icon {
+  width: 14px;
+  height: 14px;
+}
+:root[data-skin="graphite"] .branch-panel .bp-icon--branch {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .branch-panel .bp-icon--remote {
+  color: var(--gr-chip-remote-fg);
+}
+:root[data-skin="graphite"] .branch-panel .bp-icon--remote-mgmt {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .branch-panel .bp-icon--tag {
+  color: var(--gr-chip-tag-fg);
+}
+:root[data-skin="graphite"] .branch-panel .bp-icon--stash {
+  color: var(--gr-chip-stash-fg);
+}
+
+/* --- ahead / behind: моно-чипы ↑ / ↓ --- */
+:root[data-skin="graphite"] .branch-panel .ahead-badge,
+:root[data-skin="graphite"] .branch-panel .behind-badge,
+:root[data-skin="graphite"] .branch-panel .tag-sync-badge {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: 16px;
+  padding: 0 5px;
+  border-radius: 8px;
+  font: 500 10.5px/1 var(--font-mono);
+  white-space: nowrap;
+}
+:root[data-skin="graphite"] .branch-panel .behind-badge {
+  margin-left: -3px; /* 3px между ↑ и ↓, как в макете */
+}
+:root[data-skin="graphite"] .branch-panel .ahead-badge {
+  background: var(--gr-up-bg);
+  color: var(--gr-up-fg);
+}
+:root[data-skin="graphite"] .branch-panel .behind-badge {
+  background: var(--gr-down-bg);
+  color: var(--gr-down-fg);
+}
+
+/* --- расхождение тега с remote --- */
+:root[data-skin="graphite"] .branch-panel .tag-sync--diverged {
+  background: var(--gr-st-c-bg);
+  color: var(--gr-st-c-fg);
+}
+:root[data-skin="graphite"] .branch-panel .tag-sync--local_only {
+  background: var(--gr-up-bg);
+  color: var(--gr-up-fg);
+}
+:root[data-skin="graphite"] .branch-panel .tag-sync--remote_only {
+  background: var(--gr-down-bg);
+  color: var(--gr-down-fg);
+}
+
+/* --- remote-ветки: префикс «origin/» приглушён, имя обычным цветом --- */
+:root[data-skin="graphite"] .branch-panel .remote-prefix {
+  color: var(--text-muted);
+}
+
+/* --- метка «локальная» у ветки без upstream (опциональный хук) --- */
+:root[data-skin="graphite"] .branch-panel .no-upstream-label {
+  display: inline;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+/* --- Remotes: URL моно, приглушённо справа --- */
+:root[data-skin="graphite"] .branch-panel .remote-url {
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+
+/* --- Stashes: сообщение и дата в одну строку, дата справа --- */
+:root[data-skin="graphite"] .branch-panel .stash-item {
+  align-items: center;
+}
+:root[data-skin="graphite"] .branch-panel .stash-info {
+  flex: 1;
+  min-width: 0;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+:root[data-skin="graphite"] .branch-panel .stash-info .branch-name {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+:root[data-skin="graphite"] .branch-panel .stash-date {
+  flex-shrink: 0;
+  color: var(--text-muted);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+/* =====================================================================
+   Шапка контекстных меню панелей (.ctx-header.ctx-header--name,
+   опциональный хук): имя ветки/тега/remote/репозитория моно над пунктами,
+   как в макете. Меню телепортированы в body, поэтому селектор привязан
+   к модификатору, а не к панели (общая .ctx-header шапки коммита —
+   в panels.css). contain: inline-size — длинное имя обрезается
+   многоточием и не расширяет меню.
+   ===================================================================== */
+:root[data-skin="graphite"] .ctx-menu .ctx-header.ctx-header--name {
+  display: block;
+  contain: inline-size;
+  margin: -4px -4px 4px;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--gr-line-2);
+  color: var(--text-muted);
+  font: 400 11px/1.3 var(--font-mono);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  user-select: none;
+}

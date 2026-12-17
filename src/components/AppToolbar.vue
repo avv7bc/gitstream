@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
 import { useFiles } from "@/composables/useFiles";
+import { useRepo } from "@/composables/useRepo";
+import { useBranches } from "@/composables/useBranches";
 import { logError } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
 const { i18n } = useI18n();
@@ -25,6 +27,18 @@ defineEmits<{
 }>();
 
 const { files, selectedFile, stageFiles, unstageFiles } = useFiles();
+const { repoInfo, repoPath } = useRepo();
+const { branches } = useBranches();
+
+// Бренд и счётчики на Pull/Push — опциональные элементы: в scoped-стилях
+// скрыты, скины включают их сами (см. src/styles/skins/README.md).
+const repoName = computed(() => {
+  const p = repoPath.value ?? repoInfo.value?.path ?? "";
+  return p.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+});
+const currentBranchInfo = computed(() => branches.value.find((b) => b.is_current));
+const ahead = computed(() => currentBranchInfo.value?.ahead ?? 0);
+const behind = computed(() => currentBranchInfo.value?.behind ?? 0);
 
 const selectedStatus = computed(() =>
   files.value.find((f) => f.path === selectedFile.value) ?? null,
@@ -140,14 +154,20 @@ function closeBranchMenu() {
 
 <template>
   <div class="toolbar">
-    <!-- Бренд: скрыт в Default, скины включают и оформляют его. -->
-    <div class="toolbar-brand" aria-hidden="true">
+    <!-- Бренд: скрыт в Default, скины включают и оформляют его.
+         .toolbar-brand-repo (имя репозитория + текущая ветка) скрыт и внутри
+         бренда — скин сам решает, что показать: «GitStream» или репозиторий. -->
+    <div class="toolbar-brand" :class="{ 'has-repo': !!(repoInfo && repoName) }" aria-hidden="true">
       <span class="toolbar-brand-mark" />
       <span class="toolbar-brand-name">GitStream</span>
+      <span v-if="repoInfo && repoName" class="toolbar-brand-repo">
+        <span class="toolbar-brand-repo-name">{{ repoName }}</span>
+        <span class="toolbar-brand-branch">{{ repoInfo.current_branch }}</span>
+      </span>
     </div>
     <div class="toolbar-group">
       <div class="menu-button-wrapper">
-        <button class="toolbar-btn" @click="toggleRepoMenu" :title="i18n.toolbar.menu">
+        <button class="toolbar-btn" :class="{ open: showRepoMenu }" :aria-expanded="showRepoMenu" aria-haspopup="menu" @click="toggleRepoMenu" :title="i18n.toolbar.menu">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
             <path d="M3 5h10l-1.5-1H3V5zm0 3h10V7H3v1zm0 3h10v-1H3v1z" fill="none" stroke="currentColor" stroke-width="1.5"/>
           </svg>
@@ -186,7 +206,7 @@ function closeBranchMenu() {
 
     <div class="toolbar-group">
       <div class="menu-button-wrapper">
-        <button class="toolbar-btn" @click="toggleLocalMenu" :title="i18n.toolbar.local">
+        <button class="toolbar-btn" :class="{ open: showLocalMenu }" :aria-expanded="showLocalMenu" aria-haspopup="menu" @click="toggleLocalMenu" :title="i18n.toolbar.local">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
             <circle cx="4" cy="4" r="1.5" fill="currentColor" stroke="none"/>
             <circle cx="4" cy="12" r="1.5" fill="currentColor" stroke="none"/>
@@ -249,7 +269,7 @@ function closeBranchMenu() {
 
     <div class="toolbar-group">
       <div class="menu-button-wrapper">
-        <button class="toolbar-btn" @click="toggleBranchMenu" :title="i18n.toolbar.branch">
+        <button class="toolbar-btn" :class="{ open: showBranchMenu }" :aria-expanded="showBranchMenu" aria-haspopup="menu" @click="toggleBranchMenu" :title="i18n.toolbar.branch">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
             <circle cx="4" cy="3" r="1.5" fill="currentColor" stroke="none"/>
             <circle cx="4" cy="13" r="1.5" fill="currentColor" stroke="none"/>
@@ -309,7 +329,7 @@ function closeBranchMenu() {
             <path d="M13 2.5V5h-2.5"/>
           </svg>
           <span>{{ i18n.toolbar.fetch }}</span>
-          <span class="fetch-caret" @click.stop="toggleFetchMenu">
+          <span class="fetch-caret" :class="{ open: showFetchMenu }" @click.stop="toggleFetchMenu">
             <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="opacity:0.6">
               <path d="M2 3.5l3 3 3-3"/>
             </svg>
@@ -334,12 +354,14 @@ function closeBranchMenu() {
           <path d="M8 12l-4-4h2.5V3h3v5H12L8 12z"/>
         </svg>
         <span>{{ i18n.toolbar.pull }}</span>
+        <span v-if="behind > 0" class="toolbar-count toolbar-count-behind" :title="i18n.statusBar.behind.replace('{n}', String(behind))">↓{{ behind }}</span>
       </button>
       <button class="toolbar-btn-action action-red" @click="$emit('push')" data-shortcut="Alt+PageUp">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
           <path d="M8 3l4 4H9.5v5h-3V7H4L8 3z"/>
         </svg>
         <span>{{ i18n.toolbar.push }}</span>
+        <span v-if="ahead > 0" class="toolbar-count toolbar-count-ahead" :title="i18n.statusBar.ahead.replace('{n}', String(ahead))">↑{{ ahead }}</span>
       </button>
     </div>
 
@@ -377,6 +399,11 @@ function closeBranchMenu() {
   gap: 8px;
   flex-shrink: 0;
   user-select: none;
+}
+/* Опциональные элементы: скрыты, скины включают их сами. */
+.toolbar-brand-repo,
+.toolbar-count {
+  display: none;
 }
 
 .toolbar {

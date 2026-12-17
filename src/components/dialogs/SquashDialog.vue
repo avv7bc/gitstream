@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
+import DialogSubtitle from "./DialogSubtitle.vue";
 import type { CommitInfo } from "@/types";
 
 const props = defineProps<{
@@ -53,6 +54,7 @@ function onTextareaKeydown(e: KeyboardEvent) {
     <div class="sq-dialog" :style="dragStyle" @mousedown.stop>
       <div class="sq-titlebar" @mousedown="onDragStart">
         <span class="sq-title">Squash {{ oids.length }} commits</span>
+        <DialogSubtitle />
         <button class="sq-close" @click="emit('close')" title="Close">
           <svg width="14" height="14" viewBox="0 0 16 16">
             <path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/>
@@ -81,9 +83,9 @@ function onTextareaKeydown(e: KeyboardEvent) {
       </div>
 
       <div class="sq-footer">
-        <button class="sq-btn-cancel" @click="emit('close')">{{ i18n.dialog.squash.cancel }}</button>
+        <button class="sq-btn-cancel" @click="emit('close')">{{ i18n.dialog.squash.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
         <button class="sq-btn-confirm" :disabled="!canConfirm" @click="doSquash">
-          {{ busy ? i18n.dialog.squash.squash + '…' : i18n.dialog.squash.squash }}
+          {{ busy ? i18n.dialog.squash.squash + '…' : i18n.dialog.squash.squash }}<kbd class="btn-kbd" aria-hidden="true">Ctrl+↵</kbd>
         </button>
       </div>
     </div>

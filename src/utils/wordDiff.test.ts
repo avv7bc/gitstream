@@ -5,6 +5,7 @@ import {
   computeWordDiffs,
   enrichHunkWithWordDiff,
   enrichAllHunks,
+  splitWordDiffs,
   WORD_DIFF_LINE_LIMIT,
 } from "./wordDiff";
 
@@ -100,6 +101,20 @@ describe("enrichHunkWithWordDiff", () => {
     expect(out.lines[1].wordDiffs!.some((s) => s.kind === "removed")).toBe(true);
   });
 
+  it("splits a paired diff by side: old line keeps only its own text", () => {
+    const h = hunk([line("removed", "const a = 1;"), line("added", "const a = 2;")]);
+    const out = enrichHunkWithWordDiff(h);
+    const oldSpans = out.lines[0].wordDiffs!;
+    const newSpans = out.lines[1].wordDiffs!;
+    // на удалённой строке нет «добавленных» слов, текст — ровно старый
+    expect(oldSpans.some((s) => s.kind === "added")).toBe(false);
+    expect(oldSpans.map((s) => s.text).join("")).toBe("const a = 1;");
+    // на добавленной строке нет «удалённых» слов, текст — ровно новый
+    expect(newSpans.some((s) => s.kind === "removed")).toBe(false);
+    expect(newSpans.map((s) => s.text).join("")).toBe("const a = 2;");
+    expect(newSpans.some((s) => s.kind === "added")).toBe(true);
+  });
+
   it("marks orphaned added/removed lines as whole-line spans", () => {
     const h = hunk([line("removed", "gone"), line("added", "fresh"), line("added", "extra")]);
     const out = enrichHunkWithWordDiff(h);
@@ -114,6 +129,21 @@ describe("enrichHunkWithWordDiff", () => {
     const snapshot = JSON.stringify(h);
     enrichHunkWithWordDiff(h);
     expect(JSON.stringify(h)).toBe(snapshot);
+  });
+});
+
+describe("splitWordDiffs", () => {
+  it("treats dissimilar paired lines as whole-line removed/added", () => {
+    const r = splitWordDiffs("  situation.value = null;", "  if (busy.value) return;");
+    expect(r.old).toEqual([{ text: "  situation.value = null;", kind: "removed" }]);
+    expect(r.new).toEqual([{ text: "  if (busy.value) return;", kind: "added" }]);
+  });
+
+  it("keeps word-level spans for similar lines", () => {
+    const r = splitWordDiffs("hello world", "hello there");
+    expect(r.old[0]).toEqual({ text: "hello ", kind: "context" });
+    expect(r.old.map((s) => s.text).join("")).toBe("hello world");
+    expect(r.new.map((s) => s.text).join("")).toBe("hello there");
   });
 });
 

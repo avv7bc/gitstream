@@ -208,9 +208,10 @@ src-tauri/src/                # Rust backend
 
 ### Скины (2.0)
 - Скин = палитра (свои light/dark варианты) + шрифты (@fontsource, латиница+кириллица) + форма панелей + опционально раскладка. Выбор — Settings → Appearance: Skin (карточки с превью), вариант — «Appearance: Вариант скина»; цветовые темы (`data-theme`) работают только в Default
-- Скины: **Default** (прежний интерфейс), **Fjord** (матовые острова), **Focus** (иконочная рейка, выдвижной навигатор, diff-лист, палитра Ctrl+P)
+- Скины: **Default** (прежний интерфейс), **Fjord** (матовые острова), **Graphite** (дизайн A из `docs/design/A/`: плотный графит, тонкие линии, синий акцент, моно-чипы refs), **Focus** (иконочная рейка, выдвижной навигатор, diff-лист, палитра Ctrl+P)
 - `useSkin` ставит `data-skin`/`data-skin-variant` на `<html>`, выбор в localStorage (`gitstream-skin`, `gitstream-skin-variant:<id>`); `?skin=&variant=` — только в dev
 - CSS скина — только под `:root[data-skin="<id>"]` (`src/styles/skins/README.md`); App.vue передаёт панели слотами в `<component :is="LAYOUTS[layout]">` (`src/layouts/README.md`): события `commit`/`discard`/`action`
+- Опциональные элементы в общих компонентах (репо/ветка в тулбаре, счётчики Pull/Push, upstream/сводка/последняя операция в статус-баре, колонка SHA и шапка графа, подзаголовки и превью git-команды в диалогах, `.ctx-header` и др.) скрыты по умолчанию, скин включает их через `display` — список в `src/layouts/README.md`
 - Хуки для стилей в общих компонентах: классы строк/узлов/линий графа, CSS-переменные `--graph-node-fill`/`--lane-1..6`, `data-state` в FileList, `.toolbar-brand`, сводка рабочей копии в CommitDetails
 - Шрифты в настройках: пустое значение = «шрифт скина»; явный выбор перекрывает скин
 - Dev: `npm run dev` в браузере → мок Tauri (`src/dev/`) с репозиторием-образцом; `?preset=`/`?act=` — сценарии; `scripts/skin-shot.sh <port> <skin> <variant> <out.png> [preset]` — скриншоты headless Chrome

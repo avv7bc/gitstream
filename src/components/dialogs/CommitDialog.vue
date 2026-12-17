@@ -8,6 +8,9 @@ import { useDraggable } from "@/composables/useDraggable";
 import { logError } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
 import type { FileStatus } from "@/types";
+import DialogSubtitle from "./DialogSubtitle.vue";
+import DialogFooterCmd from "./DialogFooterCmd.vue";
+import { gitCmd, firstLine, statusLetter, statusI18nKey } from "./dialogParts";
 
 const emit = defineEmits<{ close: [] }>();
 
@@ -63,6 +66,16 @@ const firstLineClass = computed(() => {
 const canCommit = computed(
   () => !busy.value && message.value.trim().length > 0 && selectedPaths.value.length > 0
 );
+
+// Превью команды для футера (опциональный хук скина): commit -m <первая строка>.
+const footerCmd = computed(() => {
+  const subject = firstLine(message.value);
+  return subject ? gitCmd("commit", amend.value && "--amend", "-m", subject) : null;
+});
+
+function statusTitle(f: FileStatus): string {
+  return (i18n.value.files as Record<string, string>)[statusI18nKey(f.state)] || f.state;
+}
 
 function fileName(path: string): string {
   const parts = path.split("/");
@@ -123,6 +136,7 @@ async function handleCommit(alsoPush: boolean) {
     <div class="modal-dialog commit-dialog" :style="dragStyle">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ i18n.dialog.commit.title }}</h3>
+        <DialogSubtitle />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -135,6 +149,7 @@ async function handleCommit(alsoPush: boolean) {
         <div class="file-table">
           <div class="file-table-header">
             <span class="col-check"></span>
+            <span class="file-status-badge" aria-hidden="true"></span>
             <span class="col-name">Name</span>
             <span class="col-dir">Directory</span>
           </div>
@@ -145,6 +160,7 @@ async function handleCommit(alsoPush: boolean) {
               class="file-row"
             >
               <input type="checkbox" v-model="selected[f.path]" class="col-check" />
+              <span class="file-status-badge" :data-st="f.state" :title="statusTitle(f)">{{ statusLetter(f.state) }}</span>
               <span class="col-name">{{ fileName(f.path) }}</span>
               <span class="col-dir">{{ fileDir(f.path) }}</span>
             </label>
@@ -174,6 +190,7 @@ async function handleCommit(alsoPush: boolean) {
       </div>
 
       <div class="dialog-footer">
+        <DialogFooterCmd :cmd="footerCmd" />
         <button class="btn btn-primary" :disabled="!canCommit" @click="handleCommit(false)">
           {{ i18n.dialog.commit.commit }}
         </button>
@@ -181,7 +198,7 @@ async function handleCommit(alsoPush: boolean) {
           {{ i18n.dialog.commit.commitAndPush }}
         </button>
         <div class="footer-spacer"></div>
-        <button class="btn btn-secondary" :disabled="busy" @click="$emit('close')">{{ i18n.dialog.commit.cancel }}</button>
+        <button class="btn btn-secondary" :disabled="busy" @click="$emit('close')">{{ i18n.dialog.commit.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
       </div>
     </div>
   </div>

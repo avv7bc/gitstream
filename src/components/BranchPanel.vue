@@ -895,6 +895,70 @@ const deletableBranches = computed(() =>
   selectedLocalBranches.value.filter((b) => !b.is_current),
 );
 const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
+
+// --- Имя remote-ветки: префикс remote («origin/») и короткое имя ---
+// Префикс — самое длинное известное имя remote (имена remote могут
+// содержать «/»); если не нашлось — всё до первого «/».
+function splitRemoteName(fullName: string): { prefix: string; short: string } {
+  let remote = "";
+  for (const r of remotes.value) {
+    if (fullName.startsWith(`${r}/`) && r.length > remote.length) remote = r;
+  }
+  if (!remote) remote = parseRemoteBranch(fullName).remote;
+  const cut = fullName.startsWith(`${remote}/`) ? remote.length + 1 : 0;
+  return { prefix: fullName.slice(0, cut), short: fullName.slice(cut) };
+}
+
+// Подсветка совпадений фильтра в куске [start, end) строки: совпадения ищутся
+// по всей строке, поэтому найденное на стыке префикса и имени подсвечивается
+// в обоих кусках так же, как раньше в цельном имени.
+function highlightSlice(text: string, query: string, start: number, end: number): string {
+  const q = query.trim();
+  const part = text.slice(start, end);
+  if (!q) return highlight(part, "");
+  const re = new RegExp(q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+  let html = "";
+  let pos = start;
+  for (const m of text.matchAll(re)) {
+    const at = m.index ?? 0;
+    const a = Math.max(at, start);
+    const b = Math.min(at + m[0].length, end);
+    if (b <= a) continue;
+    html += highlight(text.slice(pos, a), "");
+    html += `<mark class="hl">${highlight(text.slice(a, b), "")}</mark>`;
+    pos = b;
+  }
+  return html + highlight(text.slice(pos, end), "");
+}
+
+function remotePrefixHtml(fullName: string): string {
+  const { prefix } = splitRemoteName(fullName);
+  return highlightSlice(fullName, filter.value, 0, prefix.length);
+}
+
+function remoteShortHtml(fullName: string): string {
+  const { prefix } = splitRemoteName(fullName);
+  return highlightSlice(fullName, filter.value, prefix.length, fullName.length);
+}
+
+// --- Шапки контекстных меню (.ctx-header, опциональный хук скина) ---
+function selectedCountLabel(n: number): string {
+  return i18n.value.sidebar.selectedCount.replace("{n}", String(n));
+}
+const branchCtxHeader = computed(() =>
+  multiBranch.value ? selectedCountLabel(selectedLocalBranches.value.length) : ctxBranch.value?.name ?? "",
+);
+const remoteCtxHeader = computed(() =>
+  selectedRemoteBranches.value.length > 1
+    ? selectedCountLabel(selectedRemoteBranches.value.length)
+    : remoteCtxBranch.value?.name ?? "",
+);
+const tagCtxHeader = computed(() => {
+  if (selectedTags.value.length > 1) return selectedCountLabel(selectedTags.value.length);
+  const t = ctxTag.value;
+  return t ? `${t.name} → ${t.oid.slice(0, 7)}` : "";
+});
+const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value.index}}` : ""));
 </script>
 
 <template>
@@ -948,6 +1012,11 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
             <span v-if="branch.behind > 0" class="behind-badge" :title="`${branch.behind} behind`">
               {{ branch.behind }}
             </span>
+            <span
+              v-if="!branch.upstream"
+              class="no-upstream-label"
+              :title="i18n.sidebar.localOnlyTitle"
+            >{{ i18n.sidebar.localOnly }}</span>
           </div>
         </div>
       </div>
@@ -977,7 +1046,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
             @contextmenu="onRemoteBranchContextMenu($event, branch)"
           >
             <RefIcon kind="remote-branch" class="bp-icon bp-icon--remote" />
-            <span class="branch-name" v-html="highlight(branch.name, filter)" />
+            <span class="branch-name"><span class="remote-prefix" v-html="remotePrefixHtml(branch.name)" /><span class="branch-short" v-html="remoteShortHtml(branch.name)" /></span>
           </div>
         </div>
       </div>
@@ -1019,7 +1088,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
             v-tooltip="`${remote.name}\n${remote.url}`"
             @contextmenu="onRemoteMgmtContextMenu($event, remote)"
           >
-            <RefIcon kind="remote-branch" class="bp-icon bp-icon--remote" />
+            <RefIcon kind="remote-branch" class="bp-icon bp-icon--remote-mgmt" />
             <span class="branch-name" v-html="highlight(remote.name, filter)" />
             <span class="remote-url">{{ remote.url }}</span>
           </div>
@@ -1122,6 +1191,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         @click.stop
       >
+        <div v-if="branchCtxHeader" class="ctx-header ctx-header--name">{{ branchCtxHeader }}</div>
         <button
           class="ctx-item"
           :disabled="ctxBranch?.is_current || multiBranch"
@@ -1260,6 +1330,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
         :style="{ left: tagCtxMenu.x + 'px', top: tagCtxMenu.y + 'px' }"
         @click.stop
       >
+        <div v-if="tagCtxHeader" class="ctx-header ctx-header--name">{{ tagCtxHeader }}</div>
         <button
           class="ctx-item"
           :disabled="!hasRemote"
@@ -1318,6 +1389,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
         :style="{ left: remoteCtxMenu.x + 'px', top: remoteCtxMenu.y + 'px' }"
         @click.stop
       >
+        <div v-if="remoteCtxHeader" class="ctx-header ctx-header--name">{{ remoteCtxHeader }}</div>
         <button class="ctx-item ctx-item--keyed" @click="handleCheckoutRemoteCtx">
           <span>{{ i18n.branches.checkout }}</span><span class="ctx-hotkey">Ctrl+G</span>
         </button>
@@ -1360,6 +1432,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
         :style="{ left: remoteMgmtCtxMenu.x + 'px', top: remoteMgmtCtxMenu.y + 'px' }"
         @click.stop
       >
+        <div v-if="ctxRemote" class="ctx-header ctx-header--name">{{ ctxRemote.name }}</div>
         <button class="ctx-item" @click="handleFetchRemoteCtx(false)">{{ i18n.branches.fetchRemote }}</button>
         <button class="ctx-item" @click="handleFetchRemoteCtx(true)">{{ i18n.branches.fetchPrune }}</button>
         <div class="ctx-separator" />
@@ -1408,6 +1481,7 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
         :style="{ left: stashCtxMenu.x + 'px', top: stashCtxMenu.y + 'px' }"
         @click.stop
       >
+        <div v-if="stashCtxHeader" class="ctx-header ctx-header--name">{{ stashCtxHeader }}</div>
         <button class="ctx-item" @click="handleStashApplyCtx">{{ i18n.branches.apply }}</button>
         <button class="ctx-item" @click="handleStashPopCtx">{{ i18n.branches.pop }}</button>
         <button class="ctx-item" @click="handlePopWithIndex">{{ i18n.branches.popWithIndex }}</button>
@@ -1609,6 +1683,9 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
 .bp-icon--remote {
   color: var(--text-muted);
 }
+.bp-icon--remote-mgmt {
+  color: var(--text-muted);
+}
 .bp-icon--tag {
   color: var(--yellow);
 }
@@ -1621,6 +1698,14 @@ const multiBranch = computed(() => selectedLocalBranches.value.length > 1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Метка «локальная» у ветки без upstream и шапка контекстного меню —
+   опциональные хуки: скрыты, скин включает их через
+   :root[data-skin="<id>"] .класс { display: … } */
+.no-upstream-label,
+.ctx-header {
+  display: none;
 }
 
 /* Remotes-секция: имя remote не растягивается, URL приглушённо справа */

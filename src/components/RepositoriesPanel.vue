@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
 import { useRepo } from "@/composables/useRepo";
+import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
 import type { RepoInfo } from "@/types";
 import { useSettings } from "@/composables/useSettings";
@@ -150,6 +151,39 @@ function applyFolderSort() {
   saveTree();
 }
 
+// --- Плоский список видимых строк ---
+// Дерево рендерится одним списком строк с глубиной: так вложенные папки
+// любой глубины показывают своё содержимое (шаблон не ограничен двумя
+// уровнями). Строки глубины 0 и 1 выглядят как раньше (класс .indented),
+// для более глубоких добавляется отступ-распорка .tree-indent.
+const INDENT_STEP = 14;
+
+interface TreeRow {
+  node: TreeNode;
+  depth: number;
+}
+
+const visibleRows = computed<TreeRow[]>(() => {
+  const out: TreeRow[] = [];
+  const walk = (nodes: TreeNode[], depth: number) => {
+    for (const node of nodes) {
+      out.push({ node, depth });
+      if (node.type === "folder" && node.expanded) walk(node.children, depth + 1);
+    }
+  };
+  walk(tree.value, 0);
+  return out;
+});
+
+// Число репозиториев в папке (рекурсивно) — для счётчика .folder-count.
+function folderRepoCount(node: FolderNode): number {
+  return findAllRepos(node.children).length;
+}
+
+// Число изменённых файлов рабочей копии открытого репозитория (.changes-count).
+const { files } = useFiles();
+const changesCount = computed(() => files.value.filter((f) => f.staged !== "unchanged").length);
+
 // --- Toggle folder ---
 function toggleFolder(node: FolderNode) {
   node.expanded = !node.expanded;
@@ -294,6 +328,18 @@ function closeCtxMenu() {
   ctxMenu.value = null;
   ctxTargetId.value = null;
 }
+
+// Кнопка «…» в заголовке панели — то же меню, что по правому клику на пустом месте.
+function openPanelMenu(e: MouseEvent) {
+  const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
+  ctxMenu.value = { x: rect.left, y: rect.bottom + 2 };
+  ctxTargetId.value = null;
+}
+
+// Имя узла для шапки контекстного меню (.ctx-header).
+const ctxTargetName = computed(() =>
+  ctxTargetId.value ? findNode(tree.value, ctxTargetId.value)?.name ?? "" : "",
+);
 
 const showAddRepoDialog = ref(false);
 const addRepoTargetId = ref<string | null>(null);
@@ -567,6 +613,27 @@ defineExpose({
   <div class="repos-panel" @click="closeCtxMenu">
     <div class="panel-title-bar">
       <span class="panel-title">{{ i18n.repos.title }}</span>
+      <!-- Опциональные кнопки заголовка (скрыты; включаются скином) -->
+      <button
+        class="repos-head-btn repos-head-add"
+        :title="i18n.repos.addRepository"
+        :aria-label="i18n.repos.addRepository"
+        @click.stop="triggerAddRepository"
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
+          <path d="M8 3v10M3 8h10"/>
+        </svg>
+      </button>
+      <button
+        class="repos-head-btn repos-head-more"
+        :title="i18n.sidebar.more"
+        :aria-label="i18n.sidebar.more"
+        @click.stop="openPanelMenu"
+      >
+        <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+          <path d="M3.5 8h.01M8 8h.01M12.5 8h.01"/>
+        </svg>
+      </button>
     </div>
     <div
       class="repos-tree"
@@ -575,12 +642,13 @@ defineExpose({
       @selectstart.prevent
       @contextmenu="onContextMenu($event)"
     >
-      <template v-for="node in tree" :key="node.id">
+      <!-- Плоский список видимых строк дерева (любая глубина вложенности) -->
+      <template v-for="{ node, depth } in visibleRows" :key="node.id">
         <!-- Folder -->
         <div
           v-if="node.type === 'folder'"
           class="tree-node folder-node"
-          :class="{ selected: selectedId === node.id, dragging: draggedId === node.id, ...dropClass(node) }"
+          :class="{ indented: depth > 0, selected: selectedId === node.id, dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true"
           @dragstart="onDragStart($event, node)"
           @dragend="onDragEnd"
@@ -590,6 +658,7 @@ defineExpose({
           @click="selectNode(node)"
           @contextmenu.stop="onContextMenu($event, node)"
         >
+          <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
           <svg
             class="chevron"
             :class="{ expanded: node.expanded }"
@@ -602,94 +671,17 @@ defineExpose({
             <path d="M2 4h5l1.5-2H14v10H2V4z" fill="none" stroke="currentColor" stroke-width="1.2"/>
           </svg>
           <span class="node-name">{{ node.name }}</span>
+          <span
+            class="folder-count"
+            :title="i18n.sidebar.repoCount.replace('{n}', String(folderRepoCount(node)))"
+          >{{ folderRepoCount(node) }}</span>
         </div>
 
-        <!-- Folder children -->
-        <div v-if="node.type === 'folder' && node.expanded" class="folder-children">
-          <template v-for="child in node.children" :key="child.id">
-            <!-- Nested folder -->
-            <div
-              v-if="child.type === 'folder'"
-              class="tree-node folder-node indented"
-              :class="{ selected: selectedId === child.id, dragging: draggedId === child.id, ...dropClass(child) }"
-              draggable="true"
-              @dragstart="onDragStart($event, child)"
-              @dragend="onDragEnd"
-              @dragover="onDragOver($event, child)"
-              @dragleave="onDragLeave($event, child)"
-              @drop.stop="onDrop($event, child)"
-              @click="selectNode(child)"
-              @contextmenu.stop="onContextMenu($event, child)"
-            >
-              <svg
-                class="chevron"
-                :class="{ expanded: (child as any).expanded }"
-                width="10" height="10" viewBox="0 0 12 12"
-                @click.stop="toggleFolder(child as any)"
-              >
-                <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-              </svg>
-              <svg width="14" height="14" viewBox="0 0 16 16" class="folder-icon">
-                <path d="M2 4h5l1.5-2H14v10H2V4z" fill="none" stroke="currentColor" stroke-width="1.2"/>
-              </svg>
-              <span class="node-name">{{ child.name }}</span>
-            </div>
-
-            <!-- Repo inside folder -->
-            <div
-              v-else
-              class="tree-node repo-node indented"
-              :class="{ selected: selectedId === child.id, active: isActiveRepo(child), dragging: draggedId === child.id, ...dropClass(child) }"
-              draggable="true"
-              @dragstart="onDragStart($event, child)"
-              @dragend="onDragEnd"
-              @dragover="onDragOver($event, child)"
-              @dragleave="onDragLeave($event, child)"
-              @drop.stop="onDrop($event, child)"
-              @click="selectNode(child)"
-              @dblclick="openRepoNode(child)"
-              @contextmenu.stop="onContextMenu($event, child)"
-            >
-              <svg width="14" height="14" viewBox="0 0 16 16" class="repo-icon" :class="{ changes: (child as RepoNode).hasChanges }">
-                <path d="M3 2h10v12H3z" fill="none" stroke="currentColor" stroke-width="1.2"/>
-                <path d="M5 5h6M5 8h6M5 11h4" fill="none" stroke="currentColor" stroke-width="1"/>
-              </svg>
-              <span class="node-name">{{ child.name }}</span>
-              <span v-if="(child as RepoNode).branch" class="repo-branch">({{ (child as RepoNode).branch }})</span>
-              <span
-                v-if="netOp((child as RepoNode).path)"
-                class="net-op"
-                :class="netOp((child as RepoNode).path)!.kind"
-                :title="netOp((child as RepoNode).path)!.label"
-              >
-                <svg class="spin" width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-                  <path fill-rule="evenodd" clip-rule="evenodd" d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5h-1.5a5 5 0 1 1-5-5V1.5z"/>
-                </svg>
-                <svg class="dir" width="10" height="10" viewBox="0 0 16 16">
-                  <path
-                    v-if="netOp((child as RepoNode).path)!.kind === 'push'"
-                    d="M8 13V3M4 6.5L8 3l4 3.5"
-                    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-                  />
-                  <path
-                    v-else
-                    d="M8 3v10M4 9.5L8 13l4-3.5"
-                    fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-                  />
-                </svg>
-              </span>
-              <span v-if="(child as RepoNode).path === repoPath && incomingCommits" class="repo-incoming" :title="i18n.settings.incomingCommits">↓{{ incomingCommits }}</span>
-              <span v-if="backgroundFetchErrors.has((child as RepoNode).path)" class="repo-fetch-error" :title="i18n.settings.backgroundFetchFailed">!</span>
-              <span v-if="(child as RepoNode).hasChanges" class="changes-dot" />
-            </div>
-          </template>
-        </div>
-
-        <!-- Top-level repo -->
+        <!-- Repo -->
         <div
-          v-if="node.type === 'repo'"
+          v-else
           class="tree-node repo-node"
-          :class="{ selected: selectedId === node.id, active: isActiveRepo(node), dragging: draggedId === node.id, ...dropClass(node) }"
+          :class="{ indented: depth > 0, selected: selectedId === node.id, active: isActiveRepo(node), dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true"
           @dragstart="onDragStart($event, node)"
           @dragend="onDragEnd"
@@ -700,12 +692,14 @@ defineExpose({
           @dblclick="openRepoNode(node)"
           @contextmenu.stop="onContextMenu($event, node)"
         >
+          <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
           <svg width="14" height="14" viewBox="0 0 16 16" class="repo-icon" :class="{ changes: node.hasChanges }">
             <path d="M3 2h10v12H3z" fill="none" stroke="currentColor" stroke-width="1.2"/>
             <path d="M5 5h6M5 8h6M5 11h4" fill="none" stroke="currentColor" stroke-width="1"/>
           </svg>
           <span class="node-name">{{ node.name }}</span>
-          <span v-if="node.branch" class="repo-branch">({{ node.branch }})</span>
+          <!-- Скобки вокруг ветки рисует CSS (::before/::after), скин может их убрать -->
+          <span v-if="node.branch" class="repo-branch">{{ node.branch }}</span>
           <span
             v-if="netOp(node.path)"
             class="net-op"
@@ -730,6 +724,12 @@ defineExpose({
           </span>
           <span v-if="node.path === repoPath && incomingCommits" class="repo-incoming" :title="i18n.settings.incomingCommits">↓{{ incomingCommits }}</span>
           <span v-if="backgroundFetchErrors.has(node.path)" class="repo-fetch-error" :title="i18n.settings.backgroundFetchFailed">!</span>
+          <!-- Число изменений рабочей копии — известно только для открытого репозитория -->
+          <span
+            v-if="isActiveRepo(node) && changesCount"
+            class="changes-count"
+            :title="i18n.sidebar.changesCount.replace('{n}', String(changesCount))"
+          >{{ changesCount }}</span>
           <span v-if="node.hasChanges" class="changes-dot" />
         </div>
       </template>
@@ -743,6 +743,7 @@ defineExpose({
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         @click.stop
       >
+        <div v-if="ctxTargetName" class="ctx-header ctx-header--name">{{ ctxTargetName }}</div>
         <button class="ctx-item" @click="addRepository">{{ i18n.repos.addRepository }}</button>
         <button class="ctx-item" @click="cloneRepository">{{ i18n.repos.cloneRepository }}</button>
         <button class="ctx-item" @click="addGroup">{{ i18n.repos.addGroup }}</button>
@@ -910,6 +911,27 @@ defineExpose({
   font-size: var(--font-size-xs);
   flex-shrink: 0;
 }
+/* Скобки вокруг имени ветки — оформление, а не текст: скин может их убрать */
+.repo-branch::before {
+  content: "(";
+}
+.repo-branch::after {
+  content: ")";
+}
+
+/* Отступ для строк глубже первого уровня вложенности */
+.tree-indent {
+  flex-shrink: 0;
+}
+
+/* --- Опциональные хуки: скрыты по умолчанию, скин включает их через
+   :root[data-skin="<id>"] .класс { display: … } --- */
+.repos-head-btn,
+.folder-count,
+.changes-count,
+.ctx-header {
+  display: none;
+}
 
 .repo-incoming,
 .repo-fetch-error {
@@ -965,10 +987,6 @@ defineExpose({
 @keyframes net-op-spin {
   from { transform: rotate(0deg); }
   to { transform: rotate(360deg); }
-}
-
-.folder-children {
-  /* no extra styling, just a wrapper */
 }
 
 /* --- Context menu --- */

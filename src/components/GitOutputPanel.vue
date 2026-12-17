@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { nextTick, onMounted, ref, watch } from "vue";
-import { useProgress, logOpen, clearLog } from "@/composables/useProgress";
+import { useProgress, logOpen, clearLog, logLineText } from "@/composables/useProgress";
+import { useI18n } from "@/composables/useI18n";
 
 // Тело вкладки «Git output» в нижней панели: строка управления + строки лога
 // git-команд (текст ошибок — красным). Автоскролл к последней строке, когда
 // вкладка активна.
 const { networkProgressLog } = useProgress();
+const { i18n } = useI18n();
 
 const contentRef = ref<HTMLElement | null>(null);
 
@@ -14,7 +16,7 @@ function scrollToBottom() {
 }
 
 function copyLog() {
-  const text = networkProgressLog.value.map((l) => l.text).join("\n");
+  const text = networkProgressLog.value.map(logLineText).join("\n");
   if (text) navigator.clipboard?.writeText(text);
 }
 
@@ -37,7 +39,7 @@ onMounted(() => {
       <button
         class="go-btn"
         :disabled="networkProgressLog.length === 0"
-        title="Прокрутить вниз"
+        :title="i18n.diff.outputScrollBottom"
         @click="scrollToBottom"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
@@ -48,7 +50,7 @@ onMounted(() => {
       <button
         class="go-btn"
         :disabled="networkProgressLog.length === 0"
-        title="Копировать вывод"
+        :title="i18n.diff.outputCopy"
         @click="copyLog"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
@@ -59,7 +61,7 @@ onMounted(() => {
       <button
         class="go-btn"
         :disabled="networkProgressLog.length === 0"
-        title="Очистить"
+        :title="i18n.diff.outputClear"
         @click="clearLog"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor">
@@ -68,14 +70,16 @@ onMounted(() => {
       </button>
     </div>
     <div ref="contentRef" class="git-output-content">
+      <!-- Время — отдельным элементом .log-ts (скин может оформить его иначе);
+           по умолчанию текст прежний: «[HH:MM:SS] сообщение». -->
       <div
         v-for="(line, i) in networkProgressLog"
         :key="i"
         class="log-line"
         :class="{ 'log-error': line.isError }"
-      >{{ line.text }}</div>
+      ><span v-if="line.ts" class="log-ts">[{{ line.ts }}]</span>{{ line.ts ? " " : "" }}{{ line.text }}</div>
       <div v-if="networkProgressLog.length === 0" class="git-output-empty">
-        Нет вывода git
+        {{ i18n.diff.outputEmpty }}
       </div>
     </div>
   </div>

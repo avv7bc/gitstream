@@ -106,6 +106,7 @@ Skins change the whole look of the app — palette, fonts, panel shapes and, for
 
 - **Default** — the classic GitStream interface with all color themes
 - **Fjord** — frosted panel islands over a misty fjord, icy teal accent
+- **Graphite** — dense graphite interface: hairline dividers, blue accent, monospaced SHAs and tinted ref chips
 - **Focus** — minimal chrome: icon rail with a slide-out navigator (**Ctrl+B**), diff as a bottom sheet, command palette (**Ctrl+P**) for actions, branches, commits and files
 
 ### Interface

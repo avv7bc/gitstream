@@ -1,6 +1,6 @@
 import { ref } from "vue";
 import { invoke } from "@/composables/useProgress";
-import type { FileStatus, LineOp, LineHunkSelection } from "@/types";
+import type { FileDiff, FileStatus, LineOp, LineHunkSelection } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 import { useDiff } from "@/composables/useDiff";
 import { useLog } from "@/composables/useLog";
@@ -13,6 +13,11 @@ const selectedFile = ref<string | null>(null);
 // Множественное выделение в FileList (Shift/Ctrl). Общий стейт, чтобы
 // диалоги Commit/Discard могли показывать именно выбранные файлы.
 const selectedPaths = ref<string[]>([]);
+// Файлы выбранного коммита (с +/−). Загружает FileList; CommitDetails берёт
+// отсюда сводку для заголовка. commitFilesOid — коммит, к которому относится
+// список (пока новый грузится, там ещё старый — по oid это видно).
+const commitFiles = ref<FileDiff[]>([]);
+const commitFilesOid = ref<string | null>(null);
 
 // Защита от гонки перекрывающихся refresh: применяем только самый свежий ответ.
 let refreshSeq = 0;
@@ -136,6 +141,8 @@ export function useFiles() {
   return {
     files,
     allPaths,
+    commitFiles,
+    commitFilesOid,
     selectedFile,
     selectedPaths,
     refresh,

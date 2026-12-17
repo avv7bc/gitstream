@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from "vue";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
+import DialogSubtitle from "./DialogSubtitle.vue";
 
 const props = defineProps<{
   mode: "add" | "editUrl" | "rename";
@@ -70,6 +71,7 @@ onMounted(() => {
     <div class="modal-dialog remote-dialog" :style="dragStyle">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ title }}</h3>
+        <DialogSubtitle :branch="false" />
         <button class="close-btn" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
         </button>
@@ -106,8 +108,8 @@ onMounted(() => {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.remote.cancel }}</button>
-        <button class="btn btn-primary" :disabled="!canConfirm" @click="submit">{{ i18n.dialog.remote.ok }}</button>
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.remote.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
+        <button class="btn btn-primary" :disabled="!canConfirm" @click="submit">{{ i18n.dialog.remote.ok }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd></button>
       </div>
     </div>
   </div>

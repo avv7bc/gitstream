@@ -126,8 +126,8 @@ onMounted(() => {
       </div>
 
       <div class="dialog-footer">
-        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.clone.cancel }}</button>
-        <button class="btn btn-primary" :disabled="!canClone" @click="submit">{{ i18n.dialog.clone.ok }}</button>
+        <button class="btn btn-secondary" @click="$emit('close')">{{ i18n.dialog.clone.cancel }}<kbd class="btn-kbd" aria-hidden="true">Esc</kbd></button>
+        <button class="btn btn-primary" :disabled="!canClone" @click="submit">{{ i18n.dialog.clone.ok }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd></button>
       </div>
     </div>
   </div>
