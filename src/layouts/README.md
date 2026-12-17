@@ -9,7 +9,8 @@
 | слот | содержимое |
 |---|---|
 | `repos` | `RepositoriesPanel` |
-| `branches` | `BranchPanel` (ветки, теги, stashes, remotes) |
+| `branches` | `BranchPanel` или `MailFolders` в зависимости от выбранного источника |
+| `mail` | `MailView` для открытых ящиков. В почтовом режиме панели Git остаются смонтированными и скрываются через `v-show` |
 | `graph` | `CommitGraph` (лог + lane-граф, контекстное меню коммитов) |
 | `details` | `CommitDetails` |
 | `files` | `FileList` (working tree / файлы коммита) |

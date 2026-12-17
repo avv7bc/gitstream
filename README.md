@@ -72,6 +72,18 @@ A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individu
 - Squash multiple commits, Reword commit message
 - **Local → Recover Local Operations…** restores a deleted local branch or undoes a supported Amend or Rebase on the current branch.
 
+### Sources and email
+
+The Sources tree groups local repositories and IMAP accounts together. Click **+ → Add email account…** or right-click a group to put an account in it. Enter a display name, email address, IMAP server, implicit TLS port (normally 993) and app password. For Gmail use `imap.gmail.com` and an app password generated with Google two-step verification. Providers that require OAuth-only sign-in are currently unsupported.
+
+- Click a mailbox to switch to its folders, message list and reader. Click a repository to return to Git. The open Git selection and each mailbox's reading position are kept during the session.
+- The current folder and inbox counter refresh every two minutes. Pages contain 75 messages. Type to filter the visible page, or press Enter to search the folder on the server. Unread and Starred filter the inbox.
+- Previewing the first message leaves its read flag intact. Click to mark a message read. Stars, read flags and moves are applied on the server. Archive, Spam and Trash use server folders and require IMAP MOVE. There is no permanent delete or send operation.
+- HTML is sanitized and sandboxed with remote resources disabled. Attachments are saved through a native file chooser. The message size limit is 25 MiB including attachments.
+- Links to matching local commits open the graph without checking out a branch. Matching uses the loaded history, or the latest 500 commits for another registered repository identified by its folder name.
+
+Passwords are kept in the OS keychain (Secret Service on Linux, Keychain on macOS, Credential Manager on Windows). The app stores an **unencrypted** SQLite cache under the application local data directory in `mail/` with up to 128 header pages and 64 MiB of opened messages per account. Right-click an account and choose **Disconnect account** to remove its saved credential and cache. The server mailbox is preserved.
+
 ### Repository manager
 - Treeview of open repositories with folder grouping
 - Folders (groups) kept sorted alphabetically; repositories keep their order
@@ -201,6 +213,8 @@ npm run tauri dev
 On Linux, `npm run tauri:dev` starts the app with the WebKit DMA-BUF renderer disabled.
 
 The first run is slow — Rust compiles all dependencies. Subsequent runs are fast.
+
+For a mail demo in browser development mode, use `?mockMail=1&lang=ru&theme=dracula`. The two sample accounts are entirely simulated. Use only dummy credentials in browser development mode.
 
 To work on the UI without Tauri, run `npm run dev` and open http://localhost:1420 in a browser: in dev mode outside Tauri a mock backend with a sample repository is installed (`src/dev/`, never included in production builds). `?skin=<id>&variant=<light|dark>` and `?preset=<name>` select a skin and a scripted state; `scripts/skin-shot.sh` takes headless Chrome screenshots of them.
 

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { defineAsyncComponent, ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { invoke } from "@tauri-apps/api/core";
+import { referencedCommit, type CommitLink } from "@/utils/mail";
+import { accounts, activeMail, mailbox, mailDialog, startMailSync } from "@/composables/useMail";
 import AppToolbar from "./components/AppToolbar.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
@@ -54,6 +57,11 @@ import { toggleLog, logError, logNotice } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
 import { LAYOUTS, type LayoutAction } from "@/layouts";
 
+const MailToolbar = defineAsyncComponent(() => import("./components/mail/MailToolbar.vue"));
+const MailFolders = defineAsyncComponent(() => import("./components/mail/MailFolders.vue"));
+const MailView = defineAsyncComponent(() => import("./components/mail/MailView.vue"));
+const MailStatus = defineAsyncComponent(() => import("./components/mail/MailStatus.vue"));
+
 const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo } = useRepo();
 const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
 const { refresh: refreshBranches, createTag, stashSave, branches, remotes } = useBranches();
@@ -66,8 +74,10 @@ const { current: authPrompt } = useAuth();
 const { i18n } = useI18n();
 const { notice: pullNotice } = usePullNotice();
 const { situation } = useSync();
-const { toasts, dismissToast } = useToasts();
+const { toasts, dismissToast, showToast } = useToasts();
 const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
+
+const visitedMail = computed(() => [...accounts.values()].filter(s => s.visited));
 
 const selectedFileStatus = computed(() =>
   files.value.find((f) => f.path === selectedFile.value) ?? null,
@@ -382,6 +392,7 @@ function handleCloneRepository() {
 
 // --- Modal registry + open-order stack: Esc closes the topmost (last opened) ---
 const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[] = [
+  { key: "email", isOpen: () => mailDialog.value, close: () => repositoriesPanelRef.value?.closeMailDialog() },
   { key: "integration", isOpen: () => !!branchPanelRef.value?.integrationOpen, close: () => branchPanelRef.value?.closeIntegration() },
   { key: "conflictEditor", isOpen: () => !!conflictToastRef.value?.editorOpen, close: () => conflictToastRef.value?.closeEditor() },
   { key: "commit", isOpen: () => showCommitDialog.value, close: () => { showCommitDialog.value = false; refreshAll(); } },
@@ -445,6 +456,7 @@ function onEscapeCapture(e: KeyboardEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (activeMail.value || mailDialog.value) return;
   if (e.altKey && e.key === "PageDown") {
     e.preventDefault();
     if (repoPath.value) openPullDialog();
@@ -499,6 +511,7 @@ function onKeydown(e: KeyboardEvent) {
 }
 let pollTimer: ReturnType<typeof setTimeout> | null = null;
 let pollStopped = false;
+let stopMailSync: (() => void) | undefined;
 
 // Самопланирующийся поллинг: следующий цикл стартует только после того,
 // как завершился предыдущий. Иначе перекрывающиеся обновления резолвятся
@@ -529,6 +542,7 @@ onMounted(async () => {
   window.addEventListener("keydown", onEscapeCapture, true);
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("contextmenu", onContextMenu);
+  stopMailSync = startMailSync();
   restoreLastRepo();
   pollTimer = setTimeout(pollTick, 1000);
   startUpdateChecks();
@@ -540,6 +554,7 @@ onUnmounted(() => {
   window.removeEventListener("keydown", onEscapeCapture, true);
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("contextmenu", onContextMenu);
+  stopMailSync?.();
   pollStopped = true;
   if (pollTimer) clearTimeout(pollTimer);
   unlistenCloseRequested?.();
@@ -549,6 +564,29 @@ onUnmounted(() => {
 // Размеры панелей и ручки resize живут в компонентах раскладок (src/layouts).
 const { layout } = useSkin();
 const layoutComponent = computed(() => LAYOUTS[layout.value]);
+
+async function openMailCommit(link: CommitLink) {
+  // A message may suggest a SHA. Only navigate to paths already registered
+  // in Sources, and only on an explicit click.
+  const source = activeMail.value;
+  const previous = repoPath.value;
+  const known = repositoriesPanelRef.value?.repositories.some(r => r.path === link.path);
+  try {
+    if (previous !== link.path) {
+      if (!known) return;
+      const log = await invoke<CommitInfo[]>("get_log", { repoPath: link.path, limit: 500 });
+      if (activeMail.value !== source || repoPath.value !== previous) return;
+      if (!referencedCommit(link.oid, log)) throw new Error();
+      if (!await openRepo(link.path) || activeMail.value !== source) return;
+    }
+    const oid = referencedCommit(link.oid, commits.value);
+    if (!oid) throw new Error();
+    activeMail.value = null;
+    graphRef.value?.reveal(oid);
+  } catch {
+    showToast({ title: i18n.value.mail.missing, kind: "warning" });
+  }
+}
 
 function onLayoutAction(action: LayoutAction) {
   switch (action) {
@@ -571,7 +609,9 @@ function onLayoutAction(action: LayoutAction) {
 <template>
   <div class="app-layout">
     <!-- Toolbar -->
+    <MailToolbar v-if="mailbox" :state="mailbox" @settings="showSettingsDialog = true" />
     <AppToolbar
+      v-show="!mailbox"
       @commit="showCommitDialog = true"
       @push="handlePushRequest('origin', false)"
       @pull="openPullDialog()"
@@ -598,8 +638,14 @@ function onLayoutAction(action: LayoutAction) {
       <template #repos>
         <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
       </template>
+      <template #mail>
+        <MailView v-for="s in visitedMail" v-show="activeMail === s.id" :key="s.id" :state="s"
+          :repos="repositoriesPanelRef?.repositories ?? []" @jump="openMailCommit" />
+      </template>
       <template #branches>
+        <MailFolders v-if="mailbox" :state="mailbox" />
         <BranchPanel
+          v-show="!mailbox"
           ref="branchPanelRef"
           @checkout-remote="checkoutRemoteTarget = $event"
           @checked-out="onBranchCheckedOut()"
@@ -633,7 +679,8 @@ function onLayoutAction(action: LayoutAction) {
     </component>
 
     <!-- Status Bar -->
-    <StatusBar>
+    <MailStatus v-if="mailbox" :state="mailbox" />
+    <StatusBar v-show="!mailbox">
       <button v-if="hasConflict && conflictDismissed" class="conflict-reopen" @click="conflictDismissed = false">
         {{ i18n.conflict.reopen }}
       </button>
@@ -689,15 +736,15 @@ function onLayoutAction(action: LayoutAction) {
     <!-- Notifications: stack in the bottom-right corner -->
     <TransitionGroup tag="div" name="toast" class="toast-stack" aria-live="polite">
       <ConflictToast
-        v-if="showConflictToast"
+        v-if="!mailbox && showConflictToast"
         key="conflict"
         ref="conflictToastRef"
         :conflicted="conflictedFiles"
         @changed="refreshAll()"
         @close="conflictDismissed = true"
       />
-      <PullToast v-if="pullNotice" key="pull" @changed="refreshAll()" />
-      <SyncToast v-if="showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
+      <PullToast v-if="!mailbox && pullNotice" key="pull" @changed="refreshAll()" />
+      <SyncToast v-if="!mailbox && showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
       <UpdateToast v-if="updateInfo && updateStage !== 'downloading' && !updateDismissed" key="update" :info="updateInfo" @dismiss="updateDismissed = true" />
       <ToastCard
         v-for="toast in toasts"

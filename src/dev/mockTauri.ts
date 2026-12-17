@@ -1,3 +1,4 @@
+import { mockMail } from "./mail";
 // Dev-мок Tauri IPC: позволяет запускать фронтенд GitStream в обычном браузере
 // (`npx vite`) с реалистичными данными — для скриншотов скинов в headless Chrome.
 //
@@ -363,6 +364,8 @@ let pushRejected = false;
 async function handle(cmd: string, args: Args): Promise<unknown> {
   const st = () => repoState(args.repoPath);
   switch (cmd) {
+    case "mail_connect": return crypto.randomUUID();
+    case "mail_request": return mockMail(String(args.id),args.request as Parameters<typeof mockMail>[1]);
     // --- Tauri-плагины ---
     case "plugin:event|listen": {
       const ev = String(args.event);
@@ -390,6 +393,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "plugin:dialog|save":
       return null;
     case "plugin:dialog|message":
+      return args.buttons === "OkCancel" ? "Ok" : args.buttons === "YesNo" ? "Yes" : true;
     case "plugin:dialog|ask":
     case "plugin:dialog|confirm":
       return true;
@@ -602,7 +606,13 @@ function seedStorage(params: URLSearchParams) {
   if (params.get("mockKeepStorage") === "1") return;
   try {
     const treeFixture = params.get("mockTree") === "nested" ? nestedRepoTreeFixture() : repoTreeFixture();
-    localStorage.setItem("gitstream:repo-tree", JSON.stringify(treeFixture));
+    const tree = params.get("mockMail") === "1"
+      ? treeFixture.map((group,i) => ({...group,children:[
+        ...group.children,
+        {type:"email",id:i ? "personal" : "work",name:i ? "Gmail" : "Work email",address:i ? "me@example.com" : "work@example.com"},
+      ]}))
+      : treeFixture;
+    localStorage.setItem("gitstream:repo-tree", JSON.stringify(tree));
     localStorage.setItem("gitstream:repo-tree-next-id", "100");
     localStorage.setItem("gitstream:last-repo-path", GITSTREAM_PATH);
     // Тема Default-скина живёт в своём ключе (useTheme), а не в ?variant:

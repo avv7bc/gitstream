@@ -12,6 +12,12 @@ import AddRepositoryDialog from "@/components/dialogs/AddRepositoryDialog.vue";
 import CloneRepositoryDialog from "@/components/dialogs/CloneRepositoryDialog.vue";
 import RenameNodeDialog from "@/components/dialogs/RenameNodeDialog.vue";
 
+import { Mail } from "@lucide/vue";
+import { confirm } from "@tauri-apps/plugin-dialog";
+import { accounts, activeMail, mailDialog, mailError, registerAccount, removeAccount, selectAccount, type MailNode } from "@/composables/useMail";
+import { showToast } from "@/composables/useToast";
+import MailDialog from "./mail/MailDialog.vue";
+
 const { i18n } = useI18n();
 const { networkTimeoutSecs } = useSettings();
 
@@ -43,7 +49,7 @@ interface FolderNode {
   expanded: boolean;
 }
 
-type TreeNode = RepoNode | FolderNode;
+type TreeNode = RepoNode | FolderNode | MailNode;
 
 // --- Persistence ---
 const TREE_KEY = "gitstream:repo-tree";
@@ -177,7 +183,7 @@ const visibleRows = computed<TreeRow[]>(() => {
 
 // Число репозиториев в папке (рекурсивно) — для счётчика .folder-count.
 function folderRepoCount(node: FolderNode): number {
-  return findAllRepos(node.children).length;
+  return findAllRepos(node.children).length + mailNodes(node.children).length;
 }
 
 // Число изменённых файлов рабочей копии открытого репозитория (.changes-count).
@@ -192,13 +198,15 @@ function toggleFolder(node: FolderNode) {
 // --- Select ---
 function selectNode(node: TreeNode) {
   selectedId.value = node.id;
+  if (node.type === "email") selectAccount(node.id);
+  if (node.type === "repo" && activeMail.value) void openRepoNode(node);
 }
 
 // Активный (открытый) репозиторий подсвечивается всегда, независимо от
 // selectedId: клик по другому узлу лишь выделяет его, но не должен скрывать,
 // какой репозиторий сейчас открыт.
 function isActiveRepo(node: TreeNode): boolean {
-  return node.type === "repo" && !!repoPath.value && node.path === repoPath.value;
+  return !activeMail.value && node.type === "repo" && !!repoPath.value && node.path === repoPath.value;
 }
 
 // Активная сетевая операция репозитория (fetch/pull/push) — крутилка со
@@ -211,7 +219,10 @@ function netOp(path: string) {
 async function openRepoNode(node: TreeNode) {
   if (node.type === "repo") {
     selectedId.value = node.id;
-    await openRepo(node.path);
+    activeMail.value = null;
+    if (node.path !== repoPath.value) {
+      try { await openRepo(node.path); } catch (e) { logError(String(e)); }
+    }
   }
 }
 
@@ -320,7 +331,7 @@ watch(tree, saveTree, { deep: true });
 
 function onContextMenu(e: MouseEvent, node?: TreeNode) {
   e.preventDefault();
-  ctxMenu.value = { x: e.clientX, y: e.clientY };
+  ctxMenu.value = { x: Math.max(0, Math.min(e.clientX, window.innerWidth - 210)), y: Math.max(0, Math.min(e.clientY, window.innerHeight - 235)) };
   ctxTargetId.value = node?.id ?? null;
 }
 
@@ -341,6 +352,35 @@ const ctxTargetName = computed(() =>
   ctxTargetId.value ? findNode(tree.value, ctxTargetId.value)?.name ?? "" : "",
 );
 
+function mailNodes(nodes: TreeNode[]): MailNode[] {
+  return nodes.flatMap(n => n.type === "email" ? [n] : n.type === "folder" ? mailNodes(n.children) : []);
+}
+
+const emailDialog = ref<InstanceType<typeof MailDialog>>();
+const mailTarget = ref<string | null>(null);
+function addMail() {
+  mailTarget.value = ctxTargetId.value;
+  closeCtxMenu();
+  mailDialog.value = true;
+}
+
+function closeMailDialog() {
+  if (!emailDialog.value?.busy) mailDialog.value = false;
+}
+
+function connected(node: MailNode) {
+  const parent = mailTarget.value && findNode(tree.value, mailTarget.value);
+  if (parent && parent.type === "folder") {
+    parent.children.push(node);
+    parent.expanded = true;
+  } else tree.value.push(node);
+  saveTree();
+  mailDialog.value = false;
+  registerAccount(node);
+  selectNode(node);
+}
+
+const ctxNode = computed(() => ctxTargetId.value ? findNode(tree.value, ctxTargetId.value) : null);
 const showAddRepoDialog = ref(false);
 const addRepoTargetId = ref<string | null>(null);
 
@@ -379,7 +419,7 @@ function findAllRepos(nodes: TreeNode[]): RepoNode[] {
   const result: RepoNode[] = [];
   for (const n of nodes) {
     if (n.type === "repo") result.push(n);
-    else result.push(...findAllRepos(n.children));
+    else if (n.type === "folder") result.push(...findAllRepos(n.children));
   }
   return result;
 }
@@ -429,7 +469,7 @@ async function confirmAddRepository(path: string, name: string, isGitRepo: boole
 
   // Существующий репозиторий → открываем и сразу подтягиваем изменения с
   // remote. Для свежесозданного через init remote'а ещё нет — pull пропускаем.
-  if (isGitRepo) emit("repo-added", path);
+  if (isGitRepo) { activeMail.value = null; emit("repo-added", path); }
 }
 
 const showAddGroupDialog = ref(false);
@@ -478,13 +518,20 @@ async function refreshRepoNodes(nodes: TreeNode[]) {
   }
 }
 
+watch(activeMail, (id) => {
+  selectedId.value = id ?? findAllRepos(tree.value).find(r => r.path === repoPath.value)?.id ?? "";
+});
+
 onMounted(() => {
+  mailNodes(tree.value).forEach(registerAccount);
   if (tree.value.length > 0) {
     applyFolderSort();
     refreshRepoNodes(tree.value);
   }
   // Select the active repo in treeview
-  if (repoPath.value) {
+  if (activeMail.value) {
+    selectedId.value = activeMail.value;
+  } else if (repoPath.value) {
     const active = findAllRepos(tree.value).find((r) => r.path === repoPath.value);
     if (active) selectedId.value = active.id;
   }
@@ -492,7 +539,7 @@ onMounted(() => {
 
 // Watch for repo changes from outside (e.g. restoreLastRepo)
 watch(repoPath, (path) => {
-  if (path) {
+  if (path && !activeMail.value) {
     const active = findAllRepos(tree.value).find((r) => r.path === path);
     if (active) selectedId.value = active.id;
   }
@@ -513,19 +560,30 @@ watch(
   },
 );
 
-function deleteNode() {
-  if (ctxTargetId.value) {
-    const node = findNode(tree.value, ctxTargetId.value);
+async function deleteNode() {
+  const target = ctxTargetId.value;
+  closeCtxMenu();
+  if (target) {
+    const node = findNode(tree.value, target);
+    if (node?.type === "folder" && mailNodes(node.children).length) {
+      showToast({title:i18n.value.mail.groupBusy, kind:"warning"});
+      return;
+    }
+    if (node?.type === "email") {
+      const t = i18n.value.mail;
+      if (!await confirm(t.confirmRemove.replace("{address}", node.address), {title:t.remove, kind:"warning"})) return;
+      try { await removeAccount(node); }
+      catch (e) { showToast({title:mailError(e), kind:"error"}); return; }
+    }
     const isActiveRepo = node?.type === "repo" && node.path === repoPath.value;
-    removeNode(tree.value, ctxTargetId.value);
-    if (selectedId.value === ctxTargetId.value) {
+    removeNode(tree.value, target);
+    if (selectedId.value === target) {
       selectedId.value = "";
     }
     if (isActiveRepo) {
       closeRepo();
     }
   }
-  closeCtxMenu();
 }
 
 function renameNode() {
@@ -600,6 +658,8 @@ function unregisterWorktree(path: string) {
 
 defineExpose({
   selectedId,
+  closeMailDialog,
+  repositories: computed(() => findAllRepos(tree.value)),
   registerAndOpenWorktree,
   unregisterWorktree,
   triggerAddRepository,
@@ -613,12 +673,12 @@ defineExpose({
   <div class="repos-panel" @click="closeCtxMenu">
     <div class="panel-title-bar">
       <span class="panel-title">{{ i18n.repos.title }}</span>
-      <!-- Опциональные кнопки заголовка (скрыты; включаются скином) -->
+
       <button
         class="repos-head-btn repos-head-add"
-        :title="i18n.repos.addRepository"
-        :aria-label="i18n.repos.addRepository"
-        @click.stop="triggerAddRepository"
+        :title="i18n.mail.sources"
+        :aria-label="i18n.mail.sources"
+        @click.stop="openPanelMenu"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
           <path d="M8 3v10M3 8h10"/>
@@ -677,11 +737,12 @@ defineExpose({
           >{{ folderRepoCount(node) }}</span>
         </div>
 
-        <!-- Repo -->
+        <!-- Git or mail source -->
         <div
           v-else
           class="tree-node repo-node"
-          :class="{ indented: depth > 0, selected: selectedId === node.id, active: isActiveRepo(node), dragging: draggedId === node.id, ...dropClass(node) }"
+          :class="{ indented: depth > 0, selected: activeMail ? activeMail === node.id : node.type === 'repo' && selectedId === node.id,
+                    active: isActiveRepo(node) || activeMail === node.id, dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true"
           @dragstart="onDragStart($event, node)"
           @dragend="onDragEnd"
@@ -693,44 +754,52 @@ defineExpose({
           @contextmenu.stop="onContextMenu($event, node)"
         >
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
-          <svg width="14" height="14" viewBox="0 0 16 16" class="repo-icon" :class="{ changes: node.hasChanges }">
-            <path d="M3 2h10v12H3z" fill="none" stroke="currentColor" stroke-width="1.2"/>
-            <path d="M5 5h6M5 8h6M5 11h4" fill="none" stroke="currentColor" stroke-width="1"/>
-          </svg>
-          <span class="node-name">{{ node.name }}</span>
-          <!-- Скобки вокруг ветки рисует CSS (::before/::after), скин может их убрать -->
-          <span v-if="node.branch" class="repo-branch">{{ node.branch }}</span>
-          <span
-            v-if="netOp(node.path)"
-            class="net-op"
-            :class="netOp(node.path)!.kind"
-            :title="netOp(node.path)!.label"
-          >
-            <svg class="spin" width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
-              <path fill-rule="evenodd" clip-rule="evenodd" d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5h-1.5a5 5 0 1 1-5-5V1.5z"/>
+          <template v-if="node.type === 'email'">
+            <Mail class="mail-icon" :size="14" />
+            <span class="node-name" :title="node.address">{{ node.name }}</span>
+            <span v-if="accounts.get(node.id)?.error" class="repo-fetch-error" :title="accounts.get(node.id)?.error">!</span>
+            <span v-if="accounts.get(node.id)?.unread" class="mail-count">{{ accounts.get(node.id)?.unread }}</span>
+          </template>
+          <template v-else>
+            <svg width="14" height="14" viewBox="0 0 16 16" class="repo-icon" :class="{ changes: node.hasChanges }">
+              <path d="M3 2h10v12H3z" fill="none" stroke="currentColor" stroke-width="1.2"/>
+              <path d="M5 5h6M5 8h6M5 11h4" fill="none" stroke="currentColor" stroke-width="1"/>
             </svg>
-            <svg class="dir" width="10" height="10" viewBox="0 0 16 16">
-              <path
-                v-if="netOp(node.path)!.kind === 'push'"
-                d="M8 13V3M4 6.5L8 3l4 3.5"
-                fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-              />
-              <path
-                v-else
-                d="M8 3v10M4 9.5L8 13l4-3.5"
-                fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
-              />
-            </svg>
-          </span>
-          <span v-if="node.path === repoPath && incomingCommits" class="repo-incoming" :title="i18n.settings.incomingCommits">↓{{ incomingCommits }}</span>
-          <span v-if="backgroundFetchErrors.has(node.path)" class="repo-fetch-error" :title="i18n.settings.backgroundFetchFailed">!</span>
-          <!-- Число изменений рабочей копии — известно только для открытого репозитория -->
-          <span
-            v-if="isActiveRepo(node) && changesCount"
-            class="changes-count"
-            :title="i18n.sidebar.changesCount.replace('{n}', String(changesCount))"
-          >{{ changesCount }}</span>
-          <span v-if="node.hasChanges" class="changes-dot" />
+            <span class="node-name">{{ node.name }}</span>
+            <!-- Скобки вокруг ветки рисует CSS (::before/::after), скин может их убрать -->
+            <span v-if="node.branch" class="repo-branch">{{ node.branch }}</span>
+            <span
+              v-if="netOp(node.path)"
+              class="net-op"
+              :class="netOp(node.path)!.kind"
+              :title="netOp(node.path)!.label"
+            >
+              <svg class="spin" width="12" height="12" viewBox="0 0 16 16" fill="currentColor">
+                <path fill-rule="evenodd" clip-rule="evenodd" d="M8 1.5a6.5 6.5 0 1 0 6.5 6.5h-1.5a5 5 0 1 1-5-5V1.5z"/>
+              </svg>
+              <svg class="dir" width="10" height="10" viewBox="0 0 16 16">
+                <path
+                  v-if="netOp(node.path)!.kind === 'push'"
+                  d="M8 13V3M4 6.5L8 3l4 3.5"
+                  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                />
+                <path
+                  v-else
+                  d="M8 3v10M4 9.5L8 13l4-3.5"
+                  fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"
+                />
+              </svg>
+            </span>
+            <span v-if="node.path === repoPath && incomingCommits" class="repo-incoming" :title="i18n.settings.incomingCommits">↓{{ incomingCommits }}</span>
+            <span v-if="backgroundFetchErrors.has(node.path)" class="repo-fetch-error" :title="i18n.settings.backgroundFetchFailed">!</span>
+            <!-- Число изменений рабочей копии — известно только для открытого репозитория -->
+            <span
+              v-if="isActiveRepo(node) && changesCount"
+              class="changes-count"
+              :title="i18n.sidebar.changesCount.replace('{n}', String(changesCount))"
+            >{{ changesCount }}</span>
+            <span v-if="node.hasChanges" class="changes-dot" />
+          </template>
         </div>
       </template>
     </div>
@@ -745,14 +814,16 @@ defineExpose({
       >
         <div v-if="ctxTargetName" class="ctx-header ctx-header--name">{{ ctxTargetName }}</div>
         <button class="ctx-item" @click="addRepository">{{ i18n.repos.addRepository }}</button>
+        <button class="ctx-item" @click="addMail">{{ i18n.mail.add }}</button>
         <button class="ctx-item" @click="cloneRepository">{{ i18n.repos.cloneRepository }}</button>
         <button class="ctx-item" @click="addGroup">{{ i18n.repos.addGroup }}</button>
         <button v-if="ctxTargetId" class="ctx-item" @click="renameNode">{{ i18n.repos.rename }}</button>
         <div v-if="ctxTargetId" class="ctx-separator" />
-        <button v-if="ctxTargetId" class="ctx-item ctx-danger" @click="deleteNode">{{ i18n.repos.delete }}</button>
+        <button v-if="ctxTargetId" class="ctx-item ctx-danger" @click="deleteNode">{{ ctxNode?.type === 'email' ? i18n.mail.remove : i18n.repos.delete }}</button>
       </div>
       <div v-if="ctxMenu" class="ctx-backdrop" @click="closeCtxMenu" @contextmenu.prevent="closeCtxMenu" />
 
+      <MailDialog v-if="mailDialog" ref="emailDialog" @close="closeMailDialog" @connected="connected" />
       <AddGroupDialog
         v-if="showAddGroupDialog"
         @close="showAddGroupDialog = false"
@@ -774,7 +845,7 @@ defineExpose({
       <RenameNodeDialog
         v-if="showRenameDialog && renameTargetId"
         :old-name="findNode(tree, renameTargetId)?.name || ''"
-        :node-type="findNode(tree, renameTargetId)?.type === 'repo' ? 'repo' : 'folder'"
+        :node-type="findNode(tree, renameTargetId)?.type === 'folder' ? 'folder' : 'repo'"
         @close="showRenameDialog = false"
         @confirm="confirmRename"
       />
@@ -933,6 +1004,15 @@ defineExpose({
   display: none;
 }
 
+.repos-head-add {
+  display:inline-flex; margin-left:auto; padding:3px; color:var(--text-secondary);
+}
+.repos-head-add:hover { background:var(--bg-hover); color:var(--text-primary); }
+.mail-icon { color:var(--blue); flex:none; }
+.mail-count {
+  margin-left:auto; padding:1px 5px; background:var(--statusbar-bg); color:var(--statusbar-fg);
+  border-radius:var(--radius); font-size:var(--font-size-xs);
+}
 .repo-incoming,
 .repo-fetch-error {
   color: var(--text-muted);

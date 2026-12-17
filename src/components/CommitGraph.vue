@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activeMail, mailDialog } from "@/composables/useMail";
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useLog } from "@/composables/useLog";
 import { logError } from "@/composables/useProgress";
@@ -376,6 +377,7 @@ function isEditableTarget(el: EventTarget | null): boolean {
 }
 
 function onGlobalKeyDown(e: KeyboardEvent): void {
+  if (activeMail.value || mailDialog.value) return;
   if (isEditableTarget(e.target)) return;
   // Не выполнять деструктивные хоткеи (cherry-pick/revert), пока поверх графа
   // открыт любой модальный диалог — правило «хоткеи только для верхнего окна».
@@ -443,7 +445,17 @@ onUnmounted(() => {
   infiniteIO = null;
 });
 
-defineExpose({ focus: () => graphBodyRef.value?.focus() });
+function reveal(oid: string) {
+  graphFilter.value = "";
+  rangeAnchor.value = oid;
+  selectedOids.value = [oid];
+  selectedCommit.value = oid;
+  requestAnimationFrame(() => {
+    graphBodyRef.value?.querySelector(".graph-row.selected")?.scrollIntoView({ block: "nearest" });
+  });
+}
+
+defineExpose({ focus: () => graphBodyRef.value?.focus(), reveal });
 
 watch(selectedCommit, (oid) => {
   if (!oid || oid === "__worktree__") return;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activeMail, mailDialog } from "@/composables/useMail";
 // Командная палитра скина Focus (Ctrl+P). Фаззи-поиск по реальным данным:
 // действия (через событие action раскладки), локальные ветки (checkout),
 // коммиты (выбор в графе), файлы рабочей копии (diff).
@@ -353,6 +354,7 @@ function isPaletteHotkey(e: KeyboardEvent): boolean {
 // на случай, если фокус ушёл из палитры; изнутри палитры Esc и Ctrl+P
 // обрабатывает onKeydown (он останавливает всплытие).
 function onWindowKeydown(e: KeyboardEvent) {
+  if (activeMail.value || mailDialog.value) return;
   if (props.open) {
     if ((e.key === "Escape" || isPaletteHotkey(e)) && !isModalOpen()) {
       e.preventDefault();

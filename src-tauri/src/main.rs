@@ -5,6 +5,7 @@ mod askpass;
 mod commands;
 mod desktop_entry;
 mod git;
+mod mail;
 mod settings;
 mod shell_env;
 mod updater;
@@ -53,6 +54,8 @@ fn main() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            mail::mail_connect,
+            mail::mail_request,
             commands::get_repo_info,
             commands::get_recovery_entries,
             commands::do_undo_operation,

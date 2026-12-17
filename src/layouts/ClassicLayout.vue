@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activeMail } from "@/composables/useMail";
 // Классическая раскладка GitStream (скины Default, Fjord):
 //   Repositories / Branches | Graph | Details / Files
 //   Diff — во всю ширину снизу.
@@ -42,7 +43,8 @@ const reposEl = ref<HTMLElement | null>(null);
     <div class="resize-handle-v" @mousedown="sizes.start($event, 'sidebarWidth')" />
 
     <!-- CENTER + RIGHT -->
-    <div class="main-area">
+    <slot name="mail" />
+    <div v-show="!activeMail" class="main-area">
       <!-- TOP ROW: Graph | (Commit Details + Files) -->
       <div ref="topRowEl" class="top-row" :style="sizes.flexBox('topRowHeight')">
         <div class="graph-pane">

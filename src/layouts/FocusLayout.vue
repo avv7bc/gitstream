@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { activeMail, mailDialog } from "@/composables/useMail";
 // Раскладка скина Focus — «минимум хрома, палитра прежде всего»:
 //   рейка 52px | выдвижной навигатор (Repositories + Branches) | граф | инспектор
 //   (Details + Files); diff — лист, выезжающий снизу в центральной колонке.
@@ -213,6 +214,7 @@ function isModalOpen(): boolean {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (activeMail.value || mailDialog.value) return;
   // Ctrl+B — показать/скрыть навигатор.
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyB") {
     if (isModalOpen()) return;
@@ -240,7 +242,7 @@ const paletteOpen = ref(false);
 
 <template>
   <div class="app-body layout-focus" :class="{ 'fx-resizing': resizing }">
-    <FocusRail
+    <FocusRail v-if="!activeMail"
       :open="drawerOpen"
       :active="activeSection"
       @select="onRailSelect"
@@ -276,7 +278,8 @@ const paletteOpen = ref(false);
     />
 
     <!-- Центр: граф + лист diff -->
-    <section ref="centerEl" class="fx-center" :class="{ 'sheet-open': sheetVisible }">
+    <slot name="mail" />
+    <section v-show="!activeMail" ref="centerEl" class="fx-center" :class="{ 'sheet-open': sheetVisible }">
       <div class="fx-graph">
         <slot name="graph" />
         <Transition name="fx-peek">
@@ -321,7 +324,7 @@ const paletteOpen = ref(false);
     </section>
 
     <div
-      class="resize-handle-v fx-insp-handle"
+      v-show="!activeMail" class="resize-handle-v fx-insp-handle"
       role="separator"
       aria-orientation="vertical"
       :aria-label="t.inspectorResize"
@@ -329,7 +332,7 @@ const paletteOpen = ref(false);
     />
 
     <!-- Инспектор: детали коммита + файлы -->
-    <aside class="fx-insp" :style="{ width: sizes.px('inspectorWidth') }" :aria-label="t.inspector">
+    <aside v-show="!activeMail" class="fx-insp" :style="{ width: sizes.px('inspectorWidth') }" :aria-label="t.inspector">
       <div ref="detailsEl" class="fx-details" :style="sizes.flexBox('detailsHeight')">
         <slot name="details" />
       </div>
