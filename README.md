@@ -1,10 +1,12 @@
 # GitStream
 
-A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individual lines, and sync branches from a graphical commit history.
+GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositories by project, follow branches and tags in the commit graph, and review changes side by side. Stage individual lines, resolve conflicts, and sync with your remote from the same window.
 
 [Download an installer](https://github.com/avv7bc/gitstream/releases/latest) · [Build from source](#getting-started)
 
-![GitStream](docs/screenshot.png)
+![GitStream showing the commit graph, changed files, and a side-by-side diff of package-lock.json](docs/screenshot.png)
+
+*GitStream v2.0.4 with the [Graphite skin](#skins) in dark mode.* Select a commit in the graph to see its changed files on the right. Select a file to compare revisions below.
 
 ## Features
 
@@ -110,7 +112,7 @@ Skins change the whole look of the app — palette, fonts, panel shapes and, for
 - **Focus** — minimal chrome: icon rail with a slide-out navigator (**Ctrl+B**), diff as a bottom sheet, command palette (**Ctrl+P**) for actions, branches, commits and files
 
 ### Interface
-- Toolbar with **Repository▾**, **Local▾**, **Branch▾** dropdown menus and color-coded Pull/Fetch (greenish) / Push (reddish) buttons in the center
+- Toolbar with **Repository**, **Local**, and **Branch** menus and quick access to **Fetch**, **Pull**, and **Push**
 - **Git output** window — timestamped log of executed git commands and their errors
 - **Settings**, **Stats**, and **File Compare** (diff any two revisions of a file) dialogs
 - Branch creator tooltip when the local Git reflog records the creation
@@ -156,8 +158,6 @@ The AppImage targets Ubuntu 24.04 / Linux Mint 22 and newer (it bundles the same
 
 Install FUSE 2 if the AppImage does not start: `sudo apt install libfuse2t64`.
 
-The features above describe the `v1.2.0` source. To build that version, check out the tag before installing dependencies. [v1.2.0 source](https://github.com/avv7bc/gitstream/tree/v1.2.0)
-
 ### macOS first launch
 
 If macOS reports that it cannot verify the developer of a build you downloaded from GitHub Releases, see Apple's instructions for opening a trusted app. [Apple Support](https://support.apple.com/en-us/102445)
@@ -183,6 +183,8 @@ The included `start.sh` script checks all dependencies, installs missing ones (R
 Supports apt, dnf, pacman, zypper, and macOS. Asks for confirmation before each installation step.
 
 ### Manual setup
+
+To build a specific release, check out its tag (for example, `git checkout v2.0.4`) after `cd gitstream` and before `npm ci`.
 
 ```bash
 git clone https://github.com/avv7bc/gitstream.git
