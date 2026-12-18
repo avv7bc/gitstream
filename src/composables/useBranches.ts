@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { invoke } from "@/composables/useProgress";
+import { invoke, type InvokeOptions } from "@/composables/useProgress";
 import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, RemoteInfo, TagSyncStatus } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 import { useSettings } from "@/composables/useSettings";
@@ -17,7 +17,7 @@ export function useBranches() {
   const { repoPath } = useRepo();
   const { networkTimeoutSecs } = useSettings();
 
-  async function refresh() {
+  async function refresh(options?: InvokeOptions) {
     if (!repoPath.value) {
       // Репозиторий закрыт/удалён — сбрасываем состояние, иначе панель
       // BRANCHES сохраняет ветки/теги/stashes предыдущего репо (артефакты).
@@ -31,11 +31,11 @@ export function useBranches() {
     }
     const seq = ++refreshSeq;
     const [b, t, s, r, ru] = await Promise.all([
-      invoke<BranchInfo[]>("get_branches", { repoPath: repoPath.value }),
-      invoke<TagInfo[]>("get_tags", { repoPath: repoPath.value }),
-      invoke<StashEntry[]>("get_stashes", { repoPath: repoPath.value }),
-      invoke<string[]>("get_remotes", { repoPath: repoPath.value }),
-      invoke<RemoteInfo[]>("get_remote_urls", { repoPath: repoPath.value }),
+      invoke<BranchInfo[]>("get_branches", { repoPath: repoPath.value }, options),
+      invoke<TagInfo[]>("get_tags", { repoPath: repoPath.value }, options),
+      invoke<StashEntry[]>("get_stashes", { repoPath: repoPath.value }, options),
+      invoke<string[]>("get_remotes", { repoPath: repoPath.value }, options),
+      invoke<RemoteInfo[]>("get_remote_urls", { repoPath: repoPath.value }, options),
     ]);
     // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
     if (seq !== refreshSeq) return;

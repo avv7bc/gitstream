@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { invoke } from "@/composables/useProgress";
+import { invoke, type InvokeOptions } from "@/composables/useProgress";
 import type { CommitInfo } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 
@@ -18,7 +18,7 @@ let refreshSeq = 0;
 export function useLog() {
   const { repoPath } = useRepo();
 
-  async function refresh() {
+  async function refresh(options?: InvokeOptions) {
     if (!repoPath.value) {
       commits.value = [];
       selectedCommit.value = null;
@@ -32,7 +32,7 @@ export function useLog() {
     const data = await invoke<CommitInfo[]>("get_log", {
       repoPath: repoPath.value,
       limit: target,
-    });
+    }, options);
     // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
     if (seq !== refreshSeq) return;
     commits.value = data;

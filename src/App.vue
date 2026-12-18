@@ -507,7 +507,8 @@ async function pollTick() {
   if (pollStopped) return;
   if (repoPath.value) {
     try {
-      await Promise.all([refreshFiles(), refreshLog(), refreshBranches()]);
+      const options = { silent: true };
+      await Promise.all([refreshFiles(options), refreshLog(options), refreshBranches(options)]);
     } catch {
       /* фоновый поллинг не должен ломать UI */
     }

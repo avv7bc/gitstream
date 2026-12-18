@@ -1,5 +1,5 @@
 import { ref } from "vue";
-import { invoke } from "@/composables/useProgress";
+import { invoke, type InvokeOptions } from "@/composables/useProgress";
 import type { FileDiff, FileStatus, LineOp, LineHunkSelection } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 import { useDiff } from "@/composables/useDiff";
@@ -25,7 +25,7 @@ let refreshSeq = 0;
 export function useFiles() {
   const { repoPath } = useRepo();
 
-  async function refresh() {
+  async function refresh(options?: InvokeOptions) {
     if (!repoPath.value) {
       files.value = [];
       allPaths.value = [];
@@ -35,14 +35,14 @@ export function useFiles() {
     }
     const { filesShowAll } = useSettings();
     const seq = ++refreshSeq;
-    const data = await invoke<FileStatus[]>("get_status", { repoPath: repoPath.value });
+    const data = await invoke<FileStatus[]>("get_status", { repoPath: repoPath.value }, options);
     // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
     if (seq !== refreshSeq) return;
     files.value = data;
     // Полный список файлов нужен только для "Show all files" (вся структура
     // рабочей копии). Без него дерево показывает только папки с изменениями.
     if (filesShowAll.value) {
-      const all = await invoke<string[]>("list_all_files", { repoPath: repoPath.value });
+      const all = await invoke<string[]>("list_all_files", { repoPath: repoPath.value }, options);
       if (seq !== refreshSeq) return;
       allPaths.value = all;
     } else {

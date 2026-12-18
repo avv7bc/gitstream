@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
+import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 
 // Модуль при импорте подписывается на события Tauri — в тестах это заглушки.
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn(() => Promise.resolve(() => {})) }));
@@ -12,6 +13,9 @@ import {
   logErrorCount,
   clearLog,
   logOpen,
+  invoke,
+  isWorking,
+  progressLabel,
 } from "./useProgress";
 
 describe("лог Git output", () => {
@@ -44,4 +48,36 @@ describe("лог Git output", () => {
     clearLog();
     expect(logErrorCount.value).toBe(0);
   });
+});
+
+it("keeps slow background reads out of the status bar during a foreground operation", async () => {
+  vi.useFakeTimers();
+  try {
+    let finishRead!: (value: string[]) => void;
+    let finishStage!: () => void;
+    vi.mocked(tauriInvoke)
+      .mockImplementationOnce(() => new Promise((resolve) => { finishRead = resolve; }))
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { finishStage = resolve; }));
+
+    const args = { repoPath: "/repo" };
+    const read = invoke<string[]>("get_status", args, { silent: true });
+    vi.advanceTimersByTime(200);
+    expect(tauriInvoke).toHaveBeenCalledWith("get_status", args);
+    expect(isWorking.value).toBe(false);
+    expect(progressLabel.value).toBe("");
+
+    const stage = invoke("stage_files", { ...args, files: ["README.md"] });
+    vi.advanceTimersByTime(200);
+    expect(progressLabel.value).toBe("Stage…");
+
+    finishStage();
+    await stage;
+    expect(isWorking.value).toBe(false);
+    expect(progressLabel.value).toBe("");
+
+    finishRead(["README.md"]);
+    await expect(read).resolves.toEqual(["README.md"]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

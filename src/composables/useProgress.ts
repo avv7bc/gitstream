@@ -217,10 +217,17 @@ export const repoNetworkOps = computed(() => {
   return map;
 });
 
+export interface InvokeOptions {
+  silent?: boolean;
+}
+
 export async function invoke<T>(
   cmd: string,
   args?: Record<string, unknown>,
+  options?: InvokeOptions,
 ): Promise<T> {
+  if (options?.silent) return tauriInvoke<T>(cmd, args);
+
   const id = ++seq;
   const builder = COMMAND_LABEL_BUILDERS[cmd];
   const label = builder ? builder(args) : FALLBACK_LABEL;
