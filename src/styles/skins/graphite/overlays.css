@@ -1159,7 +1159,6 @@
   color: var(--text-secondary);
   font-size: 12px;
 }
-:root[data-skin="graphite"] .modal-overlay .vs-setting-note,
 :root[data-skin="graphite"] .modal-overlay .vs-empty {
   color: var(--text-muted);
   font-size: 12px;

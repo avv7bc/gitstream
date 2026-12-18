@@ -688,7 +688,6 @@
 :root[data-skin="focus"] .modal-overlay .vs-setting-desc {
   color: var(--text-secondary);
 }
-:root[data-skin="focus"] .modal-overlay .vs-setting-note,
 :root[data-skin="focus"] .modal-overlay .vs-empty {
   color: var(--text-muted);
 }

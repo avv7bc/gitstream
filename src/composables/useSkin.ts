@@ -33,7 +33,7 @@ function writeStorage(key: string, value: string) {
   }
 }
 
-function isVariantMode(v: unknown): v is SkinVariantMode {
+export function isVariantMode(v: unknown): v is SkinVariantMode {
   return v === "system" || v === "light" || v === "dark";
 }
 
@@ -80,31 +80,23 @@ const resolvedVariant = computed<"light" | "dark">(() => {
 const layout = computed<SkinLayout>(() => getSkin(skin.value).layout);
 const isDefaultSkin = computed(() => skin.value === DEFAULT_SKIN);
 
-function apply() {
-  const root = document.documentElement;
-  root.setAttribute("data-skin", skin.value);
-  root.setAttribute("data-skin-variant", resolvedVariant.value);
-}
-
-apply();
+document.documentElement.setAttribute("data-skin", skin.value);
 
 watch(skin, (id) => {
   if (!override.skin) writeStorage(SKIN_KEY, id);
   // У каждого скина свой запомненный вариант.
   variantMode.value = loadVariant(id);
-  apply();
+  document.documentElement.setAttribute("data-skin", id);
 });
 
 watch(variantMode, (v) => {
   if (!(override.variant && override.skin === skin.value)) {
     writeStorage(VARIANT_KEY_PREFIX + skin.value, v);
   }
-  apply();
 });
 
 mediaQuery.addEventListener("change", (e) => {
   systemDark.value = e.matches;
-  apply();
 });
 
 export function useSkin() {

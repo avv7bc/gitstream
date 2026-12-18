@@ -100,7 +100,7 @@ A desktop Git client for Linux, macOS, and Windows. Review diffs, stage individu
 - **Esc** — close only the topmost dialog/window
 
 ### Skins
-Skins change the whole look of the app — palette, fonts, panel shapes and, for Focus, the panel layout. Pick one in **Settings → Appearance: Skin**; every skin except Default has its own light and dark variant (or follows the OS).
+Skins change the whole look of the app — palette, fonts, panel shapes and, for Focus, the panel layout. In **Settings → Appearance**, pick a skin and set **Color Theme** to Light, Dark or Follow OS. Default offers additional color themes in the same menu.
 
 ![GitStream skins](docs/skins.jpg)
 

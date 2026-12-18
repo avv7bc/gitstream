@@ -144,7 +144,7 @@
   --bg-active: #233250;
   --bg-tooltip: #20242c;
 
-  --text-primary: #e4e7ec;
+  --text-primary: #d7dbe2;
   --text-secondary: #a9b0bc;
   --text-muted: #7d8594;
 
@@ -188,9 +188,9 @@
 :root[data-skin="graphite"][data-skin-variant="light"] {
   color-scheme: light;
 
-  --gr-app: #fbfbfc;
-  --gr-panel: #f3f4f6;
-  --gr-raised: #ffffff;
+  --gr-app: #f3f5f8;
+  --gr-panel: #edf0f3;
+  --gr-raised: #f8f9fb;
   --gr-hover: #e8eaee;
   --gr-sel: #dbe6fa;
   --gr-line: #d3d8df;
@@ -243,13 +243,13 @@
   --gr-shadow-pop: 0 10px 28px rgba(20, 28, 40, 0.16), 0 0 0 1px rgba(20, 28, 40, 0.06);
   --gr-shadow-dialog: 0 18px 54px rgba(20, 28, 40, 0.22);
 
-  --bg-primary: #fbfbfc;
-  --bg-secondary: #f3f4f6;
-  --bg-tertiary: #ffffff;
-  --bg-surface: #ffffff;
+  --bg-primary: var(--gr-app);
+  --bg-secondary: var(--gr-panel);
+  --bg-tertiary: var(--gr-raised);
+  --bg-surface: var(--gr-raised);
   --bg-hover: #e8eaee;
   --bg-active: #dbe6fa;
-  --bg-tooltip: #ffffff;
+  --bg-tooltip: var(--gr-raised);
 
   --text-primary: #1b1f27;
   --text-secondary: #4a5361;
@@ -278,7 +278,7 @@
   --diff-word-added-bg: rgba(30, 138, 90, 0.26);
   --diff-word-removed-bg: rgba(200, 52, 63, 0.24);
 
-  --statusbar-bg: #f3f4f6;
+  --statusbar-bg: var(--gr-panel);
   --statusbar-fg: #2c333e;
   --statusbar-fg-muted: #4a5361;
   --statusbar-hover: #e8eaee;

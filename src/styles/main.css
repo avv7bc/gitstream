@@ -28,6 +28,14 @@
   --lane-6: var(--yellow);
 }
 
+:root[data-skin="default"][data-skin-variant="light"] {
+  color-scheme: light;
+}
+
+:root[data-skin="default"][data-skin-variant="dark"] {
+  color-scheme: dark;
+}
+
 /* LIGHT theme — refreshed for readability (GitHub Light / VSCode Light Modern).
    Иерархия панелей: белый холст → холодновато-серые сайдбары → чуть темнее
    заголовки/тулбары. Контрастный текст и заметные границы. */

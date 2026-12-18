@@ -5,6 +5,7 @@ export type ThemeMode = "system" | "light" | "dark" | "material" | "materialligh
 
 const STORAGE_KEY = "gitstream-theme";
 const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
+const lightThemes = new Set<ThemeMode>(["light", "materiallight", "latte", "solarized", "githublight"]);
 
 function loadMode(): ThemeMode {
   const v = localStorage.getItem(STORAGE_KEY);
@@ -25,7 +26,9 @@ const { isDefaultSkin, resolvedVariant } = useSkin();
 // правила, завязанные на тёмную/светлую тему (например, mark.hl), совпадали.
 function apply() {
   const theme = isDefaultSkin.value ? resolve(mode.value) : resolvedVariant.value;
-  document.documentElement.setAttribute("data-theme", theme);
+  const root = document.documentElement;
+  root.setAttribute("data-theme", theme);
+  root.setAttribute("data-skin-variant", lightThemes.has(theme) ? "light" : "dark");
 }
 
 apply();

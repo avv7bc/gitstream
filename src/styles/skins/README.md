@@ -7,11 +7,9 @@
 ## Как включается
 
 - Реестр — `src/skins/registry.ts` (id, раскладка, вариант по умолчанию, превью).
-- `useSkin()` (`src/composables/useSkin.ts`) ставит на `<html>`:
-  - `data-skin="<id>"` — `default | fjord | graphite | focus`;
-  - `data-skin-variant="light|dark"` — уже разрешённый вариант (system → по ОС);
-  - `data-theme` в не-Default скинах = `light`/`dark` по варианту (цветовые
-    темы работают только в Default).
+- `useSkin()` ставит на `<html>` `data-skin="<id>"` (`default | fjord | graphite | focus`).
+- `useTheme()` ставит на `<html>` `data-skin-variant="light|dark"` и `data-theme`.
+  В Default `data-theme` хранит имя палитры, в остальных скинах — её светлый или тёмный вариант.
 - Выбор хранится в localStorage (`gitstream-skin`, `gitstream-skin-variant:<id>`).
 - В dev можно открыть `?skin=<id>&variant=<light|dark>` — переопределяет выбор
   без записи в localStorage (для превью и скриншотов).

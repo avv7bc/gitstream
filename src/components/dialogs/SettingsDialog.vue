@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
-import { useTheme } from "@/composables/useTheme";
-import { useSkin } from "@/composables/useSkin";
+import { useTheme, type ThemeMode } from "@/composables/useTheme";
+import { isVariantMode, useSkin } from "@/composables/useSkin";
 import { SKINS } from "@/skins/registry";
 import { backgroundFetchIntervals, useSettings } from "@/composables/useSettings";
 import { useI18n } from "@/composables/useI18n";
@@ -127,6 +127,14 @@ onUnmounted(() => {
 const { mode } = useTheme();
 const { skin, variantMode, isDefaultSkin } = useSkin();
 
+const colorMode = computed<ThemeMode>({
+  get: () => isDefaultSkin.value ? mode.value : variantMode.value,
+  set: (value) => {
+    if (isDefaultSkin.value) mode.value = value;
+    else if (isVariantMode(value)) variantMode.value = value;
+  },
+});
+
 const variantOptions = computed(() => [
   { value: "system" as const, label: i18n.value.settings.variantSystem },
   { value: "light" as const, label: i18n.value.settings.variantLight },
@@ -141,10 +149,7 @@ const timeoutOptions = [5, 10, 15, 20, 25, 30, 60];
 const wbFontSizes = Array.from({ length: 10 }, (_, i) => i + 11); // 11..20
 const edFontSizes = Array.from({ length: 15 }, (_, i) => i + 10); // 10..24
 
-const themes = computed(() => [
-  { value: "system" as const, label: i18n.value.settings.themeSystem },
-  { value: "light" as const, label: i18n.value.settings.themeLight },
-  { value: "dark" as const, label: i18n.value.settings.themeDark },
+const defaultThemes = computed(() => [
   { value: "material" as const, label: i18n.value.settings.themeMaterial },
   { value: "materiallight" as const, label: i18n.value.settings.themeMaterialLight },
   { value: "smartgit" as const, label: i18n.value.settings.themeSmartgit },
@@ -180,25 +185,17 @@ const settingItems = computed((): SettingItem[] => [
     description: i18n.value.settings.languageDesc,
   },
   {
+    id: "color-theme",
+    category: "appearance",
+    label: i18n.value.settings.colorThemeLabel,
+    description: i18n.value.settings.colorThemeDesc,
+  },
+  {
     id: "skin",
     category: "appearance",
     label: i18n.value.settings.skinLabel,
     description: i18n.value.settings.skinDesc,
   },
-  // В Default — цветовые темы, в остальных скинах — светлый/тёмный вариант скина.
-  ...(isDefaultSkin.value
-    ? [{
-        id: "color-theme",
-        category: "appearance",
-        label: i18n.value.settings.colorThemeLabel,
-        description: i18n.value.settings.colorThemeDesc,
-      }]
-    : [{
-        id: "skin-variant",
-        category: "appearance",
-        label: i18n.value.settings.skinVariantLabel,
-        description: i18n.value.settings.skinVariantDesc,
-      }]),
   {
     id: "workbench-font-family",
     category: "appearance",
@@ -353,6 +350,14 @@ watch(locale, () => scheduleSave());
                 <option value="en">{{ i18n.settings.langEn }}</option>
               </select>
             </div>
+            <div v-if="s.id === 'color-theme'" class="vs-setting-control">
+              <select v-model="colorMode" class="vs-select" :aria-label="s.label">
+                <option v-for="v in variantOptions" :key="v.value" :value="v.value">{{ v.label }}</option>
+                <optgroup v-if="isDefaultSkin" :label="i18n.settings.defaultThemesLabel">
+                  <option v-for="t in defaultThemes" :key="t.value" :value="t.value">{{ t.label }}</option>
+                </optgroup>
+              </select>
+            </div>
             <div v-if="s.id === 'skin'" class="vs-setting-control skin-picker" role="radiogroup" :aria-label="s.label">
               <button
                 v-for="sk in SKINS"
@@ -368,17 +373,6 @@ watch(locale, () => scheduleSave());
                 <span class="skin-name">{{ i18n.settings.skins[sk.id].name }}</span>
                 <span class="skin-desc">{{ i18n.settings.skins[sk.id].desc }}</span>
               </button>
-            </div>
-            <div v-if="s.id === 'skin-variant'" class="vs-setting-control">
-              <select v-model="variantMode" class="vs-select">
-                <option v-for="v in variantOptions" :key="v.value" :value="v.value">{{ v.label }}</option>
-              </select>
-              <div class="vs-setting-note">{{ i18n.settings.colorThemeSkinNote }}</div>
-            </div>
-            <div v-if="s.id === 'color-theme'" class="vs-setting-control">
-              <select v-model="mode" class="vs-select">
-                <option v-for="t in themes" :key="t.value" :value="t.value">{{ t.label }}</option>
-              </select>
             </div>
             <div v-if="s.id === 'workbench-font-family'" class="vs-setting-control">
               <select v-model="workbenchFontFamily" class="vs-select">
@@ -701,10 +695,5 @@ watch(locale, () => scheduleSave());
   font-size: var(--font-size-xs);
   color: var(--text-secondary);
   line-height: 1.35;
-}
-.vs-setting-note {
-  margin-top: 6px;
-  font-size: var(--font-size-xs);
-  color: var(--text-muted);
 }
 </style>
