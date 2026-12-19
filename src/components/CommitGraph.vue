@@ -710,9 +710,9 @@ function formatDate(iso: string): string {
             :key="r.name"
             :class="refClass(r)"
           >
-            <RefIcon :kind="r.kind" />
-            <span v-html="highlight(r.name, graphFilter)" />
+            <RefIcon v-if="r.kind === 'current-branch' || !worktreeForRef(r)" :kind="r.kind" />
             <WorktreeBadge :worktree="worktreeForRef(r)" />
+            <span v-html="highlight(r.name, graphFilter)" />
           </span>
           <span class="commit-message" v-html="highlight(commit.message.split('\n')[0], graphFilter)" />
         </div>
@@ -1060,6 +1060,9 @@ function formatDate(iso: string): string {
 .ref-behind {
   background: rgba(243, 139, 168, 0.2);
   color: var(--red);
+}
+.ref-label .worktree-badge {
+  color: inherit;
 }
 .ref-label .ref-icon {
   width: 11px;

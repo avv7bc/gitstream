@@ -794,6 +794,7 @@ async function confirmStashSave(payload: {
 const filter = ref("");
 const expandedSections = ref({
   local: true,
+  worktrees: true,
   remote: true,
   remotes: false,
   tags: false,
@@ -810,6 +811,17 @@ const localBranches = computed(() => {
     (b.upstream && b.upstream.toLowerCase().includes(q.value))
   );
 });
+const worktreeBranches = computed(() => branches.value.filter((branch) => branch.worktree
+  && (!q.value || branch.name.toLowerCase().includes(q.value) || branch.worktree.path.toLowerCase().includes(q.value))
+));
+
+function worktreeState(branch: BranchInfo) {
+  const t = i18n.value.branches;
+  if (branch.worktree?.dirty === true) return t.worktreeStateDirty;
+  if (branch.worktree?.dirty === false) return t.worktreeStateClean;
+  return t.worktreeStateUnknown;
+}
+
 const remoteBranches = computed(() => {
   const list = branches.value.filter((b) => b.is_remote);
   if (!q.value) return list;
@@ -1020,10 +1032,10 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
             @dblclick="handleLocalDblClick(branch)"
             @contextmenu="onBranchContextMenu($event, branch)"
           >
-            <RefIcon kind="local-branch" class="bp-icon bp-icon--branch" />
+            <WorktreeBadge v-if="branch.worktree" :worktree="branch.worktree" />
+            <RefIcon v-else kind="local-branch" class="bp-icon bp-icon--branch" />
             <span class="branch-arrow">›</span>
             <span class="branch-name" v-html="highlight(branch.name, filter)" />
-            <WorktreeBadge v-if="branch.worktree" :worktree="branch.worktree" />
             <span v-if="branch.ahead > 0" class="ahead-badge" :title="`${branch.ahead} ahead`">
               {{ branch.ahead }}
             </span>
@@ -1036,6 +1048,33 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
               :title="i18n.sidebar.localOnlyTitle"
             >{{ i18n.sidebar.localOnly }}</span>
           </div>
+        </div>
+      </div>
+
+      <div v-if="worktreeBranches.length" class="section worktrees-section">
+        <button type="button" class="section-header worktrees-header" :aria-expanded="expandedSections.worktrees"
+          @click="toggleSection('worktrees')">
+          <svg class="chevron" :class="{ expanded: expandedSections.worktrees }" width="12" height="12"
+            viewBox="0 0 12 12" aria-hidden="true">
+            <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" />
+          </svg>
+          <span class="section-title">{{ i18n.branches.worktrees }}</span>
+          <span class="section-count">{{ worktreeBranches.length }}</span>
+        </button>
+        <div v-if="expandedSections.worktrees" class="section-items">
+          <button v-for="branch in worktreeBranches" :key="branch.name" type="button" class="branch-item worktree-row"
+            :aria-current="branch.is_current ? 'true' : undefined"
+            :disabled="branch.is_current || branch.worktree?.dirty === null || openingWorktree"
+            :title="branch.worktree?.path" @click="openBranchWorktree(branch, false)">
+            <WorktreeBadge :worktree="branch.worktree" />
+            <span class="worktree-row-label">
+              <span class="branch-name">{{ branch.name }}</span>
+              <span class="worktree-row-path">{{ branch.worktree?.path }}</span>
+            </span>
+            <span class="worktree-row-state" :class="{ dirty: branch.worktree?.dirty === true }">
+              {{ worktreeState(branch) }}
+            </span>
+          </button>
         </div>
       </div>
 
@@ -1690,6 +1729,45 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
   color: var(--accent);
   font-weight: 600;
 }
+.worktrees-header {
+  width: 100%;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+}
+.worktree-row {
+  width: 100%;
+  min-height: 34px;
+  height: auto;
+  padding-block: 4px;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font-family: inherit;
+}
+.worktree-row[aria-current="true"] { background: var(--bg-surface); }
+.worktree-row:disabled { cursor: default; }
+.worktree-row-label {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+.worktree-row-path {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.worktree-row-state {
+  flex: none;
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+}
+.worktree-row-state.dirty { color: var(--yellow); }
 .branch-arrow {
   flex-shrink: 0;
   font-size: 14px;
