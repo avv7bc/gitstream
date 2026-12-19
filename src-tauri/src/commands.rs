@@ -385,6 +385,37 @@ pub fn get_stashes(repo_path: String) -> Result<Vec<StashEntry>, String> {
 }
 
 #[tauri::command]
+pub async fn get_stash_files(
+    repo_path: String,
+    oid: String,
+    mode: crate::git::stash_preview::Mode,
+    compare: Option<String>,
+) -> Result<Vec<crate::git::stash_preview::StashFile>, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::stash_preview::files(Path::new(&repo_path), &oid, mode, compare.as_deref())
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_stash_file_diff(
+    repo_path: String,
+    oid: String,
+    mode: crate::git::stash_preview::Mode,
+    compare: Option<String>,
+    file: crate::git::stash_preview::StashFile,
+) -> Result<FileDiff, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::stash_preview::file_diff(Path::new(&repo_path), &oid, mode, compare.as_deref(), &file)
+            .map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub fn get_remotes(repo_path: String) -> Result<Vec<String>, String> {
     query::remotes(Path::new(&repo_path)).map_err(|e| e.to_string())
 }

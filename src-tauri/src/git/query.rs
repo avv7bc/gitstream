@@ -1038,7 +1038,7 @@ pub fn diff_commit_file(
     Ok(diff)
 }
 
-fn parse_diff_single(diff_text: &str, fallback_path: &str) -> FileDiff {
+pub(super) fn parse_diff_single(diff_text: &str, fallback_path: &str) -> FileDiff {
     let mut hunks = Vec::new();
     let mut current_lines: Vec<DiffLine> = Vec::new();
     let mut current_header = String::new();

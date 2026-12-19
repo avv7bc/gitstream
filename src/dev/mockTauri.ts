@@ -462,6 +462,13 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       return repoStats(st(), typeof args.sinceDays === "number" ? args.sinceDays : null);
     }
 
+    case "get_stash_files":
+      return [{ path: "src/composables/useSync.ts", untracked: false }];
+    case "get_stash_file_diff": {
+      const file = (args.file as { path: string }).path;
+      const patch = workingTreeDiffText(file);
+      return patch ? parseDiff(patch, file) : emptyDiff(file);
+    }
     // --- Diff ---
     case "get_diff_file": {
       const file = String(args.file ?? "");

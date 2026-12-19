@@ -5,6 +5,7 @@ pub mod graph;
 pub mod mutation;
 pub mod pull;
 pub mod query;
+pub mod stash_preview;
 pub mod types;
 pub mod workflows;
 

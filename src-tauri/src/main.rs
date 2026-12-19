@@ -69,6 +69,8 @@ fn main() {
             commands::get_branches,
             commands::get_tags,
             commands::get_stashes,
+            commands::get_stash_files,
+            commands::get_stash_file_diff,
             commands::get_remotes,
             commands::get_remote_urls,
             commands::add_remote,

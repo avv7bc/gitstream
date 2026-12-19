@@ -729,6 +729,46 @@ mod tests {
     }
 
     #[test]
+    fn stash_preview_reads_saved_index_and_untracked_without_mutation() {
+        use crate::git::stash_preview::{files, file_diff, Mode};
+        let repo = Repo::new("stash_preview");
+        repo.write("literal[1]", "base\n");
+        repo.commit();
+        let base = repo.git(&["rev-parse", "HEAD"]);
+        repo.write("literal[1]", "staged\n");
+        repo.git(&["add", "--", "literal[1]"]);
+        repo.write("literal[1]", "working\n");
+        repo.write("новый файл", "untracked\n");
+        repo.git(&["stash", "push", "-u", "-m", "original"]);
+        let oid = repo.git(&["rev-parse", "stash@{0}"]);
+
+        repo.write("literal[1]", "later stash\n");
+        repo.git(&["stash", "push", "-m", "later"]);
+        let stashes = repo.git(&["stash", "list"]);
+        let index = fs::read(repo.0.join(".git/index")).unwrap();
+        let saved = files(&repo.0, oid.trim(), Mode::Saved, None).unwrap();
+        assert_eq!(saved.len(), 2);
+        let tracked = saved.iter().find(|f| f.path == "literal[1]").unwrap();
+        let untracked = saved.iter().find(|f| f.untracked).unwrap();
+
+        for (mode, compare, file, expected) in [
+            (Mode::Saved, None, tracked, "working"),
+            (Mode::Selected, Some(base.trim()), tracked, "working"),
+            (Mode::Head, None, tracked, "working"),
+            (Mode::Staged, None, tracked, "staged"),
+            (Mode::Unstaged, None, tracked, "working"),
+            (Mode::Saved, None, untracked, "untracked"),
+        ] {
+            let diff = file_diff(&repo.0, oid.trim(), mode, compare, file).unwrap();
+            assert!(diff.hunks[0].lines.iter().any(|line| line.content == expected));
+        }
+        assert_eq!(repo.git(&["stash", "list"]), stashes);
+        assert_eq!(fs::read(repo.0.join(".git/index")).unwrap(), index);
+        assert_eq!(repo.read("literal[1]"), "base\n");
+        assert!(!repo.0.join("новый файл").exists());
+    }
+
+    #[test]
     fn branch_worktree_status_tracks_external_changes() {
         let repo = Repo::new("worktree_status");
         repo.write("file", "base\n");
