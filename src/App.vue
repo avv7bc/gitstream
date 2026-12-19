@@ -637,6 +637,7 @@ function onLayoutAction(action: LayoutAction) {
           @create-tag="openAddTag($event)"
           @changed="refreshAll()"
           @squash="onSquash($event)"
+          @open-worktree="branchPanelRef?.openLinkedBranch($event)"
           @reword="onReword($event)"
         />
       </template>

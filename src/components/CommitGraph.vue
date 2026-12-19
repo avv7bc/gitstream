@@ -19,6 +19,7 @@ const emit = defineEmits<{
   createTag: [target: { oid: string; subject: string }];
   changed: [];
   squash: [payload: { oids: string[] }];
+  openWorktree: [branch: string];
   reword: [payload: { oid: string; message: string; isHead: boolean }];
 }>();
 
@@ -29,9 +30,19 @@ const worktreeByBranch = computed(() => new Map(
 ));
 
 function worktreeForRef(ref: RefLabel) {
-  if (ref.kind === "local-branch" || ref.kind === "current-branch") {
+  if (ref.kind === "local-branch") {
     return worktreeByBranch.value.get(ref.name);
   }
+}
+function canOpenWorktree(ref: RefLabel) {
+  const worktree = worktreeForRef(ref);
+  return !!worktree && worktree.dirty !== null;
+}
+
+function openWorktreeRef(ref: RefLabel, event: MouseEvent) {
+  if (!canOpenWorktree(ref)) return;
+  event.stopPropagation();
+  emit("openWorktree", ref.name);
 }
 const { i18n } = useI18n();
 const {
@@ -752,15 +763,19 @@ function formatDate(iso: string): string {
               :title="`${currentBranch.behind} behind`"
             >&minus;{{ currentBranch.behind }}</span>
           </template>
-          <span
+          <component
+            :is="canOpenWorktree(r) ? 'button' : 'span'"
             v-for="r in commit.refs"
-            :key="r.name"
+            :key="`${r.kind}:${r.name}`"
             :class="refClass(r)"
+            :type="canOpenWorktree(r) ? 'button' : undefined"
+            :aria-label="canOpenWorktree(r) ? `${i18n.branches.switchWorktree} — ${r.name}` : undefined"
+            @click="openWorktreeRef(r, $event)"
           >
-            <RefIcon v-if="r.kind === 'current-branch' || !worktreeForRef(r)" :kind="r.kind" />
+            <RefIcon v-if="!worktreeForRef(r)" :kind="r.kind" />
             <WorktreeBadge :worktree="worktreeForRef(r)" />
             <span v-html="highlight(r.name, graphFilter)" />
-          </span>
+          </component>
           <span class="commit-message" v-html="highlight(commit.message.split('\n')[0], graphFilter)" />
         </div>
 
@@ -1132,6 +1147,12 @@ function formatDate(iso: string): string {
   background: rgba(243, 139, 168, 0.2);
   color: var(--red);
 }
+button.ref-label {
+  border: 0;
+  cursor: pointer;
+}
+button.ref-label:hover { filter: brightness(1.13); }
+button.ref-label:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .ref-label .worktree-badge {
   color: inherit;
 }

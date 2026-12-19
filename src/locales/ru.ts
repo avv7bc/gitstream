@@ -85,6 +85,7 @@ const _ru = {
     worktreeStateClean: "Чисто",
     worktreeStateDirty: "Изменена",
     worktreeStateUnknown: "Недоступна",
+    switchWorktree: "Перейти в рабочую копию",
     worktreeStatusClean: "Чистая рабочая копия",
     worktreeDirty: "Рабочая копия с изменениями",
     worktreeUnknown: "Статус рабочей копии недоступен",

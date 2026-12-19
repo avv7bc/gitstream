@@ -156,7 +156,7 @@ function triggerRebase() {
   openIntegration(selectedIntegrationBranch(), "rebase");
 }
 
-defineExpose({ openCreateBranch, triggerCheckoutRemote, triggerMerge, triggerRebase, integrationOpen, closeIntegration });
+defineExpose({ openCreateBranch, triggerCheckoutRemote, triggerMerge, triggerRebase, integrationOpen, closeIntegration, openLinkedBranch });
 
 async function confirmCreateBranch(payload: {
   name: string;
@@ -225,6 +225,11 @@ async function handleOpenWorktreeCtx() {
   const branch = ctxBranch.value;
   closeCtxMenu();
   if (branch) await openBranchWorktree(branch, true);
+}
+
+async function openLinkedBranch(name: string) {
+  const branch = branches.value.find((candidate) => !candidate.is_remote && candidate.name === name);
+  if (branch?.worktree && branch.worktree.dirty !== null) await openBranchWorktree(branch, false);
 }
 
 async function openBranchWorktree(branch: BranchInfo, allowCreate: boolean) {
@@ -1029,7 +1034,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
             @dblclick="handleLocalDblClick(branch)"
             @contextmenu="onBranchContextMenu($event, branch)"
           >
-            <WorktreeBadge v-if="branch.worktree" :worktree="branch.worktree" />
+            <WorktreeBadge v-if="branch.worktree && !branch.is_current" :worktree="branch.worktree" />
             <RefIcon v-else kind="local-branch" class="bp-icon bp-icon--branch" />
             <span class="branch-arrow">›</span>
             <span class="branch-name" v-html="highlight(branch.name, filter)" />

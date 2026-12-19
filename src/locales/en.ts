@@ -80,6 +80,7 @@ export const en: Translations = {
     worktreeStateClean: "Clean",
     worktreeStateDirty: "Modified",
     worktreeStateUnknown: "Unavailable",
+    switchWorktree: "Switch to worktree",
     worktreeStatusClean: "Clean worktree",
     worktreeDirty: "Worktree with changes",
     worktreeUnknown: "Worktree status unavailable",
