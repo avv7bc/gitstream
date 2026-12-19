@@ -3,7 +3,7 @@ import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useLog } from "@/composables/useLog";
 import { invoke } from "@/composables/useProgress";
-import type { FileDiff, StashEntry } from "@/types";
+import type { FileDiff, StashEntry, StashPreviewMode } from "@/types";
 
 interface StashFile {
   path: string;
@@ -16,7 +16,7 @@ const { i18n } = useI18n();
 const t = computed(() => i18n.value.stashPreview);
 const { selectedCommit } = useLog();
 const compare = selectedCommit.value === "__worktree__" ? null : selectedCommit.value;
-const mode = ref<"saved" | "staged" | "unstaged" | "head" | "selected">("saved");
+const mode = defineModel<StashPreviewMode>("mode", { required: true });
 const workspace = ref<HTMLElement | null>(null);
 const search = ref("");
 const shownStashes = computed(() => {

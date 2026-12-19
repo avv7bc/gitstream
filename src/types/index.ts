@@ -101,6 +101,8 @@ export interface TagSyncStatus {
   status: TagSyncState;
 }
 
+export type StashPreviewMode = "saved" | "staged" | "unstaged" | "head" | "selected";
+
 export interface StashEntry {
   index: number;
   oid: string;

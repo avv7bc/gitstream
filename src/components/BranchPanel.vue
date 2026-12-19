@@ -4,6 +4,7 @@ import { useBranches } from "@/composables/useBranches";
 import { useRemote, isRejectedNeedsFetch } from "@/composables/useRemote";
 import { invoke, logError } from "@/composables/useProgress";
 import { useRepo } from "@/composables/useRepo";
+import { useLog } from "@/composables/useLog";
 import { open } from "@tauri-apps/plugin-dialog";
 import { showToast } from "@/composables/useToast";
 import { highlight } from "@/utils/highlight";
@@ -16,7 +17,7 @@ import RemoteDialog from "@/components/dialogs/RemoteDialog.vue";
 import SetUpstreamDialog from "@/components/dialogs/SetUpstreamDialog.vue";
 import RefIcon from "@/components/RefIcon.vue";
 import WorktreeBadge from "@/components/WorktreeBadge.vue";
-import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, RemoteInfo, TagSyncState } from "@/types";
+import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, StashPreviewMode, RemoteInfo, TagSyncState } from "@/types";
 import { useI18n } from "@/composables/useI18n";
 const { i18n } = useI18n();
 
@@ -34,7 +35,7 @@ const emit = defineEmits<{
   createTag: [];
   worktreeCreated: [path: string];
   worktreeRemoved: [path: string];
-  stashPreview: [stash: StashEntry];
+  stashPreview: [stash: StashEntry, mode: StashPreviewMode];
 }>();
 const { repoPath, repoInfo } = useRepo();
 
@@ -690,9 +691,12 @@ async function confirmDeleteRemote() {
 }
 
 // --- Stash context menu ---
-function openStashPreview(stash: StashEntry | null) {
+const { selectedCommit } = useLog();
+const canCompareStashWithCommit = computed(() => !!selectedCommit.value && selectedCommit.value !== "__worktree__");
+
+function openStashPreview(stash: StashEntry | null, mode: StashPreviewMode = "saved") {
   closeStashCtxMenu();
-  if (stash) emit("stashPreview", stash);
+  if (stash) emit("stashPreview", stash, mode);
 }
 
 const stashCtxMenu = ref<{ x: number; y: number } | null>(null);
@@ -1543,6 +1547,11 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
       >
         <div v-if="stashCtxHeader" class="ctx-header ctx-header--name">{{ stashCtxHeader }}</div>
         <button class="ctx-item" @click="openStashPreview(ctxStash)">{{ i18n.stashPreview.title }}</button>
+        <button class="ctx-item" @click="openStashPreview(ctxStash, 'head')">{{ i18n.stashPreview.head }}</button>
+        <button class="ctx-item" :disabled="!canCompareStashWithCommit" @click="openStashPreview(ctxStash, 'selected')">
+          {{ i18n.stashPreview.selected }}
+        </button>
+        <div class="ctx-separator" />
         <button class="ctx-item" @click="handleStashApplyCtx">{{ i18n.branches.apply }}</button>
         <button class="ctx-item" @click="handleStashPopCtx">{{ i18n.branches.pop }}</button>
         <button class="ctx-item" @click="handlePopWithIndex">{{ i18n.branches.popWithIndex }}</button>

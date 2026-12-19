@@ -37,7 +37,7 @@ import StashSaveDialog from "./components/dialogs/StashSaveDialog.vue";
 import RecoveryDialog from "./components/dialogs/RecoveryDialog.vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useUpdate } from "@/composables/useUpdate";
-import type { CommitInfo, StashEntry } from "@/types";
+import type { CommitInfo, StashEntry, StashPreviewMode } from "@/types";
 import { useFileCompare } from "@/composables/useFileCompare";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
@@ -71,10 +71,12 @@ const { toasts, dismissToast } = useToasts();
 const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
 
 const previewStash = ref<StashEntry | null>(null);
+const stashPreviewMode = ref<StashPreviewMode>("saved");
 watch(repoPath, () => { previewStash.value = null; });
 
-function showStashPreview(stash: StashEntry) {
+function showStashPreview(stash: StashEntry, mode: StashPreviewMode) {
   if (!previewStash.value) selectedFile.value = null;
+  stashPreviewMode.value = mode;
   previewStash.value = stash;
 }
 
@@ -626,7 +628,7 @@ function onLayoutAction(action: LayoutAction) {
         />
       </template>
       <template v-if="previewStash && repoPath" #workspace>
-        <StashPreview :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
+        <StashPreview v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
           @select="previewStash = $event" @close="previewStash = null" />
       </template>
       <template #graph>
