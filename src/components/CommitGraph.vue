@@ -45,14 +45,21 @@ function openWorktreeRef(ref: RefLabel, event: MouseEvent) {
   emit("openWorktree", ref.name);
 }
 const { i18n } = useI18n();
+const selectedOids = ref<string[]>([]);
+const overlapSelection = computed(() => {
+  const oid = selectedCommit.value;
+  if (!oid || oid === "__worktree__") return [];
+  return selectedOids.value.includes(oid) ? selectedOids.value : [oid];
+});
 const {
   enabled: overlapEnabled,
   pinned: overlapPinned,
-  anchor: overlapAnchor,
+  focus: overlapFocus,
   pending: overlapPending,
   error: overlapError,
   overlaps,
-} = useCommitOverlap();
+} = useCommitOverlap(overlapSelection);
+const overlapFocused = computed(() => new Set(overlapFocus.value));
 
 function overlapTooltip(oid: string) {
   const match = overlaps.value.get(oid);
@@ -66,7 +73,8 @@ function overlapTooltip(oid: string) {
 
 function toggleOverlapPin(oid: string) {
   overlapEnabled.value = true;
-  overlapPinned.value = overlapPinned.value === oid ? null : oid;
+  overlapPinned.value = overlapPinned.value.includes(oid) ? []
+    : overlapSelection.value.includes(oid) ? [...overlapSelection.value] : [oid];
 }
 
 function pinOverlap() {
@@ -77,7 +85,7 @@ function pinOverlap() {
 
 function toggleOverlap() {
   overlapEnabled.value = !overlapEnabled.value;
-  if (!overlapEnabled.value) overlapPinned.value = null;
+  if (!overlapEnabled.value) overlapPinned.value = [];
 }
 
 const currentBranch = computed(() => branches.value.find((b) => b.is_current));
@@ -190,6 +198,7 @@ const { files } = useFiles();
 const { repoPath } = useRepo();
 watch(repoPath, () => {
   graphMaxColSeen.value = 0;
+  selectedOids.value = [];
 });
 
 const graphFilter = ref("");
@@ -202,7 +211,6 @@ const repoName = computed(() => {
 
 // Range selection
 const rangeAnchor = ref<string | null>(null);
-const selectedOids = ref<string[]>([]);
 
 const headOid = computed(() => filteredCommits.value[0]?.oid ?? null);
 const rangeIncludesHead = computed(() =>
@@ -725,15 +733,15 @@ function formatDate(iso: string): string {
 
         <span v-if="overlapEnabled" class="overlap-col">
           <button type="button" class="overlap-cell"
-            :class="[overlaps.get(commit.oid)?.kind, { reference: commit.oid === overlapAnchor }]"
-            :aria-pressed="overlapPinned === commit.oid"
-            :aria-label="overlapPinned === commit.oid ? i18n.commitOverlap.clear : i18n.commitOverlap.pin"
-            v-tooltip="commit.oid === overlapAnchor
-              ? (overlapPinned ? i18n.commitOverlap.clear : i18n.commitOverlap.pin)
+            :class="[overlaps.get(commit.oid)?.kind, { reference: overlapFocused.has(commit.oid) }]"
+            :aria-pressed="overlapPinned.includes(commit.oid)"
+            :aria-label="overlapPinned.includes(commit.oid) ? i18n.commitOverlap.clear : i18n.commitOverlap.pin"
+            v-tooltip="overlapFocused.has(commit.oid)
+              ? (overlapPinned.length ? i18n.commitOverlap.clear : i18n.commitOverlap.pin)
               : (overlapTooltip(commit.oid) || i18n.commitOverlap.pin)"
             @mousedown.stop @click.stop="toggleOverlapPin(commit.oid)" @keydown.stop>
-            <svg v-if="commit.oid === overlapAnchor" width="14" height="14" viewBox="0 0 16 16"
-              aria-hidden="true" :fill="overlapPinned ? 'currentColor' : 'none'" stroke="currentColor"
+            <svg v-if="overlapFocused.has(commit.oid)" width="14" height="14" viewBox="0 0 16 16"
+              aria-hidden="true" :fill="overlapPinned.length ? 'currentColor' : 'none'" stroke="currentColor"
               stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
               <path d="m9 2 5 5-2.2.4-2.5 2.5-.2 2.3-5.3-5.3 2.3-.2 2.5-2.5L9 2ZM6.4 9.6l-3.8 3.8" />
             </svg>

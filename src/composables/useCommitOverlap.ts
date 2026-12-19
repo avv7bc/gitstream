@@ -1,16 +1,16 @@
-import { computed, ref, shallowRef, watch } from "vue";
+import { computed, ref, shallowRef, watch, type Ref } from "vue";
 import { useRepo } from "@/composables/useRepo";
 import { useLog } from "@/composables/useLog";
 import { invoke } from "@/composables/useProgress";
 
-export function useCommitOverlap() {
+export function useCommitOverlap(selection: Readonly<Ref<string[]>>) {
   const { repoPath, repoInfo } = useRepo();
-  const { commits, selectedCommit } = useLog();
+  const { commits } = useLog();
   const enabled = ref(false);
-  const pinned = ref<string | null>(null);
-  const anchor = computed(() => {
-    if (!enabled.value) return null;
-    return pinned.value ?? (selectedCommit.value === "__worktree__" ? null : selectedCommit.value);
+  const pinned = ref<string[]>([]);
+  const focus = computed(() => {
+    if (!enabled.value) return [];
+    return pinned.value.length ? pinned.value : selection.value;
   });
   const paths = shallowRef(new Map<string, Set<string>>());
   const pending = ref(false);
@@ -18,15 +18,15 @@ export function useCommitOverlap() {
 
   watch(repoPath, () => {
     enabled.value = false;
-    pinned.value = null;
+    pinned.value = [];
     paths.value = new Map();
     error.value = "";
   }, { flush: "sync" });
 
-  watch(() => repoInfo.value?.current_branch, () => { pinned.value = null; });
+  watch(() => repoInfo.value?.current_branch, () => { pinned.value = []; });
 
-  const requested = computed(() => anchor.value
-    ? [anchor.value, ...commits.value.map((commit) => commit.oid)].join(" ")
+  const requested = computed(() => focus.value.length
+    ? [...focus.value, ...commits.value.map((commit) => commit.oid)].join(" ")
     : "");
 
   watch([repoPath, requested], async ([path, request], _, onCleanup) => {
@@ -59,12 +59,18 @@ export function useCommitOverlap() {
   });
 
   const overlaps = computed(() => {
-    const base = anchor.value && paths.value.get(anchor.value);
     const results = new Map<string, { files: string[]; total: number; kind: "same" | "subset" | "superset" | "partial" | "none" }>();
-    if (!base) return results;
+    if (!focus.value.length) return results;
+    const base = new Set<string>();
+    const focused = new Set(focus.value);
+    for (const oid of focused) {
+      const files = paths.value.get(oid);
+      if (!files) return results;
+      for (const file of files) base.add(file);
+    }
     for (const oid of requested.value.split(" ")) {
       const current = paths.value.get(oid);
-      if (!current || oid === anchor.value) continue;
+      if (!current || focused.has(oid)) continue;
       const files = [...current].filter((path) => base.has(path));
       const kind = !files.length ? "none"
         : files.length === current.size && files.length === base.size ? "same"
@@ -76,5 +82,5 @@ export function useCommitOverlap() {
     return results;
   });
 
-  return { enabled, pinned, anchor, pending, error, overlaps };
+  return { enabled, pinned, focus, pending, error, overlaps };
 }
