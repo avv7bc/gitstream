@@ -764,7 +764,7 @@ mod tests {
         repo.write("second\nline", "text\n");
         repo.commit();
         let oid = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
-        let paths = crate::git::overlap::commit_paths(&repo.0, &[oid.clone()]).unwrap();
+        let paths = crate::git::overlap::commit_paths(&repo.0, std::slice::from_ref(&oid)).unwrap();
         assert_eq!(paths[&oid], ["\nfirst", "second\nline"]);
     }
 
