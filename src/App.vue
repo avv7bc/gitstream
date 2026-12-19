@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import AppToolbar from "./components/AppToolbar.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
+import StashPreview from "./components/StashPreview.vue";
 import CommitGraph from "./components/CommitGraph.vue";
 import CommitDetails from "./components/CommitDetails.vue";
 import FileList from "./components/FileList.vue";
@@ -36,7 +37,7 @@ import StashSaveDialog from "./components/dialogs/StashSaveDialog.vue";
 import RecoveryDialog from "./components/dialogs/RecoveryDialog.vue";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useUpdate } from "@/composables/useUpdate";
-import type { CommitInfo } from "@/types";
+import type { CommitInfo, StashEntry } from "@/types";
 import { useFileCompare } from "@/composables/useFileCompare";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
@@ -56,7 +57,7 @@ import { LAYOUTS, type LayoutAction } from "@/layouts";
 
 const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo } = useRepo();
 const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
-const { refresh: refreshBranches, createTag, stashSave, branches, remotes } = useBranches();
+const { refresh: refreshBranches, createTag, stashSave, stashes, branches, remotes } = useBranches();
 const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit } = useLog();
 const { clearDiff } = useDiff();
 const { pull, push, fetchRemote, fetchAll, fetchInBackground } = useRemote();
@@ -68,6 +69,14 @@ const { notice: pullNotice } = usePullNotice();
 const { situation } = useSync();
 const { toasts, dismissToast } = useToasts();
 const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
+
+const previewStash = ref<StashEntry | null>(null);
+watch(repoPath, () => { previewStash.value = null; });
+
+function showStashPreview(stash: StashEntry) {
+  if (!previewStash.value) selectedFile.value = null;
+  previewStash.value = stash;
+}
 
 const selectedFileStatus = computed(() =>
   files.value.find((f) => f.path === selectedFile.value) ?? null,
@@ -445,6 +454,10 @@ function onEscapeCapture(e: KeyboardEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (e.key === "Escape" && previewStash.value && !authPrompt.value) {
+    previewStash.value = null;
+    return;
+  }
   if (e.altKey && e.key === "PageDown") {
     e.preventDefault();
     if (repoPath.value) openPullDialog();
@@ -609,7 +622,12 @@ function onLayoutAction(action: LayoutAction) {
           @create-tag="openAddTag(null)"
           @worktree-created="repositoriesPanelRef?.registerAndOpenWorktree($event)"
           @worktree-removed="repositoriesPanelRef?.unregisterWorktree($event)"
+          @stash-preview="showStashPreview"
         />
+      </template>
+      <template v-if="previewStash && repoPath" #workspace>
+        <StashPreview :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
+          @select="previewStash = $event" @close="previewStash = null" />
       </template>
       <template #graph>
         <CommitGraph

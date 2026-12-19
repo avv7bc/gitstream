@@ -11,7 +11,6 @@ import ConfirmDialog from "@/components/dialogs/ConfirmDialog.vue";
 import ConflictPreview from "@/components/ConflictPreview.vue";
 import RenameBranchDialog from "@/components/dialogs/RenameBranchDialog.vue";
 import StashSaveDialog from "@/components/dialogs/StashSaveDialog.vue";
-import StashPreviewDialog from "@/components/dialogs/StashPreviewDialog.vue";
 import CreateBranchDialog from "@/components/dialogs/CreateBranchDialog.vue";
 import RemoteDialog from "@/components/dialogs/RemoteDialog.vue";
 import SetUpstreamDialog from "@/components/dialogs/SetUpstreamDialog.vue";
@@ -35,6 +34,7 @@ const emit = defineEmits<{
   createTag: [];
   worktreeCreated: [path: string];
   worktreeRemoved: [path: string];
+  stashPreview: [stash: StashEntry];
 }>();
 const { repoPath, repoInfo } = useRepo();
 
@@ -685,12 +685,9 @@ async function confirmDeleteRemote() {
 }
 
 // --- Stash context menu ---
-const previewStash = ref<StashEntry | null>(null);
-watch(repoPath, () => { previewStash.value = null; });
-
 function openStashPreview(stash: StashEntry | null) {
   closeStashCtxMenu();
-  previewStash.value = stash;
+  if (stash) emit("stashPreview", stash);
 }
 
 const stashCtxMenu = ref<{ x: number; y: number } | null>(null);
@@ -1228,7 +1225,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
             class="branch-item stash-item"
             :class="{ selected: selectedKeys.has(`stash:${stash.index}`) }"
             @mousedown="selectItem(`stash:${stash.index}`, $event)"
-            @dblclick="openStashPreview(stash)"
+            @click.exact="openStashPreview(stash)"
             @contextmenu="onStashContextMenu($event, stash)"
           >
             <RefIcon kind="stash" class="bp-icon bp-icon--stash" />
@@ -1561,14 +1558,6 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
         danger
         @close="showDropStashConfirm = false; targetStash = null"
         @confirm="confirmDropStash"
-      />
-
-      <StashPreviewDialog
-        v-if="previewStash && repoPath"
-        :key="previewStash.oid"
-        :repo-path="repoPath"
-        :stash="previewStash"
-        @close="previewStash = null"
       />
 
       <StashSaveDialog

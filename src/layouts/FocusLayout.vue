@@ -275,6 +275,10 @@ const paletteOpen = ref(false);
       @mousedown="startResize($event, 'drawerWidth')"
     />
 
+    <div v-if="$slots.workspace" class="fx-workspace">
+      <slot name="workspace" />
+    </div>
+    <template v-else>
     <!-- Центр: граф + лист diff -->
     <section ref="centerEl" class="fx-center" :class="{ 'sheet-open': sheetVisible }">
       <div class="fx-graph">
@@ -343,6 +347,8 @@ const paletteOpen = ref(false);
         <slot name="files" />
       </div>
     </aside>
+
+    </template>
 
     <CommandPalette
       ref="paletteRef"
@@ -415,6 +421,13 @@ const paletteOpen = ref(false);
 }
 
 /* --- Центр --- */
+.fx-workspace {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
 .fx-center {
   flex: 1;
   min-width: 0;

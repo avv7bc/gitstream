@@ -42,7 +42,10 @@ const reposEl = ref<HTMLElement | null>(null);
     <div class="resize-handle-v" @mousedown="sizes.start($event, 'sidebarWidth')" />
 
     <!-- CENTER + RIGHT -->
-    <div class="main-area">
+    <div v-if="$slots.workspace" class="main-area">
+      <slot name="workspace" />
+    </div>
+    <div v-else class="main-area">
       <!-- TOP ROW: Graph | (Commit Details + Files) -->
       <div ref="topRowEl" class="top-row" :style="sizes.flexBox('topRowHeight')">
         <div class="graph-pane">

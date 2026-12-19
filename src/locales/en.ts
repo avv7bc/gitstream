@@ -46,7 +46,12 @@ export const en: Translations = {
     ahead: "Outgoing commits: {n}",
   },
   stashPreview: {
+    history: "History",
+    search: "Find a stash",
+    noStashes: "No matching stashes",
     title: "Preview Stash",
+    files: "Files",
+    diff: "Diff",
     compare: "Compare",
     saved: "Saved changes",
     staged: "Staged changes",
