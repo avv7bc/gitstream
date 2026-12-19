@@ -42,7 +42,7 @@
   position: relative;
   min-width: 0;
 }
-:root[data-skin="graphite"] .commit-graph .graph-toolbar::before {
+:root[data-skin="graphite"] .commit-graph .graph-filter-wrap::before {
   content: "";
   position: absolute;
   left: 7px;

@@ -34,22 +34,41 @@ function worktreeForRef(ref: RefLabel) {
   }
 }
 const { i18n } = useI18n();
-const { anchor: overlapAnchor, pending: overlapPending, error: overlapError, overlaps } = useCommitOverlap();
-const overlapCommit = computed(() => commits.value.find((commit) => commit.oid === overlapAnchor.value));
-const canStartOverlap = computed(() => commits.value.some((commit) => commit.oid === selectedCommit.value));
+const {
+  enabled: overlapEnabled,
+  pinned: overlapPinned,
+  anchor: overlapAnchor,
+  pending: overlapPending,
+  error: overlapError,
+  overlaps,
+} = useCommitOverlap();
 
 function overlapTooltip(oid: string) {
   const match = overlaps.value.get(oid);
   if (!match) return "";
   const names = match.files.slice(0, 20);
   if (match.files.length > names.length) names.push(`+${match.files.length - names.length}`);
-  return [i18n.value.commitOverlap[match.kind], ...names].join("\n");
+  const t = i18n.value.commitOverlap;
+  const count = match.files.length ? `${t.column} ${match.files.length}/${match.total}` : null;
+  return [count, t[match.kind], ...names].filter(Boolean).join("\n");
+}
+
+function toggleOverlapPin(oid: string) {
+  overlapEnabled.value = true;
+  overlapPinned.value = overlapPinned.value === oid ? null : oid;
 }
 
 function pinOverlap() {
-  overlapAnchor.value = ctxCommitOid.value;
+  const oid = ctxCommitOid.value;
   closeCtxMenu();
+  if (oid) toggleOverlapPin(oid);
 }
+
+function toggleOverlap() {
+  overlapEnabled.value = !overlapEnabled.value;
+  if (!overlapEnabled.value) overlapPinned.value = null;
+}
+
 const currentBranch = computed(() => branches.value.find((b) => b.is_current));
 function isCurrentBranchRow(c: { refs: { kind: string }[] }): boolean {
   return c.refs.some((r) => r.kind === "current-branch");
@@ -524,17 +543,19 @@ function formatDate(iso: string): string {
     <div class="panel-title-bar">
       <span class="panel-title">Graph<template v-if="repoName"> | {{ repoName }}</template></span>
       <div class="graph-toolbar">
-        <button v-if="overlapAnchor" class="overlap-toggle" type="button" aria-pressed="true"
-          :aria-label="i18n.commitOverlap.clear" v-tooltip="overlapCommit?.message ?? overlapAnchor"
-          @click="overlapAnchor = null">
-          {{ i18n.commitOverlap.title }} · {{ overlapAnchor.slice(0, 7) }} ×
+        <button class="overlap-toggle" type="button" :aria-pressed="overlapEnabled"
+          :aria-label="i18n.commitOverlap.title" v-tooltip="i18n.commitOverlap.title"
+          @click="toggleOverlap">
+          <svg width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" fill="none"
+            stroke="currentColor" stroke-width="1.25">
+            <circle cx="6" cy="8" r="3.75" />
+            <circle cx="10" cy="8" r="3.75" />
+          </svg>
+          <span class="overlap-label">{{ i18n.commitOverlap.title }}</span>
         </button>
-        <button v-else class="overlap-toggle" type="button" aria-pressed="false"
-          :disabled="!canStartOverlap" :title="i18n.commitOverlap.pin"
-          @click="overlapAnchor = selectedCommit">
-          {{ i18n.commitOverlap.title }}
-        </button>
-        <input v-model="graphFilter" type="text" placeholder="Filter" class="graph-filter" />
+        <div class="graph-filter-wrap">
+          <input v-model="graphFilter" type="text" placeholder="Filter" class="graph-filter" />
+        </div>
       </div>
     </div>
 
@@ -549,10 +570,10 @@ function formatDate(iso: string): string {
            чтобы ширины колонок совпадали со строками и с полосой прокрутки. -->
       <div class="graph-header" aria-hidden="true">
         <span class="graph-col graph-col-head"><span class="graph-header-label">{{ i18n.commitGraph.colGraph }}</span></span>
+        <span v-if="overlapEnabled" class="overlap-col">{{ i18n.commitOverlap.column }}</span>
         <span class="message-col"><span class="graph-header-label">{{ i18n.commitGraph.colMessage }}</span></span>
         <span class="author-col"><span class="graph-header-label">{{ i18n.commitGraph.colAuthor }}</span></span>
         <span class="date-col"><span class="graph-header-label">{{ i18n.commitGraph.colDate }}</span></span>
-        <span v-if="overlapAnchor" class="overlap-col">{{ i18n.commitOverlap.column }}</span>
         <span class="hash-col"><span class="graph-header-label">{{ i18n.commitGraph.colSha }}</span></span>
       </div>
       <!-- Working Tree / Index row (когда HEAD сверху списка или вовсе отсутствует) -->
@@ -580,12 +601,12 @@ function formatDate(iso: string): string {
             <circle :cx="laneX(wtCol)" cy="12" r="5" fill="var(--green)" stroke="var(--bg-primary)" stroke-width="1.5" />
           </svg>
         </div>
+        <span v-if="overlapEnabled" class="overlap-col"></span>
         <div class="message-col">
           <span class="wt-label">Working Tree/Index ({{ changedCount > 0 ? changedCount + ' changed' : 'clean' }})</span>
         </div>
         <span class="author-col"></span>
         <span class="date-col"></span>
-        <span v-if="overlapAnchor" class="overlap-col"></span>
         <span class="hash-col"></span>
       </div>
 
@@ -623,12 +644,12 @@ function formatDate(iso: string): string {
               />
             </svg>
           </div>
+          <span v-if="overlapEnabled" class="overlap-col"></span>
           <div class="message-col">
             <span class="wt-label">Working Tree/Index ({{ changedCount > 0 ? changedCount + ' changed' : 'clean' }})</span>
           </div>
           <span class="author-col"></span>
           <span class="date-col"></span>
-          <span v-if="overlapAnchor" class="overlap-col"></span>
           <span class="hash-col"></span>
         </div>
 
@@ -691,6 +712,32 @@ function formatDate(iso: string): string {
           </svg>
         </div>
 
+        <span v-if="overlapEnabled" class="overlap-col">
+          <button type="button" class="overlap-cell"
+            :class="[overlaps.get(commit.oid)?.kind, { reference: commit.oid === overlapAnchor }]"
+            :aria-pressed="overlapPinned === commit.oid"
+            :aria-label="overlapPinned === commit.oid ? i18n.commitOverlap.clear : i18n.commitOverlap.pin"
+            v-tooltip="commit.oid === overlapAnchor
+              ? (overlapPinned ? i18n.commitOverlap.clear : i18n.commitOverlap.pin)
+              : (overlapTooltip(commit.oid) || i18n.commitOverlap.pin)"
+            @mousedown.stop @click.stop="toggleOverlapPin(commit.oid)" @keydown.stop>
+            <svg v-if="commit.oid === overlapAnchor" width="14" height="14" viewBox="0 0 16 16"
+              aria-hidden="true" :fill="overlapPinned ? 'currentColor' : 'none'" stroke="currentColor"
+              stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m9 2 5 5-2.2.4-2.5 2.5-.2 2.3-5.3-5.3 2.3-.2 2.5-2.5L9 2ZM6.4 9.6l-3.8 3.8" />
+            </svg>
+            <template v-else-if="overlaps.get(commit.oid)?.files.length">
+              <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" fill="none"
+                stroke="currentColor" stroke-width="1.5">
+                <circle cx="6" cy="8" r="3.5" />
+                <circle cx="10" cy="8" r="3.5" />
+              </svg>
+              <span class="overlap-count">{{ overlaps.get(commit.oid)?.files.length }}</span>
+            </template>
+            <span v-else class="overlap-empty" aria-hidden="true">–</span>
+          </button>
+        </span>
+
         <!-- Message + refs -->
         <div class="message-col">
           <template v-if="isCurrentBranchRow(commit)">
@@ -719,13 +766,7 @@ function formatDate(iso: string): string {
 
         <span class="author-col" v-html="highlight(commit.author, graphFilter)" />
         <span class="date-col" v-html="highlight(formatDate(commit.date), graphFilter)" />
-        <span v-if="overlapAnchor" class="overlap-col">
-          <span v-if="commit.oid === overlapAnchor" v-tooltip="i18n.commitOverlap.anchor">◆</span>
-          <span v-else-if="overlaps.has(commit.oid)" :class="overlaps.get(commit.oid)?.kind"
-            v-tooltip="overlapTooltip(commit.oid)">
-            {{ overlaps.get(commit.oid)?.files.length }}/{{ overlaps.get(commit.oid)?.total }}
-          </span>
-        </span>
+
         <span class="hash-col" v-html="highlight(commit.short_oid, graphFilter)" />
       </div>
       </template>
@@ -823,32 +864,62 @@ function formatDate(iso: string): string {
   align-items: center;
   gap: 6px;
 }
+.graph-filter-wrap { display: flex; position: relative; min-width: 0; }
 .overlap-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 22px;
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
-  padding: 1px 5px;
-  background: var(--bg-secondary);
-  color: var(--text-primary);
+  padding: 0 5px;
+  background: transparent;
+  color: var(--text-secondary);
   font-size: var(--font-size-xs);
   white-space: nowrap;
   cursor: pointer;
 }
-.overlap-toggle[aria-pressed="true"] { border-color: var(--accent); }
+.overlap-toggle:hover:not(:disabled) { background: var(--bg-hover); color: var(--text-primary); }
+.overlap-toggle[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--bg-secondary));
+  color: var(--text-primary);
+}
+.overlap-toggle:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 .overlap-toggle:disabled { opacity: 0.6; cursor: default; }
+@container (max-width: 440px) {
+  .overlap-label { display: none; }
+}
 .overlap-status { padding: 3px 8px; color: var(--text-muted); font-size: var(--font-size-xs); }
 .overlap-col {
-  flex: 0 0 52px;
-  text-align: center;
+  display: inline-flex;
+  flex: 0 0 54px;
+  align-items: center;
+  justify-content: center;
   font-variant-numeric: tabular-nums;
   color: var(--text-muted);
 }
-.overlap-col :is(.same, .subset, .superset, .partial) {
-  color: var(--text-primary);
-  font-weight: 600;
-  background: color-mix(in srgb, var(--accent) 18%, transparent);
-  border-radius: 4px;
-  padding: 1px 4px;
+.overlap-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 29px;
+  min-height: 18px;
+  padding: 0 3px;
+  border: 0;
+  border-radius: 3px;
+  color: inherit;
+  background: transparent;
+  cursor: pointer;
+  font-size: var(--font-size-xs);
 }
+.overlap-cell:hover { background: var(--bg-hover); }
+.overlap-cell:focus-visible { outline: 1px solid var(--accent); }
+.overlap-cell:is(.reference, .subset, .superset, .same) { color: var(--accent); }
+.overlap-cell.partial { color: var(--text-secondary); }
+.overlap-empty { opacity: 0; }
+.overlap-cell:is(:hover, :focus-visible) .overlap-empty { opacity: 1; }
 .graph-filter {
   padding: 1px 6px;
   font-size: var(--font-size-xs);

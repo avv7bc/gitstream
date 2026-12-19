@@ -130,9 +130,9 @@ export const en: Translations = {
   },
   commitOverlap: {
     title: "Overlap",
-    column: "Files",
-    pin: "Pin commit for overlap",
-    clear: "Clear commit overlap",
+    column: "Shared",
+    pin: "Pin this commit for comparison",
+    clear: "Unpin comparison commit",
     anchor: "Pinned comparison commit",
     loading: "Checking commit overlap…",
     error: "Could not load commit overlap",

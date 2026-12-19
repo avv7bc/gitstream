@@ -4,18 +4,26 @@ import { useLog } from "@/composables/useLog";
 import { invoke } from "@/composables/useProgress";
 
 export function useCommitOverlap() {
-  const { repoPath } = useRepo();
-  const { commits } = useLog();
-  const anchor = ref<string | null>(null);
+  const { repoPath, repoInfo } = useRepo();
+  const { commits, selectedCommit } = useLog();
+  const enabled = ref(false);
+  const pinned = ref<string | null>(null);
+  const anchor = computed(() => {
+    if (!enabled.value) return null;
+    return pinned.value ?? (selectedCommit.value === "__worktree__" ? null : selectedCommit.value);
+  });
   const paths = shallowRef(new Map<string, Set<string>>());
   const pending = ref(false);
   const error = ref("");
 
   watch(repoPath, () => {
-    anchor.value = null;
+    enabled.value = false;
+    pinned.value = null;
     paths.value = new Map();
     error.value = "";
   }, { flush: "sync" });
+
+  watch(() => repoInfo.value?.current_branch, () => { pinned.value = null; });
 
   const requested = computed(() => anchor.value
     ? [anchor.value, ...commits.value.map((commit) => commit.oid)].join(" ")
@@ -68,5 +76,5 @@ export function useCommitOverlap() {
     return results;
   });
 
-  return { anchor, pending, error, overlaps };
+  return { enabled, pinned, anchor, pending, error, overlaps };
 }
