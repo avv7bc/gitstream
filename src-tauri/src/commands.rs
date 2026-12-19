@@ -474,6 +474,18 @@ pub async fn get_diff_file(
 }
 
 #[tauri::command]
+pub async fn get_commit_paths(
+    repo_path: String,
+    oids: Vec<String>,
+) -> Result<std::collections::HashMap<String, Vec<String>>, String> {
+    tokio::task::spawn_blocking(move || {
+        crate::git::overlap::commit_paths(Path::new(&repo_path), &oids).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn get_diff_commit(repo_path: String, oid: String) -> Result<Vec<FileDiff>, String> {
     // Sync-команда блокировала бы главный поток Tauri: при удержании стрелки
     // в CommitGraph каждый шаг ждёт `git diff` целого коммита, и UI замирает.

@@ -3,6 +3,7 @@ pub mod diagnose;
 pub mod error;
 pub mod graph;
 pub mod mutation;
+pub mod overlap;
 pub mod pull;
 pub mod query;
 pub mod stash_preview;

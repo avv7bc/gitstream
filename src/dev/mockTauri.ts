@@ -475,6 +475,10 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       const text = workingTreeDiffText(file);
       return text ? parseDiff(text, file) : emptyDiff(file);
     }
+    case "get_commit_paths": {
+      const oids = args.oids as string[];
+      return Object.fromEntries(oids.map((oid) => [oid, commitDiffs(st(), oid).map((diff) => diff.path)]));
+    }
     case "get_diff_commit": return commitDiffs(st(), String(args.oid ?? ""));
     case "get_diff_commit_file": {
       const file = String(args.file ?? "");

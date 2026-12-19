@@ -729,6 +729,46 @@ mod tests {
     }
 
     #[test]
+    fn commit_overlap_reads_root_empty_and_first_parent_merge_paths() {
+        use crate::git::overlap::commit_paths;
+        let repo = Repo::new("commit_overlap");
+        repo.write("common", "base\n");
+        repo.commit();
+        let root = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+
+        repo.git(&["checkout", "-b", "side"]);
+        repo.write("common", "from side\n");
+        repo.git(&["add", "--all"]);
+        repo.git(&["commit", "-qm", "side"]);
+        let side = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+
+        repo.git(&["checkout", "main"]);
+        repo.git(&["commit", "--allow-empty", "-qm", "empty"]);
+        let empty = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+        repo.git(&["merge", "--no-ff", "-m", "merge", "side"]);
+        let merge = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+
+        let paths = commit_paths(&repo.0, &[root.clone(), empty.clone(), merge.clone(), side.clone()]).unwrap();
+        assert_eq!(paths[&root], ["common"]);
+        assert!(paths[&empty].is_empty());
+        assert_eq!(paths[&merge], ["common"]);
+        assert_eq!(paths[&side], ["common"]);
+        assert!(commit_paths(&repo.0, &["--all".into()]).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn commit_overlap_preserves_newlines_in_paths() {
+        let repo = Repo::new("overlap_newline");
+        repo.write("\nfirst", "text\n");
+        repo.write("second\nline", "text\n");
+        repo.commit();
+        let oid = repo.git(&["rev-parse", "HEAD"]).trim().to_string();
+        let paths = crate::git::overlap::commit_paths(&repo.0, &[oid.clone()]).unwrap();
+        assert_eq!(paths[&oid], ["\nfirst", "second\nline"]);
+    }
+
+    #[test]
     fn stash_preview_reads_saved_index_and_untracked_without_mutation() {
         use crate::git::stash_preview::{files, file_diff, Mode};
         let repo = Repo::new("stash_preview");

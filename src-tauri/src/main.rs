@@ -81,6 +81,7 @@ fn main() {
             commands::askpass_respond,
             commands::ensure_credential_helper,
             commands::get_diff_file,
+            commands::get_commit_paths,
             commands::get_diff_commit,
             commands::get_diff_commit_file,
             commands::stage_files,

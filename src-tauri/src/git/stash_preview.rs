@@ -3,7 +3,7 @@ use std::path::Path;
 use serde::{Deserialize, Serialize};
 
 use super::error::GitError;
-use super::query::{parse_diff_single, run_git};
+use super::query::{is_full_oid, parse_diff_single, run_git};
 use super::types::FileDiff;
 
 #[derive(Clone, Copy, Deserialize)]
@@ -27,10 +27,6 @@ fn error(message: &str) -> GitError {
         message: message.to_string(),
         hint: None,
     }
-}
-
-pub(super) fn is_full_oid(oid: &str) -> bool {
-    matches!(oid.len(), 40 | 64) && oid.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 struct Snapshot {

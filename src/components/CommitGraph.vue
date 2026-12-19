@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch, onMounted, onUnmounted } from "vue";
 import { useLog } from "@/composables/useLog";
+import { useCommitOverlap } from "@/composables/useCommitOverlap";
 import { logError } from "@/composables/useProgress";
 import { useBranches } from "@/composables/useBranches";
 import RefIcon from "@/components/RefIcon.vue";
@@ -33,6 +34,22 @@ function worktreeForRef(ref: RefLabel) {
   }
 }
 const { i18n } = useI18n();
+const { anchor: overlapAnchor, pending: overlapPending, error: overlapError, overlaps } = useCommitOverlap();
+const overlapCommit = computed(() => commits.value.find((commit) => commit.oid === overlapAnchor.value));
+const canStartOverlap = computed(() => commits.value.some((commit) => commit.oid === selectedCommit.value));
+
+function overlapTooltip(oid: string) {
+  const match = overlaps.value.get(oid);
+  if (!match) return "";
+  const names = match.files.slice(0, 20);
+  if (match.files.length > names.length) names.push(`+${match.files.length - names.length}`);
+  return [i18n.value.commitOverlap[match.kind], ...names].join("\n");
+}
+
+function pinOverlap() {
+  overlapAnchor.value = ctxCommitOid.value;
+  closeCtxMenu();
+}
 const currentBranch = computed(() => branches.value.find((b) => b.is_current));
 function isCurrentBranchRow(c: { refs: { kind: string }[] }): boolean {
   return c.refs.some((r) => r.kind === "current-branch");
@@ -507,11 +524,25 @@ function formatDate(iso: string): string {
     <div class="panel-title-bar">
       <span class="panel-title">Graph<template v-if="repoName"> | {{ repoName }}</template></span>
       <div class="graph-toolbar">
+        <button v-if="overlapAnchor" class="overlap-toggle" type="button" aria-pressed="true"
+          :aria-label="i18n.commitOverlap.clear" v-tooltip="overlapCommit?.message ?? overlapAnchor"
+          @click="overlapAnchor = null">
+          {{ i18n.commitOverlap.title }} · {{ overlapAnchor.slice(0, 7) }} ×
+        </button>
+        <button v-else class="overlap-toggle" type="button" aria-pressed="false"
+          :disabled="!canStartOverlap" :title="i18n.commitOverlap.pin"
+          @click="overlapAnchor = selectedCommit">
+          {{ i18n.commitOverlap.title }}
+        </button>
         <input v-model="graphFilter" type="text" placeholder="Filter" class="graph-filter" />
       </div>
     </div>
 
 
+    <div v-if="overlapError" class="overlap-status" role="alert" :title="overlapError">
+      {{ i18n.commitOverlap.error }}
+    </div>
+    <div v-else-if="overlapPending" class="overlap-status" role="status">{{ i18n.commitOverlap.loading }}</div>
     <div ref="graphBodyRef" class="graph-body" tabindex="0" role="listbox" @keydown="handleKeyDown">
       <!-- Шапка колонок — опциональный хук: скрыта по умолчанию, скин включает
            её через display. Лежит внутри прокручиваемого .graph-body (sticky),
@@ -521,6 +552,7 @@ function formatDate(iso: string): string {
         <span class="message-col"><span class="graph-header-label">{{ i18n.commitGraph.colMessage }}</span></span>
         <span class="author-col"><span class="graph-header-label">{{ i18n.commitGraph.colAuthor }}</span></span>
         <span class="date-col"><span class="graph-header-label">{{ i18n.commitGraph.colDate }}</span></span>
+        <span v-if="overlapAnchor" class="overlap-col">{{ i18n.commitOverlap.column }}</span>
         <span class="hash-col"><span class="graph-header-label">{{ i18n.commitGraph.colSha }}</span></span>
       </div>
       <!-- Working Tree / Index row (когда HEAD сверху списка или вовсе отсутствует) -->
@@ -553,6 +585,7 @@ function formatDate(iso: string): string {
         </div>
         <span class="author-col"></span>
         <span class="date-col"></span>
+        <span v-if="overlapAnchor" class="overlap-col"></span>
         <span class="hash-col"></span>
       </div>
 
@@ -595,6 +628,7 @@ function formatDate(iso: string): string {
           </div>
           <span class="author-col"></span>
           <span class="date-col"></span>
+          <span v-if="overlapAnchor" class="overlap-col"></span>
           <span class="hash-col"></span>
         </div>
 
@@ -685,6 +719,13 @@ function formatDate(iso: string): string {
 
         <span class="author-col" v-html="highlight(commit.author, graphFilter)" />
         <span class="date-col" v-html="highlight(formatDate(commit.date), graphFilter)" />
+        <span v-if="overlapAnchor" class="overlap-col">
+          <span v-if="commit.oid === overlapAnchor" v-tooltip="i18n.commitOverlap.anchor">◆</span>
+          <span v-else-if="overlaps.has(commit.oid)" :class="overlaps.get(commit.oid)?.kind"
+            v-tooltip="overlapTooltip(commit.oid)">
+            {{ overlaps.get(commit.oid)?.files.length }}/{{ overlaps.get(commit.oid)?.total }}
+          </span>
+        </span>
         <span class="hash-col" v-html="highlight(commit.short_oid, graphFilter)" />
       </div>
       </template>
@@ -717,6 +758,9 @@ function formatDate(iso: string): string {
           <span class="ctx-label">Discard</span>
         </button>
         <div class="ctx-separator" />
+        <button class="ctx-item" :disabled="ctxIsWorkingTree" @click="pinOverlap">
+          {{ i18n.commitOverlap.pin }}
+        </button>
         <button class="ctx-item" :disabled="ctxIsWorkingTree" @click="ctxCreateTag">
           <span class="ctx-label">Add Tag</span>
           <span class="ctx-shortcut">Shift+F7</span>
@@ -778,6 +822,32 @@ function formatDate(iso: string): string {
   display: flex;
   align-items: center;
   gap: 6px;
+}
+.overlap-toggle {
+  border: 1px solid var(--border-subtle);
+  border-radius: 4px;
+  padding: 1px 5px;
+  background: var(--bg-secondary);
+  color: var(--text-primary);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.overlap-toggle[aria-pressed="true"] { border-color: var(--accent); }
+.overlap-toggle:disabled { opacity: 0.6; cursor: default; }
+.overlap-status { padding: 3px 8px; color: var(--text-muted); font-size: var(--font-size-xs); }
+.overlap-col {
+  flex: 0 0 52px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-muted);
+}
+.overlap-col :is(.same, .subset, .superset, .partial) {
+  color: var(--text-primary);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  border-radius: 4px;
+  padding: 1px 4px;
 }
 .graph-filter {
   padding: 1px 6px;

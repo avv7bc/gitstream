@@ -6,6 +6,10 @@ use base64::{engine::general_purpose::STANDARD as B64, Engine as _};
 use super::error::{classify_git_error, GitError};
 use super::types::*;
 
+pub(super) fn is_full_oid(oid: &str) -> bool {
+    matches!(oid.len(), 40 | 64) && oid.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
 pub fn run_git(repo_path: &Path, args: &[&str]) -> Result<String, GitError> {
     // core.quotePath=false: иначе git экранирует не-ASCII пути (кириллицу)
     // октальными escape'ами вида "\320\277...", и они не совпадают с чистым
