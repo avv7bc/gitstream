@@ -1073,10 +1073,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
             :disabled="branch.is_current || branch.worktree?.dirty === null || openingWorktree"
             :title="branch.worktree?.path" @click="openBranchWorktree(branch, false)">
             <WorktreeBadge :worktree="branch.worktree" />
-            <span class="worktree-row-label">
-              <span class="branch-name">{{ branch.name }}</span>
-              <span class="worktree-row-path">{{ branch.worktree?.path }}</span>
-            </span>
+            <span class="branch-name">{{ branch.name }}</span>
             <span class="worktree-row-state" :class="{ dirty: branch.worktree?.dirty === true }">
               {{ worktreeState(branch) }}
             </span>
@@ -1741,9 +1738,6 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
 }
 .worktree-row {
   width: 100%;
-  min-height: 34px;
-  height: auto;
-  padding-block: 4px;
   border: 0;
   background: transparent;
   text-align: left;
@@ -1751,20 +1745,6 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
 }
 .worktree-row[aria-current="true"] { background: var(--bg-surface); }
 .worktree-row:disabled { cursor: default; }
-.worktree-row-label {
-  display: flex;
-  flex: 1;
-  flex-direction: column;
-  min-width: 0;
-  line-height: 1.3;
-}
-.worktree-row-path {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .worktree-row-state {
   flex: none;
   color: var(--text-muted);

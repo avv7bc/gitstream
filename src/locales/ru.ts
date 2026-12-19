@@ -81,7 +81,7 @@ const _ru = {
     addTag: "Add tag (on HEAD)",
     stashChanges: "Stash changes",
     checkout: "Check out",
-    worktrees: "Рабочие копии",
+    worktrees: "Worktrees",
     worktreeStateClean: "Чисто",
     worktreeStateDirty: "Изменена",
     worktreeStateUnknown: "Недоступна",
