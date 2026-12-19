@@ -611,6 +611,7 @@ pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
     }
     let output = String::from_utf8_lossy(&output.stdout).to_string();
     let mut creators = local_branch_creators(repo_path);
+    let mut worktrees = super::workflows::branch_worktrees(repo_path).unwrap_or_default();
     let mut result = Vec::new();
     for line in output.lines() {
         if line.is_empty() {
@@ -657,6 +658,7 @@ pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
             behind,
             is_current,
             author,
+            worktree: worktrees.remove(full_ref),
         });
     }
     Ok(result)

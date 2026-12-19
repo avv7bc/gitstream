@@ -137,7 +137,7 @@ function branches(st: RepoState): BranchInfo[] {
   const cur = st.branch;
   const local: BranchInfo[] = [
     { name: "main", is_remote: false, upstream: "origin/main", ahead: 2, behind: 0, is_current: cur === "main", author: "Alex Voronin" },
-    { name: "docs/update-readme", is_remote: false, upstream: null, ahead: 0, behind: 0, is_current: cur === "docs/update-readme", author: "Maria Kuznetsova" },
+    { name: "docs/update-readme", is_remote: false, upstream: null, ahead: 0, behind: 0, is_current: cur === "docs/update-readme", author: "Maria Kuznetsova", worktree: { path: "/projects/gitstream-docs", dirty: true } },
     { name: "feature/sync-assistant", is_remote: false, upstream: "origin/feature/sync-assistant", ahead: 0, behind: 0, is_current: cur === "feature/sync-assistant", author: "Ilya Petrov" },
   ];
   const remote: BranchInfo[] = ["origin/feature/sync-assistant", "origin/feature/v2-graphite", "origin/main"].map((name) => ({

@@ -48,6 +48,13 @@ pub struct BranchInfo {
     pub is_current: bool,
     /// Создатель локальной ветки, если событие создания сохранилось в reflog.
     pub author: Option<String>,
+    pub worktree: Option<BranchWorktree>,
+}
+
+#[derive(Serialize, Clone, Debug)]
+pub struct BranchWorktree {
+    pub path: String,
+    pub dirty: Option<bool>,
 }
 
 #[derive(Serialize, Clone, Debug)]

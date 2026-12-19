@@ -366,8 +366,12 @@ pub async fn get_blame(
 }
 
 #[tauri::command]
-pub fn get_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> {
-    query::branches(Path::new(&repo_path)).map_err(|e| e.to_string())
+pub async fn get_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> {
+    tokio::task::spawn_blocking(move || {
+        query::branches(Path::new(&repo_path)).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

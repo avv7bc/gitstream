@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Component, Path, PathBuf};
@@ -6,6 +6,7 @@ use std::path::{Component, Path, PathBuf};
 use super::error::{classify_git_error, GitError};
 use super::mutation::run_git_mut;
 use super::query::{repo_state, run_git};
+use super::types::BranchWorktree;
 
 fn fail(message: impl Into<String>) -> GitError {
     GitError::CommandFailed {
@@ -39,6 +40,40 @@ fn worktree_records(output: &str) -> impl Iterator<Item = WorktreeRecord<'_>> {
         }
         Some(WorktreeRecord { path, branch, head })
     })
+}
+
+pub fn branch_worktrees(repo: &Path) -> Result<HashMap<String, BranchWorktree>, GitError> {
+    let output = run_git(repo, &["worktree", "list", "--porcelain", "-z"])?;
+    Ok(worktree_records(&output)
+        .filter_map(|record| {
+            let branch = record.branch?;
+            let path = Path::new(record.path);
+            // A missing .git must not make Git report a parent repository's status.
+            let dirty = if path.join(".git").exists() {
+                run_git(
+                    path,
+                    &[
+                        "--no-optional-locks",
+                        "status",
+                        "--porcelain",
+                        "-z",
+                        "--untracked-files=normal",
+                    ],
+                )
+                .ok()
+                .map(|status| !status.is_empty())
+            } else {
+                None
+            };
+            Some((
+                branch.to_string(),
+                BranchWorktree {
+                    path: record.path.to_string(),
+                    dirty,
+                },
+            ))
+        })
+        .collect())
 }
 
 pub fn open_worktree(
@@ -691,6 +726,24 @@ mod tests {
         assert_eq!(repo.git(&["stash", "list", "--format=%H"]), entries);
         assert_eq!(repo.git(&["show", ":selected"]), "selected stage\n");
         assert_eq!(repo.read("first"), "base\n");
+    }
+
+    #[test]
+    fn branch_worktree_status_tracks_external_changes() {
+        let repo = Repo::new("worktree_status");
+        repo.write("file", "base\n");
+        repo.commit();
+        let destination = Scratch::new(&std::env::temp_dir()).unwrap();
+        let path = destination.0.join("external worktree");
+        repo.git(&["worktree", "add", "-b", "review", path.to_str().unwrap()]);
+
+        let review = || branch_worktrees(&repo.0).unwrap().remove("refs/heads/review").unwrap();
+        assert_eq!(Path::new(&review().path), path.canonicalize().unwrap());
+        assert_eq!(review().dirty, Some(false));
+        fs::write(path.join("untracked"), "new").unwrap();
+        assert_eq!(review().dirty, Some(true));
+        fs::remove_dir_all(&path).unwrap();
+        assert_eq!(review().dirty, None);
     }
 
     #[test]

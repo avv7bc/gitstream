@@ -72,7 +72,13 @@ export interface BranchWorktreeDeletion {
   unmerged: boolean;
 }
 
+export interface BranchWorktree {
+  path: string;
+  dirty: boolean | null;
+}
+
 export interface BranchInfo {
+  worktree?: BranchWorktree | null;
   name: string;
   is_remote: boolean;
   upstream: string | null;

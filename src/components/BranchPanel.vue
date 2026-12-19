@@ -15,6 +15,7 @@ import CreateBranchDialog from "@/components/dialogs/CreateBranchDialog.vue";
 import RemoteDialog from "@/components/dialogs/RemoteDialog.vue";
 import SetUpstreamDialog from "@/components/dialogs/SetUpstreamDialog.vue";
 import RefIcon from "@/components/RefIcon.vue";
+import WorktreeBadge from "@/components/WorktreeBadge.vue";
 import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, RemoteInfo, TagSyncState } from "@/types";
 import { useI18n } from "@/composables/useI18n";
 const { i18n } = useI18n();
@@ -36,8 +37,12 @@ const emit = defineEmits<{
 }>();
 const { repoPath, repoInfo } = useRepo();
 
-async function handleLocalDblClick(branch: { name: string; is_current: boolean }) {
+async function handleLocalDblClick(branch: BranchInfo) {
   if (branch.is_current) return;
+  if (branch.worktree) {
+    await openBranchWorktree(branch, false);
+    return;
+  }
   await checkout(branch.name);
   emit("checkedOut");
 }
@@ -217,14 +222,18 @@ watch(repoPath, () => {
 const openingWorktree = ref(false);
 async function handleOpenWorktreeCtx() {
   const branch = ctxBranch.value;
-  const path = repoPath.value;
   closeCtxMenu();
-  if (!path || !branch || branch.is_current || openingWorktree.value) return;
+  if (branch) await openBranchWorktree(branch, true);
+}
+
+async function openBranchWorktree(branch: BranchInfo, allowCreate: boolean) {
+  const path = repoPath.value;
+  if (!path || branch.is_current || openingWorktree.value) return;
   openingWorktree.value = true;
   try {
     const args = { repoPath: path, branch: branch.name };
     let worktree = await invoke<string | null>("do_open_worktree", args);
-    if (!worktree && repoPath.value === path) {
+    if (allowCreate && !worktree && repoPath.value === path) {
       const destination = await open({
         directory: true,
         multiple: false,
@@ -246,8 +255,7 @@ async function handleCheckoutCtx() {
   closeCtxMenu();
   if (!b || b.is_current) return;
   try {
-    await checkout(b.name);
-    emit("checkedOut");
+    await handleLocalDblClick(b);
   } catch (e) {
     logError(`Checkout failed: ${e}`);
   }
@@ -1006,6 +1014,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
             <RefIcon kind="local-branch" class="bp-icon bp-icon--branch" />
             <span class="branch-arrow">›</span>
             <span class="branch-name" v-html="highlight(branch.name, filter)" />
+            <WorktreeBadge v-if="branch.worktree" :worktree="branch.worktree" />
             <span v-if="branch.ahead > 0" class="ahead-badge" :title="`${branch.ahead} ahead`">
               {{ branch.ahead }}
             </span>

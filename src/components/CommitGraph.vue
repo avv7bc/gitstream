@@ -4,6 +4,7 @@ import { useLog } from "@/composables/useLog";
 import { logError } from "@/composables/useProgress";
 import { useBranches } from "@/composables/useBranches";
 import RefIcon from "@/components/RefIcon.vue";
+import WorktreeBadge from "@/components/WorktreeBadge.vue";
 import { useFiles } from "@/composables/useFiles";
 import { useRepo } from "@/composables/useRepo";
 import type { RefLabel, GraphLine } from "@/types";
@@ -22,6 +23,15 @@ const emit = defineEmits<{
 
 const { commits, selectedCommit, hasMore, isLoadingMore, loadMore, resetTo, revertCommit, cherryPick } = useLog();
 const { branches } = useBranches();
+const worktreeByBranch = computed(() => new Map(
+  branches.value.filter((branch) => !branch.is_remote).map((branch) => [branch.name, branch.worktree]),
+));
+
+function worktreeForRef(ref: RefLabel) {
+  if (ref.kind === "local-branch" || ref.kind === "current-branch") {
+    return worktreeByBranch.value.get(ref.name);
+  }
+}
 const { i18n } = useI18n();
 const currentBranch = computed(() => branches.value.find((b) => b.is_current));
 function isCurrentBranchRow(c: { refs: { kind: string }[] }): boolean {
@@ -668,6 +678,7 @@ function formatDate(iso: string): string {
           >
             <RefIcon :kind="r.kind" />
             <span v-html="highlight(r.name, graphFilter)" />
+            <WorktreeBadge :worktree="worktreeForRef(r)" />
           </span>
           <span class="commit-message" v-html="highlight(commit.message.split('\n')[0], graphFilter)" />
         </div>
