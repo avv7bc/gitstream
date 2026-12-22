@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import AppToolbar from "./components/AppToolbar.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
@@ -89,6 +89,13 @@ watch(mailOpen, (open) => {
   if (!open && document.activeElement === document.body) document.querySelector<HTMLElement>(".email-button")?.focus();
 }, { flush: "post" });
 
+async function revealMailCommit(oid: string) {
+  previewStash.value = null;
+  await nextTick();
+  if (graphRef.value) graphRef.value.reveal(oid);
+  else selectedCommit.value = oid;
+}
+
 /** Из письма — к репозиторию и, если известен, к коммиту. */
 async function openMailRepo(letter: MailMessage) {
   const path = repoFor(letter.git);
@@ -97,14 +104,14 @@ async function openMailRepo(letter: MailMessage) {
   if (path !== repoPath.value && !(await openRepo(path).catch((e) => { logError(String(e)); return false; }))) return;
   cameFrom.value = letter;
   const commit = findCommit(letter.git, commits.value);
-  if (commit) selectedCommit.value = commit.oid;
+  if (commit) await revealMailCommit(commit.oid);
   else if (pointsAtCommit(letter.git)) showMailToast({ title: i18n.value.mail.commitNotFound, text: i18n.value.mail.commitNotFoundText });
 }
 async function onMailPatched(path: string, oid: string) {
   mailActive.value = false;
   if (path !== repoPath.value) { if (!(await openRepo(path).catch((e) => { logError(String(e)); return false; }))) return; }
   else await refreshAll();
-  selectedCommit.value = oid;
+  await revealMailCommit(oid);
 }
 // Новый репозиторий в дереве: письма о нём сразу получают ссылку на граф.
 watch(repoPath, (path) => { if (path && !repoSlugs.value.some((r) => r.path === path)) void refreshRepoSlugs([...new Set([...repoSlugs.value.map((r) => r.path), path])]); });

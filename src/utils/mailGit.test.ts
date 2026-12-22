@@ -16,6 +16,11 @@ describe("findCommit", () => {
     expect(findCommit(g({}), log)).toBeNull();
   });
   it("нет коммита с SHA — ищет по номеру", () => expect(findCommit(g({ sha: "fff", pr: 412 }), log)?.oid).toBe("bbb2222"));
+  it("открывает только однозначный SHA независимо от регистра", () => {
+    const commits = [c("abcd1234", "first"), c("abcd1235", "second")];
+    expect(findCommit(g({ sha: "abcd123" }), commits)).toBeNull();
+    expect(findCommit(g({ sha: "ABCD1235" }), commits)).toBe(commits[1]);
+  });
 });
 it("репозитории из дерева любой глубины", () => {
   expect(treeRepos(JSON.stringify([{ type: "folder", name: "f", children: [{ type: "repo", name: "x", path: "/x" }, { type: "mail", name: "m" }] }]))).toEqual([{ name: "x", path: "/x" }]);

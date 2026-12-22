@@ -217,9 +217,9 @@ const rangeIncludesHead = computed(() =>
   !!headOid.value && selectedOids.value.includes(headOid.value)
 );
 
-function handleCommitClick(oid: string, e: MouseEvent) {
+function selectCommit(oid: string, extend = false) {
   if (
-    e.shiftKey &&
+    extend &&
     rangeAnchor.value &&
     rangeAnchor.value !== "__worktree__"
   ) {
@@ -508,13 +508,21 @@ onUnmounted(() => {
   infiniteIO = null;
 });
 
-defineExpose({ focus: () => graphBodyRef.value?.focus() });
+function reveal(oid: string) {
+  graphFilter.value = "";
+  const alreadySelected = selectedCommit.value === oid;
+  selectCommit(oid);
+  if (alreadySelected) requestAnimationFrame(scrollToSelection);
+}
 
-watch(selectedCommit, (oid) => {
-  if (!oid || oid === "__worktree__") return;
+defineExpose({ focus: () => graphBodyRef.value?.focus(), reveal });
+
+function scrollToSelection() {
+  if (!selectedCommit.value || selectedCommit.value === "__worktree__") return;
   const el = graphBodyRef.value?.querySelector<HTMLElement>(".graph-row.selected");
   el?.scrollIntoView({ block: "nearest" });
-}, { flush: "post" });
+}
+watch(selectedCommit, scrollToSelection, { flush: "post" });
 
 // Коммиты выше HEAD — это история, существующая только на remote-ах
 // (после fetch). Визуально приглушаем, чтобы взгляд цеплялся за «свои».
@@ -683,7 +691,7 @@ function formatDate(iso: string): string {
             'is-merge': commit.parents.length > 1,
           }"
           @mousedown.shift.prevent
-          @click="handleCommitClick(commit.oid, $event)"
+          @click="selectCommit(commit.oid, $event.shiftKey)"
           @contextmenu="onContextMenu($event, commit.oid)"
         >
         <!-- Graph column with SVG lane lines -->

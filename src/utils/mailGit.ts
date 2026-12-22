@@ -4,8 +4,9 @@ import type { MailGitRef } from "@/types/mail";
 
 export function findCommit(g: MailGitRef, commits: CommitInfo[]): CommitInfo | null {
   if (g.sha) {
-    const c = commits.find((x) => x.oid.startsWith(g.sha!));
-    if (c) return c;
+    const sha = g.sha.toLowerCase();
+    const matches = commits.filter((x) => x.oid.startsWith(sha));
+    if (matches.length === 1) return matches[0];
   }
   if (g.tag) {
     const c = commits.find((x) => x.refs.some((r) => r.kind === "tag" && r.name === g.tag));
