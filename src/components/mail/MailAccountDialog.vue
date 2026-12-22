@@ -3,13 +3,16 @@ import { onMounted, reactive, ref } from "vue";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
 import { explain, mailError, useMail } from "@/composables/useMail";
-import { showToast } from "@/composables/useToast";
+import { showMailToast } from "@/composables/useToast";
 import type { MailAccountView } from "@/types/mail";
+import { invoke } from "@/composables/useProgress";
+import ConfirmDialog from "@/components/dialogs/ConfirmDialog.vue";
+import GoogleSignIn from "./GoogleSignIn.vue";
 import MailServers from "./MailServers.vue";
 
 const props = defineProps<{ account: MailAccountView }>();
-const emit = defineEmits<{ close: []; renamed: [id: string, name: string] }>();
-const { updateAccount, setPassword } = useMail();
+const emit = defineEmits<{ close: [] }>();
+const { updateAccount, setPassword, reconnectGoogle, removeAccount } = useMail();
 const { i18n } = useI18n();
 const { dragStyle, onDragStart } = useDraggable();
 const a = reactive<MailAccountView>(JSON.parse(JSON.stringify(props.account)));
@@ -27,7 +30,6 @@ async function run(work: () => Promise<void>) {
 const save = () => run(async () => {
   a.name = a.name.trim() || props.account.name;
   await updateAccount(a);
-  emit("renamed", a.id, a.name);
   emit("close");
 });
 const change = () => run(async () => {
@@ -35,13 +37,31 @@ const change = () => run(async () => {
   await updateAccount(a);
   await setPassword(a.id, password.value);
   password.value = "";
-  showToast({ title: i18n.value.mail.passwordUpdated, text: a.name, kind: "success" });
+  showMailToast({ title: i18n.value.mail.passwordUpdated, text: a.name, kind: "success" });
+});
+const removing = ref(false);
+function closeTop() {
+  if (removing.value) removing.value = false;
+  else if (!busy.value) emit("close");
+}
+defineExpose({ closeTop });
+const reconnect = (_email: string, flow: string) => run(async () => {
+  try {
+    await reconnectGoogle(a.id, flow);
+    a.imap = { ...props.account.imap };
+    a.smtp = { ...props.account.smtp };
+    a.auth = "google";
+    password.value = "";
+    showMailToast({ title: i18n.value.mail.google.connected, text: a.email, kind: "success" });
+  } finally {
+    void invoke("mail_google_cancel", { flow }, { silent: true }).catch(() => {});
+  }
 });
 </script>
 
 <template>
-  <div class="modal-overlay" @mousedown.self="emit('close')">
-    <form class="modal-dialog mail-account" role="dialog" :aria-label="i18n.mail.accountSettingsTitle" :style="dragStyle" @submit.prevent="save">
+  <div class="modal-overlay" :inert="removing" @mousedown.self="closeTop">
+    <form class="modal-dialog mail-account" role="dialog" aria-modal="true" :aria-label="i18n.mail.accountSettingsTitle" :style="dragStyle" @submit.prevent="save">
       <div class="dialog-header" @mousedown="onDragStart"><h3>{{ i18n.mail.accountSettingsTitle }}</h3><span class="mail-dim mail-mono">{{ a.email }}</span></div>
       <div class="dialog-body mail-account-body">
         <label class="mail-form">{{ i18n.mail.name }}<input ref="first" v-model="a.name" class="mail-input"></label>
@@ -50,11 +70,20 @@ const change = () => run(async () => {
         <label class="mail-form">{{ i18n.mail.keep }}<select v-model.number="a.days" class="mail-input"><option :value="30">{{ i18n.mail.days30 }}</option><option :value="90">{{ i18n.mail.days90 }}</option><option :value="365">{{ i18n.mail.days365 }}</option></select></label>
         <label class="mail-form">{{ i18n.mail.signature }}<textarea v-model="a.signature" class="mail-input" rows="2" /></label>
         <label class="checkbox-label"><input v-model="a.notify" type="checkbox">{{ i18n.mail.notify }}</label>
-        <div class="mail-form">{{ i18n.mail.newPassword }}<div class="mail-line"><input v-model="password" class="mail-input mail-grow" type="password" autocomplete="new-password" :aria-label="i18n.mail.newPassword" @keydown.enter.prevent="password && change()"><button type="button" class="mail-btn" :disabled="!password || busy" @click="change">{{ i18n.mail.updatePassword }}</button></div></div>
-        <MailServers v-model:imap="a.imap" v-model:smtp="a.smtp" />
+        <GoogleSignIn v-if="a.provider === 'gmail'" :email="a.email" :disabled="busy" @signed-in="reconnect" />
+        <template v-if="a.auth !== 'google'">
+          <div class="mail-form">{{ i18n.mail.newPassword }}<div class="mail-line"><input v-model="password" class="mail-input mail-grow" type="password" autocomplete="new-password" :aria-label="i18n.mail.newPassword" @keydown.enter.prevent="password && change()"><button type="button" class="mail-btn" :disabled="!password || busy" @click="change">{{ i18n.mail.updatePassword }}</button></div></div>
+          <MailServers v-model:imap="a.imap" v-model:smtp="a.smtp" />
+        </template>
         <div v-if="error" class="mail-err" role="alert">{{ error }}</div>
       </div>
-      <div class="dialog-footer"><button type="button" class="btn btn-secondary" @click="emit('close')">{{ i18n.mail.cancel }}</button><button type="submit" class="btn btn-primary" :disabled="busy">{{ i18n.mail.save }}</button></div>
+      <div class="dialog-footer">
+        <button type="button" class="mail-btn ghost" :disabled="busy" @click="removing = true">{{ i18n.mail.removeAccount }}</button>
+        <span class="mail-grow" />
+        <button type="button" class="btn btn-secondary" :disabled="busy" @click="closeTop">{{ i18n.mail.cancel }}</button><button type="submit" class="btn btn-primary" :disabled="busy">{{ i18n.mail.save }}</button></div>
     </form>
   </div>
+  <ConfirmDialog v-if="removing" danger :message="i18n.mail.removeConfirm.replace('{name}', account.name)"
+    :confirm-label="i18n.mail.removeButton" :cancel-label="i18n.mail.cancel" :subtitle="account.email"
+    @close="removing = false" @confirm="removing = false; removeAccount(a.id); emit('close')" />
 </template>

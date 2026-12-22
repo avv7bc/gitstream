@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Иконки раздела почты: контур 1.5 на сетке 24, цвет — currentColor.
 const PATHS = {
+  plus: '<path d="M5 12h14M12 5v14"/>',
+  settings: '<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',
   open: '<path d="M3 10v8a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-8"/><path d="m3 10 9-6 9 6-9 6Z"/>',
   inbox: '<path d="M3 13h5l1.5 3h5L16 13h5"/><path d="M5.5 5h13L21 13v5a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-5Z"/>',

@@ -84,12 +84,28 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - Context menu: Add Repository, Clone Repository, Create Group, Delete
 
 ### Mail
-- **Mail accounts next to repositories** — add IMAP/SMTP accounts from the **+** menu of the Repositories panel and drag them into the same groups. Presets for Gmail, iCloud, Yandex, Mail.ru and Fastmail (app passwords), or your own server
+- **Email → Add Mail Account** opens the setup wizard. Use Google sign-in or an app password for Gmail, choose an iCloud, Yandex, Mail.ru or Fastmail preset, or enter your IMAP/SMTP settings.
+- **Email → All Inboxes** opens a movable, resizable mail window. Select an individual mailbox from the same menu or use the settings button beside it to manage the account. Closing mail restores the current Git view.
 - **One feed for all accounts** with conversations, filters (unread, waiting for reply, linked to git…) and search such as `from:anna has:attachment repo:app`
 - **Messages linked to git** — GitHub and GitLab notifications open the matching commit in your local repository, and commit details list the messages about it
 - **Patches by mail** — apply a received patch with `git am`, or attach a commit to a message as a patch
-- **Privacy** — passwords stay in the system keyring, remote images load only on request, and message HTML is sanitized
-- Outlook / Microsoft 365 is not supported yet: it requires signing in with Microsoft
+- **Privacy** — passwords and Google refresh tokens stay in the system keyring, remote images load only on request, and message HTML is sanitized
+- Outlook and Microsoft 365 require Microsoft sign-in, which is currently unavailable.
+
+#### Google sign-in for Gmail
+
+Open **Email → Add Mail Account → Gmail → Next → Sign in with Google**. For an existing Gmail mailbox, open its settings from **Email** and choose **Sign in with Google**. Select the same address to retain the local cache.
+
+If the build has no Google OAuth client, the dialog offers to import one.
+
+1. Configure the consent screen in [Google Auth Platform](https://console.cloud.google.com/auth/overview). Add the Gmail address under **Audience → Test users** for an external app in testing.
+2. Allow the restricted scope `https://mail.google.com/` under **Data Access**. Gmail IMAP and SMTP require full mailbox access. GitStream also requests `openid email` to identify the selected account.
+3. Create a [Desktop app OAuth client](https://console.cloud.google.com/auth/clients), download the JSON, then select **Choose client JSON** in GitStream. Keep the file outside the repository. After successful authorization GitStream remembers the client in the system keyring.
+4. Approve access in the system browser and return to GitStream. The setup wizard checks IMAP and SMTP before adding the mailbox.
+
+For packaged builds, set `GITSTREAM_GOOGLE_CLIENT_ID` and `GITSTREAM_GOOGLE_CLIENT_SECRET` when compiling Rust or at runtime. Desktop client credentials embedded in a binary are extractable. Use only a Desktop app client. External apps in testing normally require renewed authorization after seven days. Public distribution with Gmail access may require [Google verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification).
+
+Removing the mailbox clears local data. To revoke access at Google, visit [Google Account connections](https://myaccount.google.com/connections).
 
 ### Keyboard shortcuts
 - **Ctrl+K** — open commit dialog

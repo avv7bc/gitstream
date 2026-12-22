@@ -17,7 +17,7 @@ thiserror = "2"
 base64 = "0.22"
 getrandom = "0.2"
 sha2 = "0.10"
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "process", "io-util"] }
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "process", "io-util", "net", "sync"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
 
 # Почта: IMAP/SMTP поверх rustls (без OpenSSL), кэш писем в SQLite,

@@ -3,7 +3,7 @@
 import { computed, ref, shallowRef, watch } from "vue";
 import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@/composables/useProgress";
-import { showToast } from "@/composables/useToast";
+import { showMailToast } from "@/composables/useToast";
 import { useI18n } from "@/composables/useI18n";
 import type { MailAccount, MailAccountView, MailBody, MailError, MailFolder, MailGitRef, MailMessage, MailOutgoing, MailPerson, MailRole } from "@/types/mail";
 import type { CommitInfo } from "@/types";
@@ -20,7 +20,7 @@ const { i18n, locale } = useI18n();
 // --- состояние -------------------------------------------------------------
 const accounts = ref<MailAccountView[]>([]);
 const messages = shallowRef<MailMessage[]>([]);
-/** Открыт раздел почты (вместо репозитория). */
+/** Открыто окно почты. */
 const mailActive = ref(false);
 /** null — все учётки. */
 const accountFilter = ref<Set<string> | null>(null);
@@ -33,8 +33,6 @@ const syncing = ref(new Map<string, { done: number; total: number }>());
 const syncErrors = ref(new Map<string, MailError>());
 const loadError = ref<string | null>(null);
 const wizardOpen = ref(false);
-/** Имя будущей учётки, пока открыт мастер, — «призрак» в дереве. */
-const wizardName = ref("");
 const settingsAccount = ref<string | null>(null);
 const bodies = shallowRef(new Map<string, MailBody>());
 /** Письмо, из которого перешли в репозиторий. */
@@ -109,7 +107,7 @@ export function explain(e: MailError): string {
 }
 function fail(title: string, e: unknown) {
   const err = mailError(e);
-  showToast({ title, text: `${explain(err)}\n${err.message}`, kind: "error", timeout: 12_000 });
+  showMailToast({ title, text: `${explain(err)}\n${err.message}`, kind: "error", timeout: 12_000 });
 }
 
 // --- загрузка и синхронизация ---------------------------------------------
@@ -145,11 +143,11 @@ function announce(id: string, fresh: MailMessage[]) {
   if (!fresh.length || !accountOf(id)?.notify) return;
   const t = i18n.value.mail;
   if (fresh.length > 2) {
-    showToast({ title: t.newMany.replace("{n}", String(fresh.length)), text: accountOf(id)?.name, action: { label: t.open, run: () => openAccount(id) } });
+    showMailToast({ title: t.newMany.replace("{n}", String(fresh.length)), text: accountOf(id)?.name, action: { label: t.open, run: () => openAccount(id) } });
     return;
   }
   for (const m of fresh) {
-    showToast({ title: m.from.name || m.from.email, text: m.subject || t.noSubject, timeout: 10_000, action: { label: t.openLetter, run: () => openMessage(m) } });
+    showMailToast({ title: m.from.name || m.from.email, text: m.subject || t.noSubject, timeout: 10_000, action: { label: t.openLetter, run: () => openMessage(m) } });
   }
 }
 
@@ -294,7 +292,7 @@ async function moveThread(t: MailThread, target: string, title: string) {
       moved.push({ account: g.account, from: g.folder, to, keys: new Set(list.filter((m) => m.folder === g.folder && m.message_id).map(messageKey)) });
     }
     await reload();
-    showToast({ title, text: t.last.subject, timeout: 7000, action: { label: i18n.value.mail.undo, run: () => void undoMove(moved) } });
+    showMailToast({ title, text: t.last.subject, timeout: 7000, action: { label: i18n.value.mail.undo, run: () => void undoMove(moved) } });
   } catch (e) {
     fail(i18n.value.mail.failed.move, e);
     await reload();
@@ -329,11 +327,21 @@ async function markAllRead(id: string) {
 }
 
 // --- учётки ----------------------------------------------------------------
-async function addAccount(account: MailAccount, password: string): Promise<string> {
-  const r = await invoke<{ account: MailAccount; password_saved: boolean }>("mail_add_account", { account, password });
+function checkKeyring(saved: boolean) {
+  if (!saved) showMailToast({ title: i18n.value.mail.keyringTitle, text: i18n.value.mail.keyringText, kind: "warning", timeout: 0 });
+}
+async function reconnectGoogle(id: string, flow: string) {
+  const saved = await invoke<boolean>("mail_google_reconnect", { id, flow });
+  checkKeyring(saved);
+  await reload();
+  syncErrors.value.delete(id);
+  void sync(id);
+}
+async function addAccount(account: MailAccount, password: string, flow: string | null): Promise<string> {
+  const r = await invoke<{ account: MailAccount; password_saved: boolean }>("mail_add_account", { account, password, flow });
   await reload();
   openAccount(r.account.id);
-  if (!r.password_saved) showToast({ title: i18n.value.mail.keyringTitle, text: i18n.value.mail.keyringText, kind: "warning", timeout: 0 });
+  checkKeyring(r.password_saved);
   void sync(r.account.id);
   return r.account.id;
 }
@@ -346,7 +354,7 @@ async function updateAccount(a: MailAccountView) {
   await reload();
 }
 async function setPassword(id: string, password: string) {
-  await invoke("mail_set_password", { id, password });
+  checkKeyring(await invoke<boolean>("mail_set_password", { id, password }));
   syncErrors.value.delete(id);
   void sync(id);
 }
@@ -367,7 +375,7 @@ async function removeAccount(id: string) {
 // --- редактор --------------------------------------------------------------
 export interface Compose {
   id: number;
-  /** new — боковая панель, reply — под письмом. */
+  /** new — отдельное окно, reply — под письмом. */
   place: "panel" | "inline";
   account: string;
   to: MailPerson[];
@@ -442,7 +450,7 @@ async function send(letter: MailOutgoing, c: Compose) {
   await dropDraft(c.draft);
   await reload();
   const t = i18n.value.mail;
-  showToast(warning
+  showMailToast(warning
     ? { title: t.sent, text: `${t.sentNoCopy}\n${warning.message}`, kind: "warning", timeout: 12_000 }
     : { title: t.sent, text: letter.to.map((p) => p.name || p.email).join(", "), kind: "success" });
 }
@@ -450,7 +458,7 @@ async function saveDraft(letter: MailOutgoing, c: Compose) {
   await invoke("mail_save_draft", { letter });
   await dropDraft(c.draft);
   await reload();
-  showToast({ title: i18n.value.mail.draftSaved, text: letter.subject, kind: "success", timeout: 4000 });
+  showMailToast({ title: i18n.value.mail.draftSaved, text: letter.subject, kind: "success", timeout: 4000 });
 }
 async function discardCompose(c: Compose) {
   await dropDraft(c.draft);
@@ -483,10 +491,10 @@ const folderLabel = (f: MailFolder) => (f.role === "custom" ? f.name : i18n.valu
 
 export function useMail() {
   return {
-    accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, wizardOpen, wizardName, settingsAccount, cameFrom, prefs,
+    accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, wizardOpen, settingsAccount, cameFrom, prefs,
     myEmails, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
     accountOf, isMine, laneColor, folderLabel, start, reload, sync, syncAll, resetFilters, openAccount, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
-    addAccount, updateAccount, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
+    addAccount, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
   };
 }

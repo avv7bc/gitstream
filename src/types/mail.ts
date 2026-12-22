@@ -9,6 +9,7 @@ export interface MailAccount {
   login: string;
   sender: string;
   provider: string;
+  auth?: "password" | "google";
   /** Номер lane-цвета скина, 1..6. */
   color: number;
   imap: MailServer;

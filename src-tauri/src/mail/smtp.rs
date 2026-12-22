@@ -3,12 +3,12 @@ use std::time::Duration;
 
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, Message, MultiPart, SinglePart};
-use lettre::transport::smtp::authentication::Credentials;
+use lettre::transport::smtp::authentication::{Credentials, Mechanism};
 use lettre::transport::smtp::client::{Tls, TlsParameters};
 use lettre::{Address, AsyncSmtpTransport, AsyncTransport, Tokio1Executor};
 
 use super::net::check_server;
-use super::types::{Account, MailError, Outgoing, Person, Res, Security};
+use super::types::{Account, Auth, MailError, Outgoing, Person, Res, Security};
 
 const MAX_FILES: u64 = 25 * 1024 * 1024;
 
@@ -90,7 +90,7 @@ pub fn build(account: &Account, o: &Outgoing, draft: bool) -> Res<Message> {
     b.multipart(mixed).map_err(err)
 }
 
-fn transport(account: &Account, password: &str) -> Res<AsyncSmtpTransport<Tokio1Executor>> {
+fn transport(account: &Account, secret: &str) -> Res<AsyncSmtpTransport<Tokio1Executor>> {
     let s = &account.smtp;
     check_server(s)?;
     let params = || TlsParameters::new(s.host.clone()).map_err(|e| MailError::new("tls", e.to_string()));
@@ -99,15 +99,19 @@ fn transport(account: &Account, password: &str) -> Res<AsyncSmtpTransport<Tokio1
         Security::Starttls => Tls::Required(params()?),
         Security::None => Tls::None,
     };
-    Ok(AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&s.host)
+    let mut builder = AsyncSmtpTransport::<Tokio1Executor>::builder_dangerous(&s.host)
         .port(s.port)
         .tls(tls)
-        .credentials(Credentials::new(account.login_name().to_string(), password.to_string()))
-        .timeout(Some(Duration::from_secs(30)))
-        .build())
+        .credentials(Credentials::new(account.login_name().to_string(), secret.to_string()))
+        .timeout(Some(Duration::from_secs(30)));
+    if account.auth == Auth::Google {
+        super::google::check_account(account)?;
+        builder = builder.authentication(vec![Mechanism::Xoauth2]);
+    }
+    Ok(builder.build())
 }
 
-fn smtp_err(e: lettre::transport::smtp::Error) -> MailError {
+fn smtp_err(account: &Account, e: lettre::transport::smtp::Error) -> MailError {
     let mut text = e.to_string();
     let mut src = std::error::Error::source(&e);
     while let Some(s) = src {
@@ -115,21 +119,24 @@ fn smtp_err(e: lettre::transport::smtp::Error) -> MailError {
         src = s.source();
     }
     let auth = e.status().is_some_and(|c| [530, 534, 535].contains(&u16::from(c)));
+    if auth && account.auth == Auth::Google {
+        return MailError::new("oauth", "Gmail · SMTP XOAUTH2");
+    }
     let kind = if auth { "auth" } else if e.is_timeout() { "timeout" } else if e.is_tls() { "tls" } else if e.is_permanent() || e.is_transient() { "server" } else { "network" };
     MailError::new(kind, text)
 }
 
 /// Подключение и вход без отправки письма.
-pub async fn probe(account: &Account, password: &str) -> Res<()> {
-    match transport(account, password)?.test_connection().await {
+pub async fn probe(account: &Account, secret: &str) -> Res<()> {
+    match transport(account, secret)?.test_connection().await {
         Ok(true) => Ok(()),
         Ok(false) => Err(MailError::new("server", "SMTP server rejected the connection")),
-        Err(e) => Err(smtp_err(e)),
+        Err(e) => Err(smtp_err(account, e)),
     }
 }
 
-pub async fn send(account: &Account, password: &str, m: Message) -> Res<()> {
-    transport(account, password)?.send(m).await.map(|_| ()).map_err(smtp_err)
+pub async fn send(account: &Account, secret: &str, m: Message) -> Res<()> {
+    transport(account, secret)?.send(m).await.map(|_| ()).map_err(|e| smtp_err(account, e))
 }
 
 #[cfg(test)]
@@ -139,7 +146,7 @@ pub mod tests {
 
     pub fn account() -> Account {
         let s = |port| Server { host: "127.0.0.1".into(), port, security: Security::None };
-        Account { id: "a".into(), name: "Work".into(), email: "alex@acme.io".into(), login: String::new(), sender: "Алекс".into(), provider: "imap".into(), color: 1, imap: s(143), smtp: s(25), days: 90, notify: true, signature: String::new() }
+        Account { auth: Auth::Password, id: "a".into(), name: "Work".into(), email: "alex@acme.io".into(), login: String::new(), sender: "Алекс".into(), provider: "imap".into(), color: 1, imap: s(143), smtp: s(25), days: 90, notify: true, signature: String::new() }
     }
     pub fn letter() -> Outgoing {
         Outgoing { account: "a".into(), to: vec![Person { name: "Марина".into(), email: "m@acme.io".into() }], cc: vec![], bcc: vec![Person { name: String::new(), email: "secret@acme.io".into() }], subject: "Привет".into(), text: "Текст".into(), html: "<p>Текст</p>".into(), in_reply_to: Some("a1@acme.io".into()), references: vec!["r@acme.io".into(), "a1@acme.io".into()], files: vec![] }

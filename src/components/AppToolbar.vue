@@ -5,7 +5,11 @@ import { useRepo } from "@/composables/useRepo";
 import { useBranches } from "@/composables/useBranches";
 import { logError } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
+import { useMail } from "@/composables/useMail";
+import MailIcon from "./mail/MailIcon.vue";
 const { i18n } = useI18n();
+const mail = useMail();
+const { accounts, unreadTotal, unreadBy, wizardOpen, settingsAccount, syncing, syncErrors } = mail;
 
 defineEmits<{
   commit: [];
@@ -19,7 +23,6 @@ defineEmits<{
   addRepository: [];
   cloneRepository: [];
   addGroup: [];
-  addMail: [];
   discard: [];
   merge: [];
   rebase: [];
@@ -96,61 +99,40 @@ function onFetchDocClick(e: MouseEvent) {
     closeFetchMenu();
   }
 }
-function onFetchDocKey(e: KeyboardEvent) {
-  if (e.key === "Escape") closeFetchMenu();
-}
 watch(showFetchMenu, (open) => {
   if (open) {
     document.addEventListener("click", onFetchDocClick);
     document.addEventListener("contextmenu", onFetchDocClick);
-    document.addEventListener("keydown", onFetchDocKey);
   } else {
     document.removeEventListener("click", onFetchDocClick);
     document.removeEventListener("contextmenu", onFetchDocClick);
-    document.removeEventListener("keydown", onFetchDocKey);
   }
 });
 onUnmounted(() => {
   document.removeEventListener("click", onFetchDocClick);
   document.removeEventListener("contextmenu", onFetchDocClick);
-  document.removeEventListener("keydown", onFetchDocKey);
 });
 
-// Открытие любого из трёх дропдаунов закрывает остальные, чтобы они не
-// оставались открытыми одновременно.
-function toggleRepoMenu() {
-  const next = !showRepoMenu.value;
-  showLocalMenu.value = false;
-  showBranchMenu.value = false;
-  showRepoMenu.value = next;
+const showMailMenu = ref(false);
+function closeMenus() {
+  showRepoMenu.value = showMailMenu.value = showLocalMenu.value = showBranchMenu.value = false;
+  closeFetchMenu();
 }
-
-function closeMenu() {
-  showRepoMenu.value = false;
+function toggleMenu(menu: typeof showMailMenu) {
+  const next = !menu.value;
+  closeMenus();
+  menu.value = next;
 }
+const toggleRepoMenu = () => toggleMenu(showRepoMenu);
+const toggleMailMenu = () => toggleMenu(showMailMenu);
+const toggleLocalMenu = () => toggleMenu(showLocalMenu);
+const toggleBranchMenu = () => toggleMenu(showBranchMenu);
 
-function toggleLocalMenu() {
-  const next = !showLocalMenu.value;
-  showRepoMenu.value = false;
-  showBranchMenu.value = false;
-  showLocalMenu.value = next;
+function onMenuKey(e: KeyboardEvent) {
+  if (e.key === "Escape") closeMenus();
 }
-
-function closeLocalMenu() {
-  showLocalMenu.value = false;
-}
-
-function toggleBranchMenu() {
-  const next = !showBranchMenu.value;
-  showRepoMenu.value = false;
-  showLocalMenu.value = false;
-  showBranchMenu.value = next;
-}
-
-function closeBranchMenu() {
-  showBranchMenu.value = false;
-}
-
+document.addEventListener("keydown", onMenuKey);
+onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 </script>
 
 <template>
@@ -179,7 +161,7 @@ function closeBranchMenu() {
         </button>
 
         <div v-if="showRepoMenu" class="dropdown-menu" @click.stop>
-          <button class="dropdown-item" @click="$emit('cloneRepository'); closeMenu()">
+          <button class="dropdown-item" @click="$emit('cloneRepository'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M3 6a2 2 0 0 1 2-2h3l2 2h3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6z"/>
               <path d="M8 8v3M6.5 9.5L8 11l1.5-1.5"/>
@@ -187,17 +169,13 @@ function closeBranchMenu() {
             {{ i18n.toolbar.cloneRepository }}
           </button>
           <div class="dropdown-separator" />
-          <button class="dropdown-item" @click="$emit('addMail'); closeMenu()">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/></svg>
-            {{ i18n.mail.addAccount }}
-          </button>
-          <button class="dropdown-item" @click="$emit('addGroup'); closeMenu()">
+          <button class="dropdown-item" @click="$emit('addGroup'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M8 3v10M3 8h10"/>
             </svg>
             {{ i18n.toolbar.addGroup }}
           </button>
-          <button class="dropdown-item" @click="$emit('addRepository'); closeMenu()">
+          <button class="dropdown-item" @click="$emit('addRepository'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M8 3v10M3 8h10"/>
             </svg>
@@ -205,7 +183,43 @@ function closeBranchMenu() {
           </button>
         </div>
 
-        <div v-if="showRepoMenu" class="menu-backdrop" @click="closeMenu" @contextmenu.prevent="closeMenu" />
+        <div v-if="showRepoMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
+      </div>
+    </div>
+
+    <div class="toolbar-group">
+      <div class="menu-button-wrapper">
+        <button class="toolbar-btn email-button" aria-label="Email" :class="{ open: showMailMenu }" :aria-expanded="showMailMenu" aria-haspopup="menu" @click="toggleMailMenu" title="Email">
+          <MailIcon name="mail" :size="16" />
+          <span>Email</span>
+          <span v-if="unreadTotal" class="mail-count accent">{{ unreadTotal }}</span>
+          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="opacity:0.5"><path d="M2 3.5l3 3 3-3"/></svg>
+        </button>
+        <div v-if="showMailMenu" class="dropdown-menu email-menu" role="menu" aria-label="Email" @click="closeMenus">
+          <template v-if="accounts.length">
+            <button class="dropdown-item" role="menuitem" @click="mail.openAccount(null)">
+              <MailIcon name="layers" />{{ i18n.mail.allInboxes }}
+              <span v-if="unreadTotal" class="mail-count accent">{{ unreadTotal }}</span>
+            </button>
+            <div v-for="a in accounts" :key="a.id" class="mail-line">
+              <button class="dropdown-item mail-grow" role="menuitem" @click="mail.openAccount(a.id)">
+                <span class="mail-dot" :style="{ background: mail.laneColor(a.id) }" />
+                <span class="mail-item-main"><span class="mail-ell">{{ a.name }}</span><span class="mail-dim mail-ell">{{ a.email }}</span></span>
+                <span v-if="syncing.has(a.id)" class="mail-spin" />
+                <MailIcon v-else-if="syncErrors.has(a.id)" name="alert" />
+                <span v-else-if="unreadBy.get(a.id)" class="mail-count">{{ unreadBy.get(a.id) }}</span>
+              </button>
+              <button class="mail-btn ghost icon" role="menuitem" :title="i18n.mail.accountSettings" :aria-label="i18n.mail.accountSettings + ' ' + a.email" @click="settingsAccount = a.id"><MailIcon name="settings" /></button>
+            </div>
+            <div class="dropdown-separator" />
+            <button class="dropdown-item" role="menuitem" @click="mail.openAccount(null); mail.composeNew()"><MailIcon name="pen" />{{ i18n.mail.newLetter }}</button>
+            <button class="dropdown-item" role="menuitem" :disabled="syncing.size > 0" @click="mail.syncAll()"><MailIcon name="fetch" />{{ i18n.mail.fetchTitle }}</button>
+            <div class="dropdown-separator" />
+          </template>
+          <button class="dropdown-item" role="menuitem" @click="wizardOpen = true"><MailIcon name="plus" />{{ i18n.mail.addAccount }}</button>
+          <div v-if="mail.loadError.value" class="mail-note bad">{{ mail.loadError.value }}</div>
+        </div>
+        <div v-if="showMailMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
       </div>
     </div>
 
@@ -225,13 +239,13 @@ function closeBranchMenu() {
         </button>
 
         <div v-if="showLocalMenu" class="dropdown-menu" @click.stop>
-          <button class="dropdown-item" @click="$emit('recovery'); closeLocalMenu()">
+          <button class="dropdown-item" @click="$emit('recovery'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true">
               <path d="M5 8H2V5m.5 2A5.5 5.5 0 1 1 4 12" />
             </svg>
             {{ i18n.recovery.title }}
           </button>
-          <button class="dropdown-item" @click="$emit('commit'); closeLocalMenu()">
+          <button class="dropdown-item" @click="$emit('commit'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <circle cx="8" cy="8" r="3"/>
               <path d="M8 1v4M8 11v4M1 8h4M11 8h4"/>
@@ -239,28 +253,28 @@ function closeBranchMenu() {
             {{ i18n.toolbar.commit }}
             <span class="dropdown-shortcut">Ctrl+K</span>
           </button>
-          <button class="dropdown-item" @click="$emit('checkout'); closeLocalMenu()">
+          <button class="dropdown-item" @click="$emit('checkout'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M4 4v8M4 8h5l3-3M12 5v3h-3"/>
             </svg>
             {{ i18n.toolbar.checkout }}
           </button>
           <div class="dropdown-separator" />
-          <button class="dropdown-item" :disabled="!canStage" @click="doStage(); closeLocalMenu()">
+          <button class="dropdown-item" :disabled="!canStage" @click="doStage(); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M3 8l3 3 7-7"/>
             </svg>
             {{ i18n.toolbar.stage }}
             <span class="dropdown-shortcut">Ctrl+T</span>
           </button>
-          <button class="dropdown-item" :disabled="!canUnstage" @click="doUnstage(); closeLocalMenu()">
+          <button class="dropdown-item" :disabled="!canUnstage" @click="doUnstage(); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M4 4l8 8M12 4l-8 8"/>
             </svg>
             {{ i18n.toolbar.unstage }}
             <span class="dropdown-shortcut">⇧Ctrl+T</span>
           </button>
-          <button class="dropdown-item" :disabled="!canDiscard" @click="$emit('discard'); closeLocalMenu()">
+          <button class="dropdown-item" :disabled="!canDiscard" @click="$emit('discard'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M3 5h10l-1 9H4L3 5zM6 2h4M2 5h12"/>
             </svg>
@@ -268,7 +282,7 @@ function closeBranchMenu() {
           </button>
         </div>
 
-        <div v-if="showLocalMenu" class="menu-backdrop" @click="closeLocalMenu" @contextmenu.prevent="closeLocalMenu" />
+        <div v-if="showLocalMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
       </div>
     </div>
 
@@ -288,7 +302,7 @@ function closeBranchMenu() {
         </button>
 
         <div v-if="showBranchMenu" class="dropdown-menu" @click.stop>
-          <button class="dropdown-item" disabled @click="$emit('merge'); closeBranchMenu()">
+          <button class="dropdown-item" disabled @click="$emit('merge'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <circle cx="4" cy="4" r="1.5"/>
               <circle cx="12" cy="4" r="1.5"/>
@@ -298,7 +312,7 @@ function closeBranchMenu() {
             {{ i18n.toolbar.merge }}
             <span class="dropdown-shortcut">Ctrl+M</span>
           </button>
-          <button class="dropdown-item" disabled @click="$emit('rebase'); closeBranchMenu()">
+          <button class="dropdown-item" disabled @click="$emit('rebase'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <circle cx="4" cy="3" r="1.5" fill="currentColor" stroke="none"/>
               <circle cx="4" cy="8" r="1.5" fill="currentColor" stroke="none"/>
@@ -310,7 +324,7 @@ function closeBranchMenu() {
             <span class="dropdown-shortcut">Ctrl+D</span>
           </button>
           <div class="dropdown-separator" />
-          <button class="dropdown-item" @click="$emit('stash'); closeBranchMenu()">
+          <button class="dropdown-item" @click="$emit('stash'); closeMenus()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2">
               <rect x="3" y="2" width="10" height="3" rx="1"/>
               <rect x="3" y="6.5" width="10" height="3" rx="1"/>
@@ -320,7 +334,7 @@ function closeBranchMenu() {
           </button>
         </div>
 
-        <div v-if="showBranchMenu" class="menu-backdrop" @click="closeBranchMenu" @contextmenu.prevent="closeBranchMenu" />
+        <div v-if="showBranchMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
       </div>
     </div>
 
@@ -634,5 +648,21 @@ function closeBranchMenu() {
   height: 1px;
   background: var(--border-subtle);
   margin: 4px 0;
+}
+.email-menu { width: 290px; max-height: 80vh; overflow-y: auto; }
+.email-menu .mail-line { padding-right: 8px; }
+.toolbar .email-menu .mail-line .dropdown-item { height: auto; min-height: 42px; }
+.email-menu .mail-count { margin-left: auto; }
+.email-menu .mail-dim { font-size: var(--font-size-xs); }
+.email-menu .mail-item-main { line-height: 1.4; }
+@media (max-width: 1260px) {
+  .toolbar-group-center { position: static; transform: none; }
+}
+@media (max-width: 800px) {
+  :root[data-skin="default"] .toolbar-btn:not(.icon-only) > span { display: none; }
+}
+@media (max-width: 620px) {
+  .toolbar-btn-action { min-width: 0; }
+  .toolbar-btn-action > span:not(.fetch-caret):not(.toolbar-count) { display: none; }
 }
 </style>

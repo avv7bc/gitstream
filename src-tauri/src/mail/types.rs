@@ -26,6 +26,14 @@ fn default_color() -> u8 {
     1
 }
 
+#[derive(Serialize, Deserialize, Clone, Copy, Default, Debug, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum Auth {
+    #[default]
+    Password,
+    Google,
+}
+
 /// Почтовая учётка. Пароль здесь не хранится — он в системном хранилище ключей.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq)]
 pub struct Account {
@@ -41,6 +49,8 @@ pub struct Account {
     pub sender: String,
     #[serde(default)]
     pub provider: String,
+    #[serde(default)]
+    pub auth: Auth,
     /// Номер lane-цвета скина (1..=6).
     #[serde(default = "default_color")]
     pub color: u8,

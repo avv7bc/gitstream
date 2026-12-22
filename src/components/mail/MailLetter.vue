@@ -4,7 +4,7 @@ import { computed, ref, watch } from "vue";
 import { save } from "@tauri-apps/plugin-dialog";
 import { invoke } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
-import { showToast } from "@/composables/useToast";
+import { showMailToast } from "@/composables/useToast";
 import { explain, mailError, useMail } from "@/composables/useMail";
 import type { MailAttachment, MailBody, MailError, MailMessage } from "@/types/mail";
 import { shortDate, splitQuote } from "@/utils/mailThreads";
@@ -50,7 +50,7 @@ async function saveFile(a: MailAttachment) {
     const path = await save({ defaultPath: a.name.replace(/[\\/:*?"<>|]/g, "_") });
     if (!path) return;
     await invoke("mail_save_attachment", { account: m.account, folder: m.folder, uid: m.uid, index: a.index, path });
-    showToast({ title: t.value.fileSaved, text: path, kind: "success" });
+    showMailToast({ title: t.value.fileSaved, text: path, kind: "success" });
   } catch (e) {
     fail(t.value.failed.file, e);
   }

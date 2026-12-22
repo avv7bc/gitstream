@@ -70,6 +70,16 @@ export async function handleMail(cmd: string, a: Args, emit: Emit): Promise<unkn
   switch (cmd) {
     case "mail_accounts": return db.accounts.map((x) => ({ ...x, folders: db.folders.get(x.id) ?? [], synced_at: db.synced.get(x.id) ?? null }));
     case "mail_messages": return [...db.mail].sort((x, y) => y.date - x.date).map(strip);
+    case "mail_google_login":
+      await sleep(350);
+      if (location.search.includes("mockGoogle=config") && !a.importClient) throw fail("googleConfig", "Missing client");
+      return "alex.test@gmail.com";
+    case "mail_google_cancel": return null;
+    case "mail_google_reconnect": {
+      const account = db.accounts.find((x) => x.id === a.id);
+      if (account) account.auth = "google";
+      return true;
+    }
     case "mail_probe": {
       const acc = a.account as MailAccount;
       for (const [step, detail] of [["connect", `${acc.imap.host}:${acc.imap.port}`], ["login", acc.email], ["folders", "7"], ["smtp", `${acc.smtp.host}:${acc.smtp.port}`]]) {

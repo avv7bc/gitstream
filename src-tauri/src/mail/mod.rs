@@ -1,6 +1,7 @@
-//! Почта: команды Tauri поверх Engine. Пароли — в системном хранилище ключей.
+//! Почта: команды Tauri поверх Engine. Пароли и токены — в системном хранилище ключей.
 mod engine;
 mod gitref;
+mod google;
 mod net;
 mod parse;
 mod smtp;
@@ -46,7 +47,7 @@ async fn keyring<T: Send + 'static>(id: &str, f: impl FnOnce(keyring::Entry) -> 
 }
 
 async fn unlock(e: &Engine, id: &str) -> Res<()> {
-    if e.password(id).is_none() {
+    if e.account(id)?.auth == Auth::Password && e.password(id).is_none() {
         let p = keyring(id, |k| k.get_password()).await.map_err(|x| MailError::new("auth", format!("Password is not available: {}", x.message)))?;
         e.set_password(id, &p);
     }
@@ -79,9 +80,53 @@ pub struct ProbeError {
 }
 
 #[tauri::command]
-pub async fn mail_probe(app: AppHandle, state: State<'_, MailState>, account: Account, password: String, run: u32) -> Result<(), ProbeError> {
+pub async fn mail_google_login(app: AppHandle, state: State<'_, MailState>, flow: String, import_client: bool) -> Res<String> {
+    state.get()?.google.login(app, flow, import_client).await
+}
+
+#[tauri::command]
+pub fn mail_google_cancel(state: State<'_, MailState>, flow: String) -> Res<()> {
+    state.get()?.google.cancel(&flow);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn mail_google_reconnect(state: State<'_, MailState>, id: String, flow: String) -> Res<bool> {
+    let e = state.get()?;
+    let mut a = e.account(&id)?;
+    let switching = a.auth == Auth::Password;
+    a.auth = Auth::Google;
+    let token = e.google.probe_token(&flow, &a).await?;
+    e.probe(&a, &token, |_, _| {}).await.map_err(|(_, x)| x)?;
+    let grant = e.google.pending(&flow, &a)?;
+    let saved = e.google.remember(&id, grant).await?;
+    e.google.cancel(&flow);
+    if switching {
+        // Не теряем старый способ входа, если не удалось записать новый.
+        if !saved {
+            e.google.forget(&id);
+            return Err(MailError::new("keyring", "Could not save Google credentials"));
+        }
+        if let Err(err) = e.update(a) {
+            e.google.forget(&id);
+            let _ = keyring(&format!("google:{id}"), |k| k.delete_credential()).await;
+            return Err(err);
+        }
+        let _ = keyring(&id, |k| k.delete_credential()).await;
+    }
+    e.reset_login(&id);
+    Ok(saved)
+}
+
+#[tauri::command]
+pub async fn mail_probe(app: AppHandle, state: State<'_, MailState>, account: Account, password: String, flow: Option<String>, run: u32) -> Result<(), ProbeError> {
     let e = state.get().map_err(|error| ProbeError { step: "connect", error })?;
-    e.probe(&account, &password, |step, detail| {
+    let secret = match account.auth {
+        Auth::Password => password,
+        Auth::Google => e.google.probe_token(flow.as_deref().unwrap_or_default(), &account).await
+            .map_err(|error| ProbeError { step: "login", error })?,
+    };
+    e.probe(&account, &secret, |step, detail| {
         let _ = app.emit("mail_probe", ProbeStep { run, step: step.into(), detail: detail.into() });
     })
     .await
@@ -95,16 +140,32 @@ pub struct Added {
 }
 
 #[tauri::command]
-pub async fn mail_add_account(state: State<'_, MailState>, account: Account, password: String) -> Res<Added> {
+pub async fn mail_add_account(state: State<'_, MailState>, account: Account, password: String, flow: Option<String>) -> Res<Added> {
     let e = state.get()?;
+    let flow = flow.unwrap_or_default();
+    let grant = match account.auth {
+        Auth::Google => Some(e.google.pending(&flow, &account)?),
+        Auth::Password => None,
+    };
     let account = e.add(account)?;
-    let password_saved = remember(e, &account.id, password).await;
+    let password_saved = if let Some(grant) = grant {
+        e.google.cancel(&flow);
+        e.google.remember(&account.id, grant).await?
+    } else {
+        remember(e, &account.id, password).await
+    };
     Ok(Added { account, password_saved })
 }
 
 #[tauri::command]
 pub async fn mail_update_account(state: State<'_, MailState>, account: Account) -> Res<()> {
-    state.get()?.update(account)
+    let e = state.get()?;
+    let old = e.account(&account.id)?;
+    if old.auth != account.auth || old.email != account.email {
+        return Err(MailError::new("input", "Account identity cannot be changed"));
+    }
+    if account.auth == Auth::Google { google::check_account(&account)?; }
+    e.update(account)
 }
 
 /// Новый пароль принимается только после успешного входа.
@@ -112,13 +173,19 @@ pub async fn mail_update_account(state: State<'_, MailState>, account: Account) 
 pub async fn mail_set_password(state: State<'_, MailState>, id: String, password: String) -> Res<bool> {
     let e = state.get()?;
     let a = e.account(&id)?;
+    if a.auth != Auth::Password { return Err(MailError::new("input", "Use Google sign-in")); }
     e.probe(&a, &password, |_, _| {}).await.map_err(|(_, x)| x)?;
     Ok(remember(e, &id, password).await)
 }
 
 #[tauri::command]
 pub async fn mail_remove_account(state: State<'_, MailState>, id: String) -> Res<()> {
-    state.get()?.remove(&id)?;
+    let e = state.get()?;
+    let a = e.account(&id)?;
+    e.remove(&id)?;
+    if a.auth == Auth::Google {
+        let _ = keyring(&format!("google:{id}"), |k| k.delete_credential()).await;
+    }
     let _ = keyring(&id, |k| k.delete_credential()).await;
     Ok(())
 }

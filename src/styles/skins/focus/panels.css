@@ -42,7 +42,13 @@
   border-left: 1px solid var(--border-subtle);
 }
 
-/* Кнопки меню (Меню▾ / Local▾ / Branch▾) — «крошки» макета */
+/* Repository / Email / Local / Branch и палитра делят строку с кнопками Git. */
+@media (max-width: 975px) {
+  :root[data-skin="focus"] .toolbar .toolbar-btn:not(.icon-only) > span { display: none; }
+}
+@media (max-width: 760px) {
+  :root[data-skin="focus"] .toolbar .toolbar-btn-action > span:not(.fetch-caret) { display: none; }
+}
 :root[data-skin="focus"] .toolbar .toolbar-btn {
   height: 28px;
   gap: 6px;

@@ -8,7 +8,7 @@ use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
-use super::types::{Account, Folder, MailError, Res, Security, Server};
+use super::types::{Account, Auth, Folder, MailError, Res, Security, Server};
 use super::utf7;
 
 pub trait Io: AsyncRead + AsyncWrite + Unpin + Send + Debug {}
@@ -106,12 +106,32 @@ pub async fn connect(s: &Server) -> Res<Client> {
     }
 }
 
-pub async fn login(c: Client, account: &Account, password: &str) -> Res<Session> {
-    match tokio::time::timeout(CONNECT_TIMEOUT, c.login(account.login_name(), password)).await {
+struct Xoauth2(String);
+
+impl async_imap::Authenticator for Xoauth2 {
+    type Response = String;
+    fn process(&mut self, _: &[u8]) -> String {
+        // На второй challenge (ошибка Gmail) отвечаем пустой строкой.
+        std::mem::take(&mut self.0)
+    }
+}
+
+pub async fn login(c: Client, account: &Account, secret: &str) -> Res<Session> {
+    let result = if account.auth == Auth::Google {
+        super::google::check_account(account)?;
+        let auth = Xoauth2(format!("user={}\x01auth=Bearer {secret}\x01\x01", account.email));
+        tokio::time::timeout(CONNECT_TIMEOUT, c.authenticate("XOAUTH2", auth)).await
+    } else {
+        tokio::time::timeout(CONNECT_TIMEOUT, c.login(account.login_name(), secret)).await
+    };
+    match result {
         Err(_) => Err(MailError::new("timeout", "Login timed out")),
         Ok(Ok(s)) => Ok(s),
         Ok(Err((e, _))) => {
             let e = MailError::from(e);
+            if account.auth == Auth::Google && e.kind == "server" {
+                return Err(MailError::new("oauth", "Gmail · IMAP XOAUTH2"));
+            }
             // «NO» и «BAD» на LOGIN — отказ во входе; обрыв связи остаётся сетевой ошибкой.
             Err(if e.kind == "server" { MailError::new("auth", e.message) } else { e })
         }

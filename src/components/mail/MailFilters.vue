@@ -1,12 +1,12 @@
 <script setup lang="ts">
-// Левая нижняя панель: фильтры ленты, устроены как секции панели веток.
+// Ящики, папки и фильтры ленты.
 import { computed, ref } from "vue";
 import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import { buildThreads, matchSmart, SMART_FILTERS, type SmartFilter } from "@/utils/mailThreads";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
-const { accounts, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
+const { wizardOpen, settingsAccount, accounts, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -36,15 +36,20 @@ const custom = computed(() => accounts.value.flatMap((a) => a.folders.filter((f)
     <div class="mail-head">
       <span class="mail-head-title">{{ t.filters }}</span>
       <button v-if="hasFilters" class="mail-btn ghost small" @click="resetFilters">{{ t.reset }}</button>
+      <span class="mail-grow" />
+      <button class="mail-btn ghost small icon" :title="t.addAccount" :aria-label="t.addAccount" @click="wizardOpen = true"><MailIcon name="plus" /></button>
     </div>
     <div class="mail-scroll">
       <button class="mail-sec" :aria-expanded="!closed.has('acc')" @click="toggle('acc')"><MailIcon :name="closed.has('acc') ? 'right' : 'down'" :size="11" />{{ t.filterAccounts }}</button>
       <template v-if="!closed.has('acc')">
-        <button v-for="a in accounts" :key="a.id" class="mail-row" role="checkbox" :aria-checked="accountOn(a.id)" :title="a.email" @click="toggleAccount(a.id)">
-          <span class="mail-cb" :class="{ on: accountOn(a.id) }"><MailIcon v-if="accountOn(a.id)" name="check" :size="10" /></span>
-          <span class="mail-dot" :style="{ background: laneColor(a.id) }" /><span class="mail-ell">{{ a.name }}</span>
-          <span v-if="unreadBy.get(a.id)" class="mail-count">{{ unreadBy.get(a.id) }}</span>
-        </button>
+        <div v-for="a in accounts" :key="a.id" class="mail-line">
+          <button class="mail-row mail-grow" role="checkbox" :aria-checked="accountOn(a.id)" :title="a.email" @click="toggleAccount(a.id)">
+            <span class="mail-cb" :class="{ on: accountOn(a.id) }"><MailIcon v-if="accountOn(a.id)" name="check" :size="10" /></span>
+            <span class="mail-dot" :style="{ background: laneColor(a.id) }" /><span class="mail-ell">{{ a.name }}</span>
+            <span v-if="unreadBy.get(a.id)" class="mail-count">{{ unreadBy.get(a.id) }}</span>
+          </button>
+          <button class="mail-btn ghost icon small" :title="t.accountSettings" :aria-label="t.accountSettings + ' ' + a.email" @click="settingsAccount = a.id"><MailIcon name="settings" /></button>
+        </div>
       </template>
       <button class="mail-sec" :aria-expanded="!closed.has('fold')" @click="toggle('fold')"><MailIcon :name="closed.has('fold') ? 'right' : 'down'" :size="11" />{{ t.filterFolders }}</button>
       <template v-if="!closed.has('fold')">

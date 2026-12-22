@@ -226,7 +226,8 @@ export async function invoke<T>(
   args?: Record<string, unknown>,
   options?: InvokeOptions,
 ): Promise<T> {
-  if (options?.silent) return tauriInvoke<T>(cmd, args);
+  // У почты своя строка состояния. Фоновая проверка не должна менять статус Git.
+  if (options?.silent || cmd.startsWith("mail_")) return tauriInvoke<T>(cmd, args);
 
   const id = ++seq;
   const builder = COMMAND_LABEL_BUILDERS[cmd];

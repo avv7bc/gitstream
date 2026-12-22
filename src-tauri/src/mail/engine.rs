@@ -24,6 +24,7 @@ struct Conn {
 type Slot = Arc<tokio::sync::Mutex<Option<Conn>>>;
 
 pub struct Engine {
+    pub(super) google: super::google::Google,
     accounts_file: PathBuf,
     accounts: Mutex<Vec<Account>>,
     store: Mutex<Store>,
@@ -50,6 +51,7 @@ impl Engine {
             Err(e) => return Err(MailError::new("input", format!("{}: {e}", accounts_file.display()))),
         };
         Ok(Self {
+            google: Default::default(),
             accounts_file,
             accounts: Mutex::new(accounts),
             store: Mutex::new(Store::open(&data_dir.join("mail.sqlite"))?),
@@ -110,6 +112,7 @@ impl Engine {
         self.save(&next)?;
         *list = next;
         lock(&self.conns).remove(id);
+        self.google.forget(id);
         lock(&self.passwords).remove(id);
         lock(&self.store).remove_account(id)
     }
@@ -132,9 +135,21 @@ impl Engine {
         lock(&self.conns).entry(id.into()).or_default().clone()
     }
 
+    async fn secret(&self, a: &Account) -> Res<String> {
+        match a.auth {
+            Auth::Google => self.google.token(a).await,
+            Auth::Password => self.password(&a.id).ok_or_else(|| MailError::new("auth", "No password for this account")),
+        }
+    }
+
+    pub fn reset_login(&self, id: &str) {
+        lock(&self.passwords).remove(id);
+        lock(&self.conns).remove(id);
+    }
+
     async fn dial(&self, a: &Account) -> Res<Conn> {
-        let password = self.password(&a.id).ok_or_else(|| MailError::new("auth", "No password for this account"))?;
-        let session = net::login(net::connect(&a.imap).await?, a, &password).await?;
+        let secret = self.secret(a).await?;
+        let session = net::login(net::connect(&a.imap).await?, a, &secret).await?;
         Ok(Conn { session, selected: None, used: Instant::now() })
     }
 
@@ -167,15 +182,15 @@ impl Engine {
     }
 
     // ---------------------------------------------------------------- проверка перед добавлением
-    pub async fn probe(&self, a: &Account, password: &str, step: impl Fn(&str, &str)) -> Result<(), (&'static str, MailError)> {
+    pub async fn probe(&self, a: &Account, secret: &str, step: impl Fn(&str, &str)) -> Result<(), (&'static str, MailError)> {
         let c = net::connect(&a.imap).await.map_err(|e| ("connect", e))?;
         step("connect", &format!("{}:{}", a.imap.host, a.imap.port));
-        let mut s = net::login(c, a, password).await.map_err(|e| ("login", e))?;
+        let mut s = net::login(c, a, secret).await.map_err(|e| ("login", e))?;
         step("login", a.login_name());
         let list = net::folders(&mut s).await.map_err(|e| ("folders", e))?;
         step("folders", &list.len().to_string());
         let _ = timed(Duration::from_secs(5), s.logout()).await;
-        smtp::probe(a, password).await.map_err(|e| ("smtp", e))?;
+        smtp::probe(a, secret).await.map_err(|e| ("smtp", e))?;
         step("smtp", &format!("{}:{}", a.smtp.host, a.smtp.port));
         Ok(())
     }
@@ -471,10 +486,10 @@ impl Engine {
     /// Ok(Some(..)) — письмо ушло, но копия в «Отправленных» не сохранилась.
     pub async fn send(&self, o: &Outgoing) -> Res<Option<MailError>> {
         let a = self.account(&o.account)?;
-        let password = self.password(&a.id).ok_or_else(|| MailError::new("auth", "No password for this account"))?;
+        let secret = self.secret(&a).await?;
         let m = smtp::build(&a, o, false)?;
         let raw = m.formatted();
-        smtp::send(&a, &password, m).await?;
+        smtp::send(&a, &secret, m).await?;
         // Gmail сам кладёт копию в «Отправленные».
         let copy = if a.provider == "gmail" {
             let sent = lock(&self.store).folders(&a.id)?.into_iter().find(|f| f.role == "sent");

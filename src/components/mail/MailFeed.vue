@@ -8,7 +8,7 @@ import MailGitChip from "./MailGitChip.vue";
 import MailIcon from "./MailIcon.vue";
 
 const emit = defineEmits<{ menu: [e: MouseEvent, t: MailThread] }>();
-const { accounts, threads, selectedThread, folder, smart, query, accountFilter, syncing, syncErrors, prefs, hasFilters, isMine, accountOf, laneColor, folderLabel,
+const { settingsAccount, accounts, threads, selectedThread, folder, smart, query, accountFilter, syncing, syncErrors, prefs, hasFilters, isMine, accountOf, laneColor, folderLabel,
   openThread, toggleAccount, toggleSmart, toggleStar, toggleUnread, archive, trash, resetFilters, sync } = useMail();
 const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail);
@@ -59,7 +59,15 @@ function names(x: MailThread): string {
 }
 const gitOf = (x: MailThread) => (x.messages.find((m) => m.git?.pr || m.git?.issue) ?? x.messages.find((m) => m.git))?.git ?? null;
 const searchEl = ref<HTMLInputElement | null>(null);
-defineExpose({ focusSearch: () => { searchEl.value?.focus(); searchEl.value?.select(); } });
+defineExpose({
+  focusSearch: () => { searchEl.value?.focus(); searchEl.value?.select(); },
+  clearSearchFocus: () => {
+    if (document.activeElement !== searchEl.value) return false;
+    query.value = "";
+    searchEl.value?.blur();
+    return true;
+  },
+});
 </script>
 
 <template>
@@ -83,7 +91,9 @@ defineExpose({ focusSearch: () => { searchEl.value?.focus(); searchEl.value?.sel
     </div>
     <div v-for="a in errors" :key="a.id" class="mail-warn" role="alert">
       <MailIcon name="alert" /><div class="mail-grow"><b>{{ a.name }}</b><div>{{ explain(syncErrors.get(a.id)!) }}</div></div>
-      <button class="mail-btn small" :title="syncErrors.get(a.id)!.message" @click="sync(a.id)">{{ t.retry }}</button>
+      <button v-if="a.auth === 'google' && ['oauth', 'auth', 'googleConfig', 'googleAccount'].includes(syncErrors.get(a.id)!.kind)"
+        class="mail-btn small" :title="t.accountSettings" @click="settingsAccount = a.id">{{ t.google.login }}</button>
+      <button v-else class="mail-btn small" :title="syncErrors.get(a.id)!.message" @click="sync(a.id)">{{ t.retry }}</button>
     </div>
     <div ref="listEl" class="mail-scroll" :class="prefs.density" @scroll.passive="onScroll">
       <template v-for="{ x, head } in rows" :key="x.key">
