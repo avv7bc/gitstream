@@ -50,7 +50,7 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - **Pull** updates the current branch from its configured upstream with Merge, Rebase, or Fast-forward only. The dialog shows the target and can remember options per repository.
 - **Stash and Pull** temporarily saves local work, then restores staged and unstaged changes after Pull. Including untracked files is optional. If restoring stops on a conflict, the backup remains in Stashes.
 - **Push** sets upstream tracking. The Sync Assistant's force-push action uses `--force-with-lease` and saves the previous remote tip under `refs/gitstream/backup/`.
-- **Fetch** updates remote-tracking refs. The toolbar supports Fetch, Fetch all, and Fetch all (prune). The Remotes section also supports fetching one remote.
+- **Fetch**, **Fetch all**, background fetches, and **Pull** clear stale tracking branches when branches disappear from the server. GitStream only enables automatic pruning when all selected fetch mappings point from branches to their remote-tracking refs. With custom mappings, **Fetch (prune)** and **Fetch all (prune)** can also remove other mapped refs, including local tags.
 - **Sync Assistant** diagnoses non-fast-forward push rejections. It can offer a guarded force push for rewritten commits or open the Pull dialog with Merge or Rebase selected.
 - **Background Fetch** runs on first open per session by default. In **Settings → Network**, choose a recurring interval to refresh incoming commit counts while the repository is open. Incoming commits and failed background fetches appear beside the repository.
 - **Remote management** — add / edit URL / rename / remove remotes (Remotes section in the Branches panel)

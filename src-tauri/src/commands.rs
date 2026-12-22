@@ -699,7 +699,8 @@ pub async fn do_fetch(
 ) -> Result<String, String> {
     let background = background.unwrap_or(false);
     let mut args = mutation::fetch_args(
-        &remote,
+        Path::new(&repo_path),
+        Some(&remote),
         prune.unwrap_or(false),
         force_tags.unwrap_or(false),
         prune_tags.unwrap_or(false),
@@ -727,7 +728,9 @@ pub async fn do_fetch_all(
     prune_tags: Option<bool>,
     timeout_secs: Option<u64>,
 ) -> Result<String, String> {
-    let args = mutation::fetch_all_args(
+    let args = mutation::fetch_args(
+        Path::new(&repo_path),
+        None,
         prune.unwrap_or(false),
         force_tags.unwrap_or(false),
         prune_tags.unwrap_or(false),
@@ -762,7 +765,7 @@ pub async fn do_pull(
     let fetched = if target.remote == "." {
         String::new()
     } else {
-        let fetch = mutation::fetch_args(&target.remote, false, false, false);
+        let fetch = mutation::fetch_args(&path, Some(&target.remote), false, false, false);
         run_network_git(&app, Some(&path), &fetch, timeout_secs, "pull").await?
     };
     let mut outcome = tokio::task::spawn_blocking(move || {

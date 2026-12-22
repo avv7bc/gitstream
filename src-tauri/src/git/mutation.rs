@@ -621,39 +621,67 @@ pub fn delete_tag(repo_path: &Path, name: &str) -> Result<(), GitError> {
     Ok(())
 }
 
-// force ⇒ `--force`: иначе git отказывается обновлять локальный тег, разошедшийся
-// с remote («would clobber existing tag»), и расхождение остаётся незамеченным.
-// prune_tags ⇒ `--prune-tags`: удаляет локальные теги, которых уже нет на remote
-// (обычный `--prune` теги не трогает). Требует `--prune`, поэтому добавляем его.
-pub fn fetch_args(remote: &str, prune: bool, force: bool, prune_tags: bool) -> Vec<String> {
-    let mut args = vec!["fetch".to_string(), "--tags".to_string()];
-    if force {
-        args.push("--force".to_string());
+// --prune затрагивает все назначения fetch-refspec, даже refs/tags/* или
+// refs/heads/* в зеркале. Автоматически чистим только remote-tracking ветки.
+fn can_auto_prune(repo: &Path, remote: Option<&str>) -> bool {
+    let Ok(specs) = super::query::run_git(
+        repo,
+        &["config", "--null", "--get-regexp", r"^remote\..+\.fetch$"],
+    ) else {
+        return false;
+    };
+    let mut matched = false;
+    for entry in specs.split_terminator('\0') {
+        // git config --null разделяет ключ и значение переводом строки.
+        let Some((name, spec)) = entry
+            .strip_prefix("remote.")
+            .and_then(|s| s.split_once(".fetch\n"))
+        else {
+            return false;
+        };
+        if remote.is_some_and(|r| r != name) || spec.starts_with('^') {
+            continue;
+        }
+        let Some((src, dst)) = spec.trim_start_matches('+').split_once(':') else {
+            return false;
+        };
+        if !src.starts_with("refs/heads/") || !dst.starts_with(&format!("refs/remotes/{name}/")) {
+            return false;
+        }
+        matched = true;
     }
-    if prune || prune_tags {
-        args.push("--prune".to_string());
-    }
-    if prune_tags {
-        args.push("--prune-tags".to_string());
-    }
-    args.push(remote.to_string());
-    args
+    matched
 }
 
-pub fn fetch_all_args(prune: bool, force: bool, prune_tags: bool) -> Vec<String> {
-    let mut args = vec![
-        "fetch".to_string(),
-        "--all".to_string(),
-        "--tags".to_string(),
-    ];
+// None — Fetch all. Явный Fetch (prune) применяет настройки Git для всех
+// refspec, синхронизация тегов дополнительно запрашивает --force и --prune-tags.
+pub fn fetch_args(
+    repo: &Path,
+    remote: Option<&str>,
+    explicit_prune: bool,
+    force: bool,
+    prune_tags: bool,
+) -> Vec<String> {
+    let mut args = vec!["fetch".to_string()];
+    if remote.is_none() {
+        args.push("--all".to_string());
+    }
+    args.push("--tags".to_string());
     if force {
         args.push("--force".to_string());
     }
-    if prune || prune_tags {
+    if explicit_prune || prune_tags {
         args.push("--prune".to_string());
+        if prune_tags {
+            args.push("--prune-tags".to_string());
+        }
+    } else if can_auto_prune(repo, remote) {
+        // Не включать удаление локальных тегов через fetch.pruneTags при автоочистке.
+        args.push("--prune".to_string());
+        args.push("--no-prune-tags".to_string());
     }
-    if prune_tags {
-        args.push("--prune-tags".to_string());
+    if let Some(remote) = remote {
+        args.push(remote.to_string());
     }
     args
 }
@@ -810,7 +838,14 @@ pub fn push_tag_args(remote: &str, name: &str, delete: bool, force: bool) -> Vec
 }
 
 pub fn delete_remote_branch_args(remote: &str, branch: &str) -> Vec<String> {
-    vec!["push".into(), remote.into(), "--delete".into(), branch.into()]
+    // С коротким именем Git может удалить одноимённый тег, если ветка уже исчезла.
+    // Полный ref позволяет Git также убрать устаревшую remote-tracking ссылку.
+    vec![
+        "push".into(),
+        remote.into(),
+        "--delete".into(),
+        format!("refs/heads/{branch}"),
+    ]
 }
 
 /// Разбирает заголовок хунка "@@ -a,b +c,d @@ tail".
@@ -1116,14 +1151,99 @@ mod tag_tests {
         fs::remove_dir_all(&dir).ok();
     }
 
+    fn repo_with_origin() -> std::path::PathBuf {
+        let dir = temp_repo();
+        let git = |args: &[&str]| crate::git::query::run_git(&dir, args).unwrap();
+        git(&["config", "fetch.prune", "false"]);
+        git(&["init", "--bare", "origin.git"]);
+        git(&["remote", "add", "origin", "./origin.git"]);
+        git(&[
+            "push",
+            "origin",
+            "HEAD:refs/heads/live",
+            "HEAD:refs/heads/old",
+        ]);
+        git(&["-C", "origin.git", "update-ref", "-d", "refs/heads/old"]);
+        dir
+    }
+
+    fn run_args(dir: &Path, args: Vec<String>) {
+        let args: Vec<_> = args.iter().map(String::as_str).collect();
+        crate::git::query::run_git(dir, &args).unwrap();
+    }
+
     #[test]
-    fn fetch_args_basic() {
+    fn fetch_prunes_stale_tracking_branches_only_on_the_fetched_remote() {
+        let dir = repo_with_origin();
+        let git = |args: &[&str]| crate::git::query::run_git(&dir, args).unwrap();
+        git(&["branch", "old"]);
+        git(&["tag", "local-only"]);
+        git(&["config", "fetch.pruneTags", "true"]);
+        git(&["remote", "add", "second", "./origin.git"]);
+        git(&["update-ref", "refs/remotes/second/old", "HEAD"]);
+        let remote_branches = || {
+            let mut names = crate::git::query::branches(&dir)
+                .unwrap()
+                .into_iter()
+                .filter(|b| b.is_remote)
+                .map(|b| b.name)
+                .collect::<Vec<_>>();
+            names.sort();
+            names
+        };
         assert_eq!(
-            fetch_args("origin", false, false, false),
-            vec!["fetch", "--tags", "origin"]
+            remote_branches(),
+            ["origin/live", "origin/old", "second/old"]
         );
+        run_args(&dir, fetch_args(&dir, Some("origin"), false, false, false));
+        assert_eq!(remote_branches(), ["origin/live", "second/old"]);
+        run_args(&dir, fetch_args(&dir, None, false, false, false));
+        assert_eq!(remote_branches(), ["origin/live", "second/live"]);
+        git(&["show-ref", "--verify", "refs/heads/old"]);
+        git(&["show-ref", "--verify", "refs/tags/local-only"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn ordinary_fetch_does_not_prune_custom_tag_refspecs() {
+        let dir = repo_with_origin();
+        let git = |args: &[&str]| crate::git::query::run_git(&dir, args).unwrap();
+        git(&["tag", "local-only"]);
+        git(&[
+            "config",
+            "--add",
+            "remote.origin.fetch",
+            "+refs/tags/*:refs/tags/*",
+        ]);
+        run_args(&dir, fetch_args(&dir, Some("origin"), false, false, false));
+        run_args(&dir, fetch_args(&dir, None, false, false, false));
+        git(&["show-ref", "--verify", "refs/tags/local-only"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn deleting_an_already_missing_remote_branch_clears_its_tracking_ref() {
+        let dir = repo_with_origin();
+        run_args(&dir, delete_remote_branch_args("origin", "old"));
+        let branches = crate::git::query::branches(&dir).unwrap();
+        assert!(!branches.iter().any(|b| b.name == "origin/old"));
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn deleting_a_stale_remote_branch_preserves_the_same_named_remote_tag() {
+        let dir = repo_with_origin();
+        let git = |args: &[&str]| crate::git::query::run_git(&dir, args).unwrap();
+        git(&["-C", "origin.git", "tag", "old", "refs/heads/live"]);
+        run_args(&dir, delete_remote_branch_args("origin", "old"));
+        git(&["-C", "origin.git", "show-ref", "--verify", "refs/tags/old"]);
+        fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn fetch_args_explicit_prune() {
         assert_eq!(
-            fetch_args("origin", true, false, false),
+            fetch_args(Path::new("."), Some("origin"), true, false, false),
             vec!["fetch", "--tags", "--prune", "origin"]
         );
     }
@@ -1132,11 +1252,11 @@ mod tag_tests {
     fn fetch_args_force_and_prune_tags() {
         // force ⇒ --force; prune_tags ⇒ --prune + --prune-tags даже без явного prune.
         assert_eq!(
-            fetch_args("origin", false, true, true),
+            fetch_args(Path::new("."), Some("origin"), false, true, true),
             vec!["fetch", "--tags", "--force", "--prune", "--prune-tags", "origin"]
         );
         assert_eq!(
-            fetch_all_args(false, true, true),
+            fetch_args(Path::new("."), None, false, true, true),
             vec!["fetch", "--all", "--tags", "--force", "--prune", "--prune-tags"]
         );
     }
