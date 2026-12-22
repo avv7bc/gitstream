@@ -83,6 +83,14 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - **Clone** — clone a remote repository by URL into a chosen directory, with live progress
 - Context menu: Add Repository, Clone Repository, Create Group, Delete
 
+### Mail
+- **Mail accounts next to repositories** — add IMAP/SMTP accounts from the **+** menu of the Repositories panel and drag them into the same groups. Presets for Gmail, iCloud, Yandex, Mail.ru and Fastmail (app passwords), or your own server
+- **One feed for all accounts** with conversations, filters (unread, waiting for reply, linked to git…) and search such as `from:anna has:attachment repo:app`
+- **Messages linked to git** — GitHub and GitLab notifications open the matching commit in your local repository, and commit details list the messages about it
+- **Patches by mail** — apply a received patch with `git am`, or attach a commit to a message as a patch
+- **Privacy** — passwords stay in the system keyring, remote images load only on request, and message HTML is sanitized
+- Outlook / Microsoft 365 is not supported yet: it requires signing in with Microsoft
+
 ### Keyboard shortcuts
 - **Ctrl+K** — open commit dialog
 - **Ctrl+T** — stage selected files
@@ -100,6 +108,7 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - **Ctrl+P** — command palette (Focus skin; in other skins it toggles the parameters panel)
 - **Ctrl+B** — show/hide the navigator (Focus skin)
 - **Esc** — close only the topmost dialog/window
+- In mail: **J / K** — next / previous conversation, **R** — reply, **C** — new message, **E** — archive, **Del** — delete, **G** — open in repository, **/** — search, **Ctrl+Enter** — send
 
 ### Skins
 Skins change the whole look of the app — palette, fonts, panel shapes and, for Focus, the panel layout. In **Settings → Appearance**, pick a skin and set **Color Theme** to Light, Dark or Follow OS. Default offers additional color themes in the same menu.

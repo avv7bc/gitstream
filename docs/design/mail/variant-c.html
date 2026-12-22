@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitStream, почта: вариант C</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/core.css">
+<style>
+/* Вариант C: единая лента, фильтры устроены как панель веток */
+.fhead { flex: none; padding: 7px 10px; border-bottom: 1px solid var(--bd); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; } .fhead .sbox { flex: 1 1 200px; }
+.fchips { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 5px; } .fch { display: inline-flex; align-items: center; gap: 5px; height: 21px; padding: 0 4px 0 8px; border: 1px solid var(--ac-line); border-radius: 4px; background: var(--ac-soft); color: var(--ac-ink); font-size: 12px; } .fch:hover { border-color: var(--ac); }
+.cx { padding: 12px; display: flex; flex-direction: column; gap: 4px; } .cx .who { display: flex; gap: 10px; align-items: center; margin-bottom: 8px; } .cx .sh { padding: 0; margin-top: 10px; }
+.cmini { display: grid; grid-template-columns: 14px 1fr; gap: 6px; align-items: baseline; padding: 4px 0; border: 0; background: none; text-align: left; width: 100%; font-size: 12.5px; } .cmini:hover .t { color: var(--ac); } .cmini .mono { font-size: 11px; color: var(--mu); } .cmini .n { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--l1); } .cmini.on .n { background: var(--l1); }
+.csheet { position: absolute; right: 0; top: var(--toolbar-h); bottom: var(--status-h); width: 640px; max-width: 100%; z-index: 40; display: flex; flex-direction: column; background: var(--pn); border-left: 1px solid var(--bd); box-shadow: var(--sh-dlg); } .csheet .slot { flex: 1; min-height: 0; display: flex; } .csheet .dlg-h { height: 38px; }
+[data-r=sheet] { position: static; }
+</style>
+</head>
+<body>
+<script src="shared/mock.js"></script>
+<script src="shared/common.js"></script>
+<script src="shared/core.js"></script>
+<script src="shared/classic.js"></script>
+<script>
+"use strict";
+const C = GSCore, { S, M, R, ACT } = C, K = GSClassic, { icon, esc, avatar, fmtDate, menu } = GS;
+let ctxOpen = innerWidth >= 1280, sec = new Set(["acc", "folder", "smart", "label"]);
+const labels = () => M.accounts.flatMap((a) => a.labels.map((l) => ({ ...l, acc: a })));
+const firstOpen = () => { const l = C.threadList(); if (!l.some((t) => t.thread === S.thread)) S.thread = null; };
+Object.assign(ACT, {
+  acc: (id) => { C.goMail(id); },
+  tAcc: (id) => { const s = S.accs || new Set(); s.has(id) ? s.delete(id) : s.add(id); S.accs = s.size && s.size < M.accounts.length ? s : null; firstOpen(); },
+  tFolder: (id) => { S.folder = id; firstOpen(); }, tLabel: (id) => { S.labels.has(id) ? S.labels.delete(id) : S.labels.add(id); firstOpen(); },
+  tSmart: (id) => { S.smart.has(id) ? S.smart.delete(id) : S.smart.add(id); firstOpen(); },
+  sec: (k) => { sec.has(k) ? sec.delete(k) : sec.add(k); }, ctx: () => { ctxOpen = !ctxOpen; }, cmpClose: () => C.leaveComposer("main"),
+});
+R.cTree = () => C.treeHead("Репозитории и почта") + C.treeHtml({ all: true });
+const row = (act, id, on, ic, name, n, multi) => `<div class="tr ${!multi && on ? "sel" : ""}" style="padding-left:12px" data-act="${act}" data-arg="${id}" role="${multi ? "checkbox" : "button"}" aria-checked="${on}">${multi ? `<span class="cb ${on ? "on" : ""}">${on ? icon("check", "s12") : ""}</span>` : ""}${ic}<span class="trunc grow">${esc(name)}</span>${n ? `<span class="cn">${n}</span>` : ""}</div>`;
+const section = (k, title, body) => `<div class="sh" data-act="sec" data-arg="${k}">${icon(sec.has(k) ? "chev-d" : "chev-r", "s12")}${title}</div>${sec.has(k) ? body : ""}`;
+R.cFilt = () => { const was = [S.smart, S.accs, S.labels]; const cnt = (k) => { const l = M.threads(M.messages.filter((m) => m.folder === S.folder && (!S.accs || S.accs.has(m.account)))); return l.filter(C.SMART[k][2]).length; };
+  return `<div class="ph"><span class="pt grow">Фильтры</span>${S.smart.size || S.labels.size || S.accs || S.q ? '<button class="btn g sm" data-act="clearFilters">Сбросить</button>' : ""}</div><div class="scroll" data-scroll="filt" style="padding:4px 0">
+  ${section("acc", "Учётки", M.accounts.map((a) => row("tAcc", a.id, !S.accs || S.accs.has(a.id), `<span class="ldot" style="--c:${a.color}"></span>`, a.name, C.unread(a.id), true)).join(""))}
+  ${section("folder", "Папки", Object.entries(C.ROLE).map(([id, [n, ic]]) => row("tFolder", id, S.folder === id, icon(ic), n, id === "inbox" ? C.unread("*") : id === "drafts" ? M.folderMessages("*", id).length : 0)).join(""))}
+  ${section("smart", "Отобрать", Object.entries(C.SMART).map(([id, [n, ic]]) => row("tSmart", id, S.smart.has(id), icon(ic), n, cnt(id), true)).join(""))}
+  ${section("label", "Метки", labels().map((l) => row("tLabel", l.id, S.labels.has(l.id), `<span class="ldot" style="--c:${l.color}"></span>`, l.name, 0, true)).join(""))}</div>`; };
+R.cFeed = () => { const chip = (act, id, l) => `<button class="fch" data-act="${act}" data-arg="${id}" title="Убрать фильтр">${esc(l)}${icon("x", "s12")}</button>`;
+  const chips = [...(S.accs ? [...S.accs].map((id) => chip("tAcc", id, M.acc(id)?.name || "")) : []), ...[...S.smart].map((k) => chip("tSmart", k, C.SMART[k][0])), ...[...S.labels].map((id) => chip("tLabel", id, labels().find((l) => l.id === id)?.name || ""))].join("");
+  return `<div class="ph"><span class="pt">Лента</span><span class="sec grow">${esc(C.ROLE[S.folder]?.[0] || C.folderName(C.cur(), S.folder))}</span><span class="seg"><button class="${S.density === "cozy" ? "on" : ""}" data-act="density" data-arg="cozy">Удобно</button><button class="${S.density === "compact" ? "on" : ""}" data-act="density" data-arg="compact">Компактно</button></span></div>
+  <div class="fhead">${C.searchBox("from:марина has:attachment repo:gitstream")}${chips ? `<div class="fchips">${chips}</div>` : ""}</div><div class="scroll" data-scroll="list">${C.listHtml(C.rowCard, true)}</div>`; };
+R.cRead = () => C.readerCards();
+R.cCtx = () => {
+  const m = S.thread && C.curMsg(); if (!m) return `<div class="ph"><span class="pt">Контекст</span></div><div class="empty"><span>Здесь появятся сведения об отправителе и связанный репозиторий.</span></div>`;
+  const ms = C.threadMsgs(), p = (ms.find((x) => !C.isMine(x)) || m).from, g = C.threadGit(), other = M.threads(M.messages.filter((x) => x.from.email === p.email && x.thread !== S.thread && !["trash", "spam"].includes(x.folder))).slice(0, 4);
+  let git = "";
+  if (g) { const cs = M.commitsBy[g.git.repo], i = Math.max(0, cs.findIndex((c) => c.sha === g.git.sha || c.refs.some((r) => r.n === g.git.branch || r.n.endsWith("/" + g.git.branch))));
+    git = `<div class="sh">Репозиторий</div><div class="row">${icon("repo")}<b class="trunc">${esc(M.repos[g.git.repo].name)}</b>${g.git.branch ? `<span class="chip loc" style="overflow:hidden;flex:0 1 auto">${esc(g.git.branch)}</span>` : ""}</div>
+      <div style="margin:4px 0">${cs.slice(i, i + 4).map((c, n) => `<button class="cmini ${n ? "" : "on"}" data-act="openGit" data-arg="${g.id}"><span class="n"></span><span><span class="t">${esc(c.msg)}</span><br><span class="mono">${c.sha} ${esc(c.author.split(" ")[0])}, ${fmtDate(c.date)}</span></span></button>`).join("")}</div><button class="btn" data-act="openGit" data-arg="${g.id}" title="Открыть в репозитории (G)">${icon("branch")} Открыть в репозитории</button>`; }
+  return `<div class="ph"><span class="pt grow">Контекст</span><button class="btn g ib sm" data-act="ctx" title="Скрыть контекст" aria-label="Скрыть контекст">${icon("chev-r")}</button></div><div class="scroll cx" data-scroll="cx"><div class="who">${avatar(p, "s36")}<div class="col" style="min-width:0"><b class="trunc">${esc(p.name)}</b><span class="muted trunc" title="${esc(p.email)}">${esc(p.email)}</span></div></div>${git}
+    <div class="sh">Другие письма <span class="cn">${other.length}</span></div>${other.map((t) => `<button class="mlrow" style="width:calc(100% + 12px)" data-act="openMail" data-arg="${t.last.id}"><span class="ldot" style="--c:${M.acc(t.last.account).color}"></span><span class="trunc grow">${esc(t.last.subject)}</span><span class="mono muted">${fmtDate(t.last.date)}</span></button>`).join("") || '<span class="muted">Это первая переписка</span>'}</div>`;
+};
+R.cTool = () => (S.mode === "repo" ? R.repoTool() : R.mailTool() + `<span class="grow"></span>${ctxOpen ? "" : `<button class="btn g" data-act="ctx">${icon("sidebar")} Показать контекст</button>`}`);
+R.sheet = () => (S.main ? `<div class="csheet" role="dialog" aria-label="Новое письмо"><div class="dlg-h">${icon("pen")}Новое письмо<span class="grow"></span><button class="btn g ib sm" data-act="cmpClose" title="Закрыть, черновик сохранится (Esc)" aria-label="Закрыть">${icon("x")}</button></div><div class="slot" data-slot="main"></div></div>` : "");
+C.start({
+  id: "c", wizard: "side", inline: true, ghost: true, accBar: true, startAcc: "*",
+  // учётка в дереве — это фильтр ленты, а не отдельный экран
+  before: () => { if (S.mode === "mail" && S.acc !== "*") { S.accs = new Set([S.acc]); S.acc = "*"; if (S.label) { S.labels.add(S.label); S.label = null; } } },
+  layout: () => `<div class="toolbar"><div data-r="cTool" style="flex:1"></div><div data-r="toolEnd"></div></div>${S.mode === "repo" ? K.repoCols() : `<div class="cols"><div class="rows" style="width:var(--wl);flex:none"><div class="panel" data-r="cTree" style="height:var(--hl);flex:none"></div>${K.rz("--hl", "y", 1, 120, 560)}<div class="panel" data-r="cFilt" style="flex:1"></div></div>${K.rz("--wl", "x", 1, 190, 420)}
+    <div class="panel" data-r="cFeed" style="width:var(--wm);flex:none"></div>${K.rz("--wm", "x", 1, 280, 620)}<div class="panel" data-r="cRead" style="flex:1;background:var(--bg)"></div>${ctxOpen ? `${K.rz("--wc", "x", -1, 200, 420)}<div class="panel" data-r="cCtx" style="width:var(--wc);flex:none"></div>` : ""}</div>`}<div data-r="sheet"></div><div class="statusbar" data-r="status"></div>`,
+});
+</script>
+</body>
+</html>

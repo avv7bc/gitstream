@@ -15,6 +15,10 @@
 | `files` | `FileList` (working tree / файлы коммита) |
 | `diff` | `SideBySideDiffView` (unified + side-by-side, выбор строк) |
 
+Необязательный слот `workspace` (предпросмотр stash, почта) занимает место
+`graph`/`details`/`files`/`diff`: пока он передан, они не рендерятся.
+В почте слот `branches` показывает `MailFilters`, а `BranchPanel` скрыт через `v-show`.
+
 Правила:
 - Каждый слот рендерится **ровно один раз** (компоненты держат ref'ы в App и
   глобальные клавиатурные обработчики). Можно прятать через `v-show`/CSS, но не

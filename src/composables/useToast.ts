@@ -10,13 +10,15 @@ export interface ToastItem {
   kind: ToastKind;
   /** Автоскрытие через N мс; 0 — висит, пока не закроют. */
   timeout: number;
+  /** Кнопка действия; после нажатия тост закрывается. */
+  action?: { label: string; run: () => void };
 }
 
 const toasts = ref<ToastItem[]>([]);
 let nextId = 1;
 
 /** Простое информационное сообщение в стеке уведомлений (правый нижний угол). */
-export function showToast(options: { title: string; text?: string; kind?: ToastKind; timeout?: number }): number {
+export function showToast(options: { title: string; text?: string; kind?: ToastKind; timeout?: number; action?: ToastItem["action"] }): number {
   const id = nextId++;
   toasts.value.push({
     id,
@@ -24,6 +26,7 @@ export function showToast(options: { title: string; text?: string; kind?: ToastK
     text: options.text,
     kind: options.kind ?? "info",
     timeout: options.timeout ?? 6000,
+    action: options.action,
   });
   logNotice(options.title, [options.text], options.kind === "error");
   return id;

@@ -19,6 +19,7 @@ defineEmits<{
   addRepository: [];
   cloneRepository: [];
   addGroup: [];
+  addMail: [];
   discard: [];
   merge: [];
   rebase: [];
@@ -186,6 +187,10 @@ function closeBranchMenu() {
             {{ i18n.toolbar.cloneRepository }}
           </button>
           <div class="dropdown-separator" />
+          <button class="dropdown-item" @click="$emit('addMail'); closeMenu()">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/></svg>
+            {{ i18n.mail.addAccount }}
+          </button>
           <button class="dropdown-item" @click="$emit('addGroup'); closeMenu()">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
               <path d="M8 3v10M3 8h10"/>

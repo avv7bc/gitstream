@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitStream, почта: вариант B</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/core.css">
+<style>
+/* Вариант B: справа от дерева целый почтовый клиент */
+.fcol { padding: 10px 0; } .fcol .cmpbtn { margin: 10px 10px 8px; height: 30px; justify-content: center; }
+.asw { display: flex; align-items: center; gap: 9px; margin: 0 8px; padding: 5px 6px; border: 0; border-radius: 4px; background: none; text-align: left; } .asw:hover { background: var(--hv); } .asw .col { min-width: 0; line-height: 1.3; } .asw .muted { font-size: 11px; }
+.fcol .tr { height: 26px; }
+.lh { flex: none; padding: 8px 10px 8px 14px; border-bottom: 1px solid var(--bd); display: flex; align-items: center; gap: 6px; }
+.lh h2 { white-space: nowrap; }
+.tsearch { flex: 1; display: flex; justify-content: center; gap: 8px; } .tsearch .sbox { width: 420px; } .tsearch .inp { height: 28px; } .tsearch .seg { height: 28px; }
+.dock { position: absolute; right: 18px; bottom: 24px; width: 560px; height: 470px; max-height: calc(100% - 70px); z-index: 50; display: flex; flex-direction: column; background: var(--pn); border: 1px solid var(--bd); border-bottom: 0; border-radius: 8px 8px 0 0; box-shadow: var(--sh-dlg); }
+.dock.min { height: 36px; width: 300px; } .dock.min .slot { display: none; } .dock.big { left: 50%; right: auto; transform: translateX(-50%); width: min(900px, calc(100% - 60px)); height: calc(100% - 90px); }
+.dock .slot { flex: 1; min-height: 0; display: flex; } .dh { height: 36px; flex: none; display: flex; align-items: center; gap: 2px; padding: 0 6px 0 14px; border-bottom: 1px solid var(--bd); font-weight: 600; }
+[data-r=dock] { position: static; }
+</style>
+</head>
+<body>
+<script src="shared/mock.js"></script>
+<script src="shared/common.js"></script>
+<script src="shared/core.js"></script>
+<script src="shared/classic.js"></script>
+<script>
+"use strict";
+const C = GSCore, { S, M, R, ACT } = C, K = GSClassic, { icon, esc, avatar, menu, fmtTime } = GS;
+let dock = "";
+ACT.dock = (v) => { dock = dock === v ? "" : v; };
+ACT.accSwitch = (_, el) => { const r = el.getBoundingClientRect(); menu(r.left, r.bottom + 4, [{ label: "Все входящие", icon: "layers", onClick: () => C.goMail("*") }, "-", ...M.accounts.map((a) => ({ label: a.name + ", " + a.email, icon: a.id === S.acc ? "check" : "mail", onClick: () => C.goMail(a.id) })), "-", { label: "Добавить почту…", icon: "plus", onClick: () => { ACT.addMail(); C.render(); } }]); };
+ACT.scope = (v) => { const q = S.q, t = S.thread; if (v === "*") { S.scopeWas = S.acc; S.acc = "*"; } else S.acc = S.scopeWas || M.accounts[0].id; S.q = q; S.thread = t; };
+R.bTool = () => (S.mode === "repo" ? R.repoTool() : `<div class="rbox"><span class="logo" style="background:${C.cur().color}">${icon("mail")}</span><span class="col"><b class="trunc">${esc(C.cur().name)}</b><span class="mono trunc">Почта</span></span></div><div class="tsearch">${C.searchBox("Поиск: слова, from:марина, has:attachment")}<span class="seg" role="group" aria-label="Где искать"><button class="${S.acc === "*" ? "" : "on"}" data-act="scope" data-arg="one">В учётке</button><button class="${S.acc === "*" ? "on" : ""}" data-act="scope" data-arg="*">Везде</button></span></div>`);
+R.bTree = () => C.treeHead("Репозитории и почта") + C.treeHtml({ all: true });
+R.bFold = () => { const a = C.cur(); return `<div class="scroll fcol" data-scroll="fold" style="display:flex;flex-direction:column"><button class="asw" data-act="accSwitch" title="Сменить учётку"><span class="av s32 sq" style="background:${a.color}">${a.id === "*" ? icon("layers") : esc(GS.initials(a.name))}</span><span class="col grow"><b class="trunc">${esc(a.name)}</b><span class="muted trunc">${esc(a.email || C.plural(M.accounts.length, "учётка", "учётки", "учёток"))}</span></span>${icon("chev-d", "s12")}</button>
+  <button class="btn p cmpbtn" data-act="compose" title="Написать письмо (C)">${icon("pen")} Написать</button><div>${C.foldersHtml({ plain: true })}</div></div>`; };
+R.bList = () => `<div class="lh"><h2 class="grow trunc">${esc(S.label ? "Метка" : C.folderName(C.cur(), S.folder))}</h2>${C.filterBtns(true)}<button class="btn g ib sm" data-act="sync" title="Получить почту" aria-label="Получить почту">${S.sync[S.acc] != null ? '<span class="spin"></span>' : icon("refresh")}</button></div><div class="scroll" data-scroll="list:${S.acc}${S.folder}">${C.listHtml(C.rowCard, true)}</div>`;
+R.bRead = () => C.readerCards();
+R.dock = () => (S.main ? `<div class="dock ${dock}" role="dialog" aria-label="Новое письмо"><div class="dh"><span class="grow trunc">${esc(S.main.subject || "Новое письмо")}</span><button class="btn g ib sm" data-act="dock" data-arg="min" title="Свернуть" aria-label="Свернуть">${icon(dock === "min" ? "chev-u" : "minus")}</button><button class="btn g ib sm" data-act="dock" data-arg="big" title="Развернуть" aria-label="Развернуть">${icon("expand")}</button><button class="btn g ib sm" data-act="cmpClose" title="Закрыть, черновик сохранится (Esc)" aria-label="Закрыть">${icon("x")}</button></div><div class="slot" data-slot="main"></div></div>` : "");
+R.bStatus = () => (S.mode === "repo" ? R.status() : M.accounts.map((a) => `<span class="it" title="${esc(a.email)}">${S.sync[a.id] != null ? `<span class="spin" style="width:10px;height:10px"></span>${esc(a.name)}: ${Math.round(S.sync[a.id])}%` : `<span class="dot" style="background:${a.color}"></span>${esc(a.name)}: ${fmtTime(a.syncedAt)}`}</span>${a.status === "warn" ? `<button class="it wrn" data-act="accSettings" data-arg="${a.id}">${icon("alert", "s12")}${esc(a.statusText)}</button>` : ""}`).join("") + `<span class="grow"></span><span class="it">Непрочитанных: ${C.unread("*")}</span>`);
+ACT.cmpClose = () => C.leaveComposer("main");
+C.start({
+  id: "b", wizard: "sheet", inline: true,
+  layout: () => `<div class="toolbar"><div data-r="bTool" style="flex:1"></div><div data-r="toolEnd"></div></div>${S.mode === "repo" ? K.repoCols() : `<div class="cols">
+    <div class="panel" data-r="bTree" style="width:var(--wl);flex:none"></div>${K.rz("--wl", "x", 1, 190, 420)}
+    <div class="panel" data-r="bFold" style="width:var(--wf);flex:none;background:var(--bg)"></div>${K.rz("--wf", "x", 1, 150, 300)}
+    <div class="panel" data-r="bList" style="width:var(--wm);flex:none"></div>${K.rz("--wm", "x", 1, 280, 560)}
+    <div class="panel" data-r="bRead" style="flex:1;background:var(--bg)"></div></div>`}<div data-r="dock"></div><div class="statusbar" data-r="bStatus"></div>`,
+  onOpenComposer: () => { dock = ""; },
+});
+</script>
+</body>
+</html>

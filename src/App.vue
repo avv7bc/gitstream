@@ -53,6 +53,16 @@ import { useI18n } from "./composables/useI18n";
 import { useSync } from "./composables/useSync";
 import { toggleLog, logError, logNotice } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
+import { useMail } from "@/composables/useMail";
+import { showToast } from "@/composables/useToast";
+import { findCommit, pointsAtCommit } from "@/utils/mailGit";
+import type { MailMessage } from "@/types/mail";
+import MailWorkspace from "./components/mail/MailWorkspace.vue";
+import MailFilters from "./components/mail/MailFilters.vue";
+import MailToolbar from "./components/mail/MailToolbar.vue";
+import MailStatusBar from "./components/mail/MailStatusBar.vue";
+import MailBackBar from "./components/mail/MailBackBar.vue";
+import MailAccountDialog from "./components/mail/MailAccountDialog.vue";
 import { LAYOUTS, type LayoutAction } from "@/layouts";
 
 const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo } = useRepo();
@@ -69,6 +79,30 @@ const { notice: pullNotice } = usePullNotice();
 const { situation } = useSync();
 const { toasts, dismissToast } = useToasts();
 const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
+
+// --- Почта: раздел встаёт на место графа и панелей репозитория ---
+const { mailActive, compose: mailCompose, wizardOpen: mailWizard, settingsAccount, cameFrom, accountOf, repoFor, refreshRepoSlugs, repoSlugs, start: startMail } = useMail();
+const mailSettings = computed(() => (settingsAccount.value ? accountOf(settingsAccount.value) : undefined));
+
+/** Из письма — к репозиторию и, если известен, к коммиту. */
+async function openMailRepo(letter: MailMessage) {
+  const path = repoFor(letter.git);
+  if (!path || !letter.git) return;
+  mailActive.value = false;
+  if (path !== repoPath.value && !(await openRepo(path).catch((e) => { logError(String(e)); return false; }))) return;
+  cameFrom.value = letter;
+  const commit = findCommit(letter.git, commits.value);
+  if (commit) selectedCommit.value = commit.oid;
+  else if (pointsAtCommit(letter.git)) showToast({ title: i18n.value.mail.commitNotFound, text: i18n.value.mail.commitNotFoundText });
+}
+async function onMailPatched(path: string, oid: string) {
+  mailActive.value = false;
+  if (path !== repoPath.value) { if (!(await openRepo(path).catch((e) => { logError(String(e)); return false; }))) return; }
+  else await refreshAll();
+  selectedCommit.value = oid;
+}
+// Новый репозиторий в дереве: письма о нём сразу получают ссылку на граф.
+watch(repoPath, (path) => { if (path && !repoSlugs.value.some((r) => r.path === path)) void refreshRepoSlugs([...new Set([...repoSlugs.value.map((r) => r.path), path])]); });
 
 const previewStash = ref<StashEntry | null>(null);
 const stashPreviewMode = ref<StashPreviewMode>("saved");
@@ -120,6 +154,9 @@ async function onBranchCheckedOut() {
 // старого репозитория (FileList обновляется через refreshFiles, а
 // currentDiff/selectedFile — нет).
 onRepoOpened(async (isCurrent) => {
+  // Репозиторий открыли откуда угодно (дерево, палитра, worktree) — почта уступает место.
+  mailActive.value = false;
+  cameFrom.value = null;
   selectedCommit.value = null;
   selectedFile.value = null;
   clearDiff();
@@ -412,6 +449,9 @@ const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[]
   { key: "fileCompare", isOpen: () => !!compareTarget.value, close: () => { closeFileCompare(); } },
   { key: "fileHistory", isOpen: () => fileHistoryOpen.value, close: () => { closeFileHistory(); } },
   { key: "blame", isOpen: () => blameOpen.value, close: () => { closeBlame(); } },
+  { key: "mailCompose", isOpen: () => mailActive.value && !!mailCompose.value, close: () => { window.dispatchEvent(new Event("gitstream:mail-compose-close")); } },
+  { key: "mailWizard", isOpen: () => mailWizard.value, close: () => { mailWizard.value = false; } },
+  { key: "mailSettings", isOpen: () => !!mailSettings.value, close: () => { settingsAccount.value = null; } },
 ];
 
 // Уведомления — немодальные тосты в правом нижнем углу; показываются одновременно.
@@ -460,11 +500,11 @@ function onKeydown(e: KeyboardEvent) {
     previewStash.value = null;
     return;
   }
-  if (e.altKey && e.key === "PageDown") {
+  if (!mailActive.value && e.altKey && e.key === "PageDown") {
     e.preventDefault();
     if (repoPath.value) openPullDialog();
   }
-  if (e.altKey && e.key === "PageUp") {
+  if (!mailActive.value && e.altKey && e.key === "PageUp") {
     e.preventDefault();
     if (repoPath.value) handlePushRequest("origin", false);
   }
@@ -475,6 +515,8 @@ function onKeydown(e: KeyboardEvent) {
     e.preventDefault();
     showSettingsDialog.value = !showSettingsDialog.value;
   }
+  // В почте git-клавиши не действуют: репозитория на экране нет.
+  if (mailActive.value) return;
   if (e.key === "F7" && !e.shiftKey) {
     e.preventDefault();
     if (repoPath.value) branchPanelRef.value?.openCreateBranch(null);
@@ -546,6 +588,7 @@ onMounted(async () => {
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("contextmenu", onContextMenu);
   restoreLastRepo();
+  void startMail();
   pollTimer = setTimeout(pollTick, 1000);
   startUpdateChecks();
   unlistenCloseRequested = await getCurrentWindow().onCloseRequested((event) => {
@@ -587,7 +630,10 @@ function onLayoutAction(action: LayoutAction) {
 <template>
   <div class="app-layout">
     <!-- Toolbar -->
+    <MailToolbar v-if="mailActive" @settings="showSettingsDialog = true" />
     <AppToolbar
+      v-show="!mailActive"
+      @add-mail="repositoriesPanelRef?.triggerAddMail()"
       @commit="showCommitDialog = true"
       @push="handlePushRequest('origin', false)"
       @pull="openPullDialog()"
@@ -615,7 +661,9 @@ function onLayoutAction(action: LayoutAction) {
         <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
       </template>
       <template #branches>
+        <MailFilters v-if="mailActive" />
         <BranchPanel
+          v-show="!mailActive"
           ref="branchPanelRef"
           @checkout-remote="checkoutRemoteTarget = $event"
           @checked-out="onBranchCheckedOut()"
@@ -627,11 +675,14 @@ function onLayoutAction(action: LayoutAction) {
           @stash-preview="showStashPreview"
         />
       </template>
-      <template v-if="previewStash && repoPath" #workspace>
-        <StashPreview v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
+      <template v-if="mailActive || (previewStash && repoPath)" #workspace>
+        <MailWorkspace v-if="mailActive" @repo="openMailRepo" @patched="onMailPatched" />
+        <StashPreview v-else-if="previewStash && repoPath" v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
           @select="previewStash = $event" @close="previewStash = null" />
       </template>
       <template #graph>
+        <div class="mail-graph-wrap">
+        <MailBackBar />
         <CommitGraph
           ref="graphRef"
           @commit="showCommitDialog = true"
@@ -642,6 +693,7 @@ function onLayoutAction(action: LayoutAction) {
           @open-worktree="branchPanelRef?.openLinkedBranch($event)"
           @reword="onReword($event)"
         />
+        </div>
       </template>
       <template #details>
         <CommitDetails />
@@ -655,7 +707,8 @@ function onLayoutAction(action: LayoutAction) {
     </component>
 
     <!-- Status Bar -->
-    <StatusBar>
+    <MailStatusBar v-if="mailActive" />
+    <StatusBar v-show="!mailActive">
       <button v-if="hasConflict && conflictDismissed" class="conflict-reopen" @click="conflictDismissed = false">
         {{ i18n.conflict.reopen }}
       </button>
@@ -707,6 +760,7 @@ function onLayoutAction(action: LayoutAction) {
     <FileHistoryDialog v-if="fileHistoryOpen" />
     <BlameDialog v-if="blameOpen" />
     <CredentialDialog />
+    <MailAccountDialog v-if="mailSettings" :key="mailSettings.id" :account="mailSettings" @close="settingsAccount = null" />
 
     <!-- Notifications: stack in the bottom-right corner -->
     <TransitionGroup tag="div" name="toast" class="toast-stack" aria-live="polite">
@@ -730,6 +784,9 @@ function onLayoutAction(action: LayoutAction) {
         @close="dismissToast(toast.id)"
       >
         <p v-if="toast.text">{{ toast.text }}</p>
+        <template v-if="toast.action" #actions>
+          <button class="toast-btn" @click="toast.action.run(); dismissToast(toast.id)">{{ toast.action.label }}</button>
+        </template>
       </ToastCard>
     </TransitionGroup>
   </div>

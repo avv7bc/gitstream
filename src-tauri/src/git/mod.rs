@@ -2,6 +2,7 @@ pub mod conflicts;
 pub mod diagnose;
 pub mod error;
 pub mod graph;
+pub mod mail_patch;
 pub mod mutation;
 pub mod overlap;
 pub mod pull;

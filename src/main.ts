@@ -7,6 +7,7 @@ import { logError } from "./composables/useProgress";
 import "./styles/main.css";
 import "./styles/dialogs.css";
 import "./styles/toasts.css";
+import "./styles/mail.css";
 import "./styles/skins/index.css";
 // Скин и тема применяются до монтирования — первый кадр сразу в нужном виде.
 import "./composables/useSkin";

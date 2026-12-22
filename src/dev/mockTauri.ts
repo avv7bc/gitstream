@@ -20,6 +20,7 @@ import {
   workingTreeDiffText,
 } from "./fixtures";
 import { startScenario } from "./scenario";
+import { handleMail, installMockMail } from "./mockMail";
 
 type Args = Record<string, unknown>;
 
@@ -361,6 +362,7 @@ let settings: Record<string, unknown> = {
 let pushRejected = false;
 
 async function handle(cmd: string, args: Args): Promise<unknown> {
+  if (cmd.startsWith("mail_")) return handleMail(cmd, args, emitMockEvent);
   const st = () => repoState(args.repoPath);
   switch (cmd) {
     // --- Tauri-плагины ---
@@ -633,6 +635,7 @@ export function installMockTauri() {
   const w = window as unknown as Record<string, unknown>;
   const params = readParams();
   seedStorage(params);
+  installMockMail(params);
   w.__TAURI_INTERNALS__ = {
     invoke: (cmd: string, args?: Args) => handle(cmd, args ?? {}),
     transformCallback,
