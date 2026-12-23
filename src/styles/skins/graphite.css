@@ -188,10 +188,15 @@
 :root[data-skin="graphite"][data-skin-variant="light"] {
   color-scheme: light;
 
-  --gr-app: #f3f5f8;
-  --gr-panel: #edf0f3;
-  --gr-raised: #f8f9fb;
-  --gr-hover: #e8eaee;
+  --nav-bg: #273343;
+  --nav-selected: #3c5675;
+  --nav-accent: #b4d1ff;
+  --mail-selection: #dde9fb;
+
+  --gr-app: #eff3f8;
+  --gr-panel: #e6edf5;
+  --gr-raised: #f5f7fb;
+  --gr-hover: #e2eaf4;
   --gr-sel: #dbe6fa;
   --gr-line: #d3d8df;
   --gr-line-2: #e3e6eb;
@@ -247,8 +252,8 @@
   --bg-secondary: var(--gr-panel);
   --bg-tertiary: var(--gr-raised);
   --bg-surface: var(--gr-raised);
-  --bg-hover: #e8eaee;
-  --bg-active: #dbe6fa;
+  --bg-hover: var(--gr-hover);
+  --bg-active: var(--gr-sel);
   --bg-tooltip: var(--gr-raised);
 
   --text-primary: #1b1f27;

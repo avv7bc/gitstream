@@ -32,24 +32,24 @@
 @keyframes mail-rot { to { transform: rotate(360deg); } }
 
 /* Внутри панелей используем компактный размер общих кнопок. */
-:is(.mail-panel, .mail-back, .mail-composer, .mail-preferences) :is(.toolbar-btn, .btn) {
+:is(.mail-panel, .mail-composer, .mail-preferences) :is(.toolbar-btn, .btn) {
   flex-shrink: 0;
   white-space: nowrap;
   gap: 6px;
 }
-:is(.mail-panel, .mail-back, .mail-composer, .mail-preferences) :is(.toolbar-btn, .btn).small {
+:is(.mail-panel, .mail-composer, .mail-preferences) :is(.toolbar-btn, .btn).small {
   height: 22px;
   padding: 0 7px;
   font-size: var(--font-size-xs);
 }
-:is(.mail-panel, .mail-back, .mail-composer) .toolbar-btn.icon-only.small {
+:is(.mail-panel, .mail-composer) .toolbar-btn.icon-only.small {
   width: 22px;
   padding: 0;
   justify-content: center;
 }
 .mail-link { padding: 0; border: 0; background: none; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; text-decoration-color: var(--mail-line); text-underline-offset: 2px; }
 .mail-link.mail-line { width: fit-content; text-decoration: none; }
-:is(.mail-panel, .mail-sheet, .mail-menu, .mail-back, .mail-account, .mail-patch) :is(button, a, summary, header):focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
+:is(.mail-panel, .mail-sheet, .mail-menu, .mail-account, .mail-patch) :is(button, a, summary, header):focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .mail-form :is(.form-input, .form-select), .mail-servers :is(.form-input, .form-select) { min-width: 0; font-weight: 400; }
 .mail-form .form-input.bad { border-color: var(--red); }
 .mail-form textarea.form-input { height: auto; resize: vertical; }
@@ -57,8 +57,6 @@
 .mail-seg button { padding: 1px 6px; border-radius: var(--radius); color: var(--text-secondary); font-size: var(--font-size-xs); }
 .mail-seg button:hover { color: var(--text-primary); }
 .mail-seg button.on { background: var(--bg-hover); color: var(--text-primary); }
-.mail-chip { flex-shrink: 0; display: inline-flex; align-items: center; height: 17px; max-width: 150px; padding: 0 5px; overflow: hidden; border: 1px solid; border-radius: 4px; font: 500 11px/1 var(--font-mono); white-space: nowrap; --c: var(--accent); color: color-mix(in srgb, var(--c) 72%, var(--text-primary)); background: color-mix(in srgb, var(--c) 12%, transparent); border-color: color-mix(in srgb, var(--c) 36%, transparent); }
-.mail-chip.pr { --c: var(--purple); } .mail-chip.tag { --c: var(--yellow); }
 .mail-av { flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 50%; font-weight: 600; line-height: 1; color: color-mix(in srgb, var(--c) 44%, var(--text-primary)); background: color-mix(in srgb, var(--c) 15%, transparent); }
 .mail-empty { flex: 1; min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; padding: 24px; text-align: center; color: var(--text-secondary); }
 .mail-empty b { color: var(--text-primary); } .mail-empty > span { max-width: 44ch; } .mail-empty > .mi { color: var(--text-muted); } .mail-empty .btn { margin-top: 8px; } .mail-empty .mail-spin { width: 20px; height: 20px; }
@@ -103,7 +101,6 @@
 .mail-reader-head { flex-shrink: 0; border-bottom: 1px solid var(--border-subtle); }
 .mail-reader-head h1 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
 .mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px 6px; }
-.mail-git { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; min-height: 34px; padding: 4px 6px 4px 10px; border-left: 2px solid var(--accent); border-radius: 0 4px 4px 0; background: var(--mail-soft); }
 .mail-letters { display: flex; flex-direction: column; padding-bottom: 12px; }
 .mail-letters > * { flex-shrink: 0; }
 .mail-letter { border-bottom: 1px solid var(--border-subtle); }
@@ -136,10 +133,7 @@
 }
 
 /* --- контекст --- */
-.mail-context { flex-shrink: 0; } .mail-context-body { padding: 12px; } .mail-context h3, .mail-commit-letters h3 { margin: 14px 0 6px; font-size: var(--font-size-xs); font-weight: 600; color: var(--text-secondary); } .mail-person { gap: 10px; } .mail-wide { width: 100%; justify-content: center; margin-top: 8px; }
-.mail-commit { width: 100%; display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border: 0; background: none; color: var(--text-primary); font-size: var(--font-size-sm); text-align: left; cursor: pointer; } .mail-commit:hover .mail-ell:first-child { color: var(--accent); } .mail-commit i { width: 9px; height: 9px; flex-shrink: 0; border: 2px solid var(--lane-1); border-radius: 50%; } .mail-commit.on i { background: var(--lane-1); } .mail-commit .mail-mono { font-size: var(--font-size-xs); }
-.mail-graph-wrap { height: 100%; display: flex; flex-direction: column; min-height: 0; } .mail-graph-wrap > .commit-graph { flex: 1; height: auto; min-height: 0; }
-.mail-back { flex-shrink: 0; height: 34px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 10px; background: var(--mail-soft); border-bottom: 1px solid var(--border); font-size: var(--font-size-sm); }
+.mail-context { flex-shrink: 0; } .mail-context-body { padding: 12px; } .mail-context h3 { margin: 14px 0 6px; font-size: var(--font-size-xs); font-weight: 600; color: var(--text-secondary); } .mail-person { gap: 10px; }
 
 /* --- редактор --- */
 .mail-composer { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; container-type: inline-size; }
@@ -206,3 +200,16 @@
 .mail-menu { width: max-content; max-width: calc(100vw - 8px); max-height: 80vh; overflow: auto; overflow-wrap: anywhere; }
 
 @media (prefers-reduced-motion: reduce) { .mail-spin { animation-duration: 3s; } }
+
+:root[data-skin-variant="light"] .mail-reader {
+  background: var(--bg-secondary);
+}
+
+:root[data-skin-variant="light"] .mail-feed,
+:root[data-skin-variant="light"] .mail-letter.open {
+  background: var(--bg-primary);
+}
+
+:root[data-skin-variant="light"] .mail-item.on {
+  background: var(--mail-selection);
+}

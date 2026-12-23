@@ -5,9 +5,7 @@ import { listen } from "@tauri-apps/api/event";
 import { invoke } from "@/composables/useProgress";
 import { showMailToast } from "@/composables/useToast";
 import { useI18n } from "@/composables/useI18n";
-import type { MailAccount, MailAccountView, MailBody, MailError, MailFolder, MailGitRef, MailMessage, MailOutgoing, MailPerson, MailRole } from "@/types/mail";
-import type { CommitInfo } from "@/types";
-import { findCommit } from "@/utils/mailGit";
+import type { MailAccount, MailAccountView, MailBody, MailError, MailFolder, MailMessage, MailOutgoing, MailPerson, MailRole } from "@/types/mail";
 import {
   buildThreads, escapeHtml, matchQuery, matchSmart, messageKey, replyRecipients, subjectBase, type MailThread, type SmartFilter,
 } from "@/utils/mailThreads";
@@ -42,8 +40,6 @@ function showWizard(folder: string | null = null) {
 }
 const settingsAccount = ref<string | null>(null);
 const bodies = shallowRef(new Map<string, MailBody>());
-/** Письмо, из которого перешли в репозиторий. */
-const cameFrom = ref<MailMessage | null>(null);
 
 function loadPrefs() {
   try { return parseMailPreferences(localStorage.getItem(PREFS_KEY)); }
@@ -670,36 +666,15 @@ async function discardCompose(c: Compose) {
   await reload();
 }
 
-// --- связь с репозиториями -------------------------------------------------
-const repoSlugs = ref<{ path: string; host: string; slug: string }[]>([]);
-async function refreshRepoSlugs(paths: string[]) {
-  repoSlugs.value = await invoke<typeof repoSlugs.value>("mail_repo_slugs", { paths }).catch(() => []);
-}
-/** Локальный репозиторий, о котором письмо. */
-function repoFor(g: MailGitRef | null): string | null {
-  if (!g) return null;
-  const s = g.slug.toLowerCase();
-  return repoSlugs.value.find((r) => r.slug.toLowerCase() === s && (!g.host || r.host === g.host.toLowerCase()))?.path ?? null;
-}
-/** Письма о коммите: по SHA, тегу или номеру PR/issue из его сообщения. */
-function lettersAbout(commit: CommitInfo, path: string | null): MailMessage[] {
-  const seen = new Set<string>();
-  return messages.value.filter((m) => {
-    if (!m.git || !path || repoFor(m.git) !== path || !findCommit(m.git, [commit]) || m.role === "spam" || m.role === "trash" || seen.has(messageKey(m))) return false;
-    seen.add(messageKey(m));
-    return true;
-  });
-}
-
 const folderLabel = (f: MailFolder) => (f.role === "custom" ? f.name : i18n.value.mail.folders[f.role]);
 
 export function useMail() {
   return {
-    accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, cameFrom, prefs,
-    myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
+    accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, prefs,
+    myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose,
     selectedAccounts, syncingSelection, syncSelection,
     accountOf, isMine, laneColor, folderLabel, foldersFor, start, reload, sync, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
-    addAccount, savingDays, setDefaultDays, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
+    addAccount, savingDays, setDefaultDays, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, fail,
   };
 }

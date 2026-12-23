@@ -61,8 +61,8 @@ describe("buildThreads", () => {
 describe("поиск и фильтры", () => {
   const m = msg("q", { subject: "План релиза", unread: true, git: { slug: "acme/Shop", host: "", pr: 1, issue: null, sha: null, tag: null, url: null } });
   it("понимает слова и ключи", () => {
-    for (const q of ["", "план", "from:марина", "is:unread релиза", "repo:shop", "has:git"]) expect(matchQuery(m, q), q).toBe(true);
-    for (const q of ["отпуск", "from:пётр", "is:starred", "has:attachment", "is:oops"]) expect(matchQuery(m, q), q).toBe(false);
+    for (const q of ["", "план", "from:марина", "is:unread релиза"]) expect(matchQuery(m, q), q).toBe(true);
+    for (const q of ["отпуск", "from:пётр", "is:starred", "has:attachment", "is:oops", "repo:shop", "has:git"]) expect(matchQuery(m, q), q).toBe(false);
   });
   it("«ждут ответа» — последним писал человек, а не вы", () => {
     const one = (l: MailMessage[]) => matchSmart(buildThreads(l, inbox)[0], "answer", me);

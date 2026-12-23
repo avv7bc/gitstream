@@ -1,0 +1,81 @@
+/* Сайдбар переопределяет палитру локально, чтобы панели и меню в body
+   продолжали использовать светлые токены рабочего пространства. */
+:root[data-skin-variant="light"] :is(.left-sidebar, .fx-drawer, .fx-rail) {
+  color-scheme: dark;
+  color: var(--text-primary);
+  --bg-primary: var(--nav-bg);
+  --bg-secondary: var(--nav-bg);
+  --bg-tertiary: color-mix(in srgb, var(--nav-bg), white 9%);
+  --bg-surface: var(--nav-selected);
+  --bg-hover: color-mix(in srgb, var(--nav-bg), white 13%);
+  --bg-active: var(--nav-selected);
+  --text-primary: #faf8ff;
+  --text-secondary: #e2dce9;
+  --text-muted: #c5bccf;
+  --border: color-mix(in srgb, var(--nav-bg), white 32%);
+  --border-subtle: color-mix(in srgb, var(--nav-bg), white 17%);
+  --accent: var(--nav-accent);
+  --green: #a1e2b9;
+  --red: #ffadb6;
+  --yellow: #f7d793;
+  --blue: #b7d5ff;
+  --purple: #dec1fb;
+  --teal: #a6e2d9;
+  --orange: #ffcba9;
+  --lane-1: var(--blue);
+  --lane-2: var(--green);
+  --lane-3: var(--purple);
+  --lane-4: var(--teal);
+  --lane-5: var(--orange);
+  --lane-6: var(--yellow);
+  --mail-raised: var(--bg-tertiary);
+  --mail-on-solid: var(--nav-bg);
+}
+
+:root[data-skin="default"][data-skin-variant="light"] .left-sidebar .tree-node.active {
+  background: var(--bg-active);
+}
+
+:root[data-skin="fjord"][data-skin-variant="light"] .left-sidebar {
+  --fj-glass: var(--nav-bg);
+  --fj-glass-hi: var(--bg-hover);
+  --fj-glass-hi-2: var(--bg-active);
+  --fj-input: var(--bg-tertiary);
+  --fj-edge: var(--border-subtle);
+  --fj-edge-2: var(--border);
+  --fj-accent-2: var(--bg-active);
+  --fj-accent-3: var(--bg-active);
+  --fj-salmon: var(--orange);
+}
+
+:root[data-skin="graphite"][data-skin-variant="light"] .left-sidebar {
+  --gr-panel: var(--nav-bg);
+  --gr-raised: var(--bg-tertiary);
+  --gr-line: var(--border);
+  --gr-line-2: var(--border-subtle);
+  --gr-check: var(--text-muted);
+  --gr-accent-soft: var(--bg-hover);
+  --gr-accent-line: var(--accent);
+  --gr-chip-remote-fg: var(--green);
+  --gr-chip-stash-fg: var(--purple);
+  --gr-chip-tag-fg: var(--yellow);
+  --gr-up-fg: var(--blue);
+  --gr-down-fg: var(--yellow);
+  --gr-st-c-fg: var(--orange);
+}
+
+:root[data-skin="focus"][data-skin-variant="light"] :is(.fx-drawer, .fx-rail) {
+  --fx-elev: var(--bg-tertiary);
+  --fx-raised: var(--bg-tertiary);
+  --fx-accent-hi: var(--accent);
+  --fx-accent-line: var(--accent);
+  --fx-accent-soft: var(--bg-active);
+  --fx-mod: var(--yellow);
+  --fx-del: var(--red);
+  --fx-scroll-thumb: var(--border-subtle);
+  --fx-scroll-thumb-hover: var(--border);
+}
+
+:root[data-skin="focus"][data-skin-variant="light"] .fx-drawer .tree-node.active {
+  background: var(--bg-active);
+}

@@ -75,7 +75,7 @@ src/                          # Vue.js frontend
 │   ├── useConflicts.ts       # Состояние merge/rebase + accept ours/theirs
 │   ├── useFileCompare.ts     # File Compare (diff произвольных ревизий)
 │   ├── useStats.ts           # Статистика репозитория
-│   ├── useMail.ts            # Почта: учётки, лента, действия, редактор, связь писем с репозиториями
+│   ├── useMail.ts            # Почта: учётки, лента, действия, редактор
 │   ├── useProgress.ts        # Прогресс/лог git-команд (Git output)
 │   ├── useI18n.ts            # Локализация RU/EN
 │   ├── useSettings.ts        # Настройки приложения
@@ -220,8 +220,8 @@ src-tauri/src/                # Rust backend
 
 ### Почта
 - Email и ящики выбираются в общем списке источников RepositoriesPanel. В режиме почты MailFilters заменяет ветки, MailWorkspace занимает слот workspace, а MailToolbar и MailStatusBar заменяют панели Git. Мастер подключения и настройки ящика остаются диалогами. При открытой почте git-клавиши отключены
-- Единая лента всех учёток: переписки по Message-ID/References (`utils/mailThreads.ts`), отборы («Ждут ответа», «Связаны с git»…), поиск `from: has: is: repo:` по загруженным письмам
-- Письмо ↔ git: репозиторий по remote URL, коммит по SHA, тегу или `#N` в сообщении (`utils/mailGit.ts`); «Письма о коммите» в CommitDetails; патч из письма → `git am --3way` (при неудаче — `am --abort`)
+- Единая лента всех учёток: переписки по Message-ID/References (`utils/mailThreads.ts`), отборы («Ждут ответа», «С вложениями»…), поиск `from: has: is:` по загруженным письмам
+- Патч из письма можно вручную применить в выбранном репозитории через `git am --3way` (при неудаче — `am --abort`)
 - Пароли — только в системном хранилище ключей; без TLS пускаем лишь на localhost; картинки из интернета — по кнопке
 - HTML писем: очистка в `parse.rs` (ammonia + свой список CSS) и показ в shadow root (`MailHtml.vue`). Другим путём HTML письма в DOM не вставлять
 - **Не использовать** потоковые `list`/`uid_search`/`uid_fetch` из async-imap: при обрыве и отказе сервера они возвращают неполный успех, и синхронизация стёрла бы кэш. Только `wire.rs`

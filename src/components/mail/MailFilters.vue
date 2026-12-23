@@ -16,7 +16,7 @@ const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
 const ROLES = ["inbox", "sent", "drafts", "archive", "spam", "trash"] as const;
-const SMART_ICON: Record<SmartFilter, MailIconName> = { unread: "mail", starred: "star", attachments: "clip", git: "branch", answer: "reply", people: "user", bots: "bell" };
+const SMART_ICON: Record<SmartFilter, MailIconName> = { unread: "mail", starred: "star", attachments: "clip", answer: "reply", people: "user", bots: "bell" };
 const closed = ref(new Set(["acc"]));
 function toggle(k: string) {
   const s = new Set(closed.value);

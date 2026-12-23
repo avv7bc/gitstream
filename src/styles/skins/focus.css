@@ -135,9 +135,14 @@
 :root[data-skin="focus"][data-skin-variant="light"] {
   color-scheme: light;
 
-  --bg-primary: #fbfbfc;
-  --bg-secondary: #f4f5f7;
-  --bg-tertiary: #f0f2f4;
+  --nav-bg: #262d46;
+  --nav-selected: #414f80;
+  --nav-accent: #bbcaff;
+  --mail-selection: #e2e8fc;
+
+  --bg-primary: #f4f6fb;
+  --bg-secondary: #eaf0f8;
+  --bg-tertiary: #e5eaf5;
   --bg-surface: #ffffff;
   --bg-hover: #eceef2;
   --bg-active: #e2e9fc;

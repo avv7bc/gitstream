@@ -91,8 +91,7 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - GitStream keeps a local SQLite cache and syncs changes using IMAP UIDs, CONDSTORE and QRESYNC when available. It refreshes the folder list hourly and checks each active folder in full every 24 hours by default. Servers without CONDSTORE get a separate flag check every 30 minutes. Enable **IMAP IDLE** for immediate inbox updates. Scheduled checks continue during disconnects.
 - **Settings → Mail** also controls the full check interval and offline downloads. The 512 MB default limit covers cached message bodies across all accounts. Headers and previews remain after older bodies are evicted. Offline downloads store whole messages up to 8 MB, with an option to include messages with attachments. Larger messages require a connection.
 - Existing mailboxes start at the top level. Deleting a group returns its mailboxes there. Use **Remove account** to disconnect an account and clear its local data.
-- **One feed for all accounts** with conversations, filters (unread, waiting for reply, linked to git…) and search such as `from:anna has:attachment repo:app`
-- **Messages linked to git** — GitHub and GitLab notifications open the matching commit in your local repository, and commit details list the messages about it
+- **One feed for all accounts** with conversations, filters (unread, waiting for reply…) and search such as `from:anna has:attachment`
 - **Patches by mail** — apply a received patch with `git am`, or attach a commit to a message as a patch
 - **Privacy** — passwords and Google refresh tokens stay in the system keyring, message HTML is sanitized and remote images are blocked by default. You can show images once, allow them for a sender, or enable them globally. Revoke sender permissions in **Settings → Mail**. Linked images include a text fallback.
 - Outlook and Microsoft 365 require Microsoft sign-in, which is currently unavailable.

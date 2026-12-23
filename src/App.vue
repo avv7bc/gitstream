@@ -54,15 +54,11 @@ import { useSync } from "./composables/useSync";
 import { toggleLog, logError, logNotice } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
 import { useMail } from "@/composables/useMail";
-import { showMailToast } from "@/composables/useToast";
-import { findCommit, pointsAtCommit } from "@/utils/mailGit";
-import type { MailMessage } from "@/types/mail";
 import MailToolbar from "./components/mail/MailToolbar.vue";
 import MailFilters from "./components/mail/MailFilters.vue";
 import MailStatusBar from "./components/mail/MailStatusBar.vue";
 import MailWorkspace from "./components/mail/MailWorkspace.vue";
 import MailWizard from "./components/mail/MailWizard.vue";
-import MailBackBar from "./components/mail/MailBackBar.vue";
 import MailAccountDialog from "./components/mail/MailAccountDialog.vue";
 import { LAYOUTS, type LayoutAction } from "@/layouts";
 
@@ -86,7 +82,7 @@ const mailToolbar = ref<InstanceType<typeof MailToolbar> | null>(null);
 const mailWorkspace = ref<InstanceType<typeof MailWorkspace> | null>(null);
 const mailWizardDialog = ref<InstanceType<typeof MailWizard> | null>(null);
 const accountDialog = ref<InstanceType<typeof MailAccountDialog> | null>(null);
-const { mailActive, wizardOpen: mailWizard, settingsAccount, cameFrom, accountOf, repoFor, refreshRepoSlugs, repoSlugs, start: startMail } = useMail();
+const { mailActive, wizardOpen: mailWizard, settingsAccount, accountOf, start: startMail } = useMail();
 const mailSettings = computed(() => (settingsAccount.value ? accountOf(settingsAccount.value) : undefined));
 const mailDialogOpen = computed(() => mailWizard.value || !!mailSettings.value || !!mailWorkspace.value?.blocking);
 
@@ -97,25 +93,12 @@ async function revealMailCommit(oid: string) {
   else selectedCommit.value = oid;
 }
 
-/** Из письма — к репозиторию и, если известен, к коммиту. */
-async function openMailRepo(letter: MailMessage) {
-  const path = repoFor(letter.git);
-  if (!path || !letter.git) return;
-  if (!(await repositoriesPanelRef.value?.openRepoPath(path))) return;
-  cameFrom.value = letter;
-  const commit = findCommit(letter.git, commits.value);
-  if (commit) await revealMailCommit(commit.oid);
-  else if (pointsAtCommit(letter.git)) showMailToast({ title: i18n.value.mail.commitNotFound, text: i18n.value.mail.commitNotFoundText });
-}
 async function onMailPatched(path: string, oid: string) {
   const sameRepo = path === repoPath.value;
   if (!(await repositoriesPanelRef.value?.openRepoPath(path))) return;
   if (sameRepo) await refreshAll();
   await revealMailCommit(oid);
 }
-// Новый репозиторий в дереве: письма о нём сразу получают ссылку на граф.
-watch(repoPath, (path) => { if (path && !repoSlugs.value.some((r) => r.path === path)) void refreshRepoSlugs([...new Set([...repoSlugs.value.map((r) => r.path), path])]); });
-
 const previewStash = ref<StashEntry | null>(null);
 const stashPreviewMode = ref<StashPreviewMode>("saved");
 watch(repoPath, () => { previewStash.value = null; });
@@ -167,7 +150,6 @@ async function onBranchCheckedOut() {
 // currentDiff/selectedFile — нет).
 onRepoOpened(async (isCurrent) => {
   mailActive.value = false;
-  cameFrom.value = null;
   selectedCommit.value = null;
   selectedFile.value = null;
   clearDiff();
@@ -690,24 +672,21 @@ function onLayoutAction(action: LayoutAction) {
         />
       </template>
       <template v-if="mailActive || (previewStash && repoPath)" #workspace>
-        <MailWorkspace v-if="mailActive" ref="mailWorkspace" @repo="openMailRepo" @patched="onMailPatched" />
+        <MailWorkspace v-if="mailActive" ref="mailWorkspace" @patched="onMailPatched" />
         <StashPreview v-else-if="previewStash && repoPath" v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
           @select="previewStash = $event" @close="previewStash = null" />
       </template>
       <template #graph>
-        <div class="mail-graph-wrap">
-          <MailBackBar />
-          <CommitGraph
-            ref="graphRef"
-            @commit="showCommitDialog = true"
-            @discard="showDiscardDialog = true"
-            @create-tag="openAddTag($event)"
-            @changed="refreshAll()"
-            @squash="onSquash($event)"
-            @open-worktree="branchPanelRef?.openLinkedBranch($event)"
-            @reword="onReword($event)"
-          />
-        </div>
+        <CommitGraph
+          ref="graphRef"
+          @commit="showCommitDialog = true"
+          @discard="showDiscardDialog = true"
+          @create-tag="openAddTag($event)"
+          @changed="refreshAll()"
+          @squash="onSquash($event)"
+          @open-worktree="branchPanelRef?.openLinkedBranch($event)"
+          @reword="onReword($event)"
+        />
       </template>
       <template #details>
         <CommitDetails />

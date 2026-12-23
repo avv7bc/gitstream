@@ -170,12 +170,17 @@
 :root[data-skin="fjord"][data-skin-variant="light"] {
   color-scheme: light;
 
+  --nav-bg: #27414c;
+  --nav-selected: #306465;
+  --nav-accent: #a2e8de;
+  --mail-selection: #dcefe9;
+
   --fj-sky-1: #f4ece3;
   --fj-sky-2: #d4e3ec;
   --fj-glow: rgba(255, 210, 175, 0.5);
   --fj-mist: rgba(255, 255, 255, 0.5);
 
-  --fj-glass: rgba(250, 253, 255, 0.66);
+  --fj-glass: rgba(237, 247, 250, 0.74);
   --fj-glass-2: rgba(252, 254, 255, 0.94);
   --fj-glass-solid: #f8fbfd;
   --fj-glass-hi: rgba(30, 80, 110, 0.05);
@@ -194,8 +199,8 @@
   --fj-salmon-2: rgba(207, 98, 66, 0.13);
   --fj-mark: rgba(231, 180, 60, 0.38);
 
-  --bg-primary: #f6fafc;
-  --bg-secondary: #eef4f8;
+  --bg-primary: #eff6f8;
+  --bg-secondary: #e4eff3;
   --bg-tertiary: #e6eef3;
   --bg-surface: #dde8ef;
   --bg-hover: rgba(30, 80, 110, 0.06);

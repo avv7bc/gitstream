@@ -4,7 +4,6 @@ import { useMail, explain } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import { dateGroup, shortDate, type MailThread } from "@/utils/mailThreads";
 import MailAvatar from "./MailAvatar.vue";
-import MailGitChip from "./MailGitChip.vue";
 import MailIcon from "./MailIcon.vue";
 
 const emit = defineEmits<{ menu: [e: MouseEvent, t: MailThread] }>();
@@ -57,7 +56,6 @@ function names(x: MailThread): string {
   const all = [...seen.values()];
   return all.length < 2 ? all[0] ?? "" : all.map((n) => (n.includes("@") ? n : n.split(" ")[0])).join(", ");
 }
-const gitOf = (x: MailThread) => (x.messages.find((m) => m.git?.pr || m.git?.issue) ?? x.messages.find((m) => m.git))?.git ?? null;
 const searchEl = ref<HTMLInputElement | null>(null);
 defineExpose({
   focusSearch: () => { searchEl.value?.focus(); searchEl.value?.select(); },
@@ -102,8 +100,8 @@ defineExpose({
             <div class="mail-line"><span class="mail-who mail-ell">{{ names(x) }}</span><span v-if="x.messages.length > 1" class="mail-count">{{ x.messages.length }}</span><time class="mail-date">{{ shortDate(x.last.date, locale) }}</time></div>
             <div class="mail-subject mail-ell">{{ x.last.subject || t.noSubject }}</div>
             <div class="mail-snippet mail-ell">{{ x.last.snippet }}</div>
-            <div v-if="gitOf(x) || x.attachments || x.starred" class="mail-line mail-tags">
-              <MailGitChip v-if="gitOf(x)" :git="gitOf(x)!" /><span class="mail-grow" /><MailIcon v-if="x.attachments" name="clip" :size="12" /><MailIcon v-if="x.starred" class="mail-starred" name="star" :size="12" fill />
+            <div v-if="x.attachments || x.starred" class="mail-line mail-tags">
+              <span class="mail-grow" /><MailIcon v-if="x.attachments" name="clip" :size="12" /><MailIcon v-if="x.starred" class="mail-starred" name="star" :size="12" fill />
             </div>
           </div>
           <div class="mail-quick" @click.stop>

@@ -5,18 +5,16 @@ import { useI18n } from "@/composables/useI18n";
 import { messageKey, type MailThread } from "@/utils/mailThreads";
 import type { MailMessage } from "@/types/mail";
 import MailComposer from "./MailComposer.vue";
-import MailGitStrip from "./MailGitStrip.vue";
 import MailIcon from "./MailIcon.vue";
 import MailLetter from "./MailLetter.vue";
 
-const emit = defineEmits<{ letterMenu: [e: MouseEvent, m: MailMessage]; moveMenu: [e: MouseEvent, t: MailThread]; patch: [m: MailMessage, index: number | null]; repo: [m: MailMessage]; remove: [t: MailThread] }>();
+const emit = defineEmits<{ letterMenu: [e: MouseEvent, m: MailMessage]; moveMenu: [e: MouseEvent, t: MailThread]; patch: [m: MailMessage, index: number | null]; remove: [t: MailThread] }>();
 const { accounts, selectedThread, selectedKey, folder, compose, isMine, reply, archive, trash, moveThread, toggleStar, toggleUnread, showWizard } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
 const letters = computed(() => selectedThread.value?.messages ?? []);
 const main = computed(() => letters.value.find((m) => messageKey(m) === selectedKey.value) ?? letters.value[letters.value.length - 1]);
-const git = computed(() => [...letters.value].reverse().find((m) => m.git && (m.git.pr || m.git.issue || m.git.sha || m.git.tag)) ?? letters.value.find((m) => m.git));
 
 // Раскрыто выбранное и то, что было непрочитанным в момент открытия.
 const opened = ref(new Set<string>());
@@ -69,7 +67,6 @@ defineExpose({ replyTo });
           <button class="toolbar-btn icon-only" :title="`${t.readUnread} (U)`" :aria-label="t.readUnread" @click="toggleUnread(selectedThread)"><MailIcon name="mail" /></button>
           <button class="toolbar-btn icon-only" :title="t.move" :aria-label="t.move" @click="emit('moveMenu', $event, selectedThread)"><MailIcon name="custom" /></button>
         </div>
-        <MailGitStrip v-if="git" :letter="git" @repo="emit('repo', git)" />
       </div>
       <div ref="scroller" class="mail-scroll mail-letters">
         <MailLetter v-for="m in letters" :key="messageKey(m)" :letter="m" :open="opened.has(messageKey(m))" @toggle="toggle(m)" @menu="(e, x) => emit('letterMenu', e, x)" @patch="(x, i) => emit('patch', x, i)" />

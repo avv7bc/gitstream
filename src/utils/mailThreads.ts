@@ -15,8 +15,8 @@ export interface MailThread {
   attachments: boolean;
 }
 
-export type SmartFilter = "unread" | "starred" | "attachments" | "git" | "answer" | "people" | "bots";
-export const SMART_FILTERS: SmartFilter[] = ["unread", "starred", "attachments", "git", "answer", "people", "bots"];
+export type SmartFilter = "unread" | "starred" | "attachments" | "answer" | "people" | "bots";
+export const SMART_FILTERS: SmartFilter[] = ["unread", "starred", "attachments", "answer", "people", "bots"];
 
 /** Письмо остаётся тем же после перемещения: номер (uid) меняется, Message-ID — нет. */
 export function messageKey(m: MailMessage): string {
@@ -96,7 +96,7 @@ export function buildThreads(messages: MailMessage[], inScope: (m: MailMessage) 
   return out.sort((a, b) => b.last.date - a.last.date);
 }
 
-/** Слова запроса плюс from: to: subject: repo: is:unread|starred has:attachment|git */
+/** Слова запроса плюс from: to: subject: is:unread|starred has:attachment */
 export function matchQuery(m: MailMessage, query: string): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return words.every((w) => {
@@ -108,9 +108,8 @@ export function matchQuery(m: MailMessage, query: string): boolean {
       case "from": return people([m.from]);
       case "to": return people([...m.to, ...m.cc]);
       case "subject": return m.subject.toLowerCase().includes(value);
-      case "repo": return !!m.git && m.git.slug.toLowerCase().includes(value);
       case "is": return value === "unread" ? m.unread : value === "starred" ? m.starred : false;
-      case "has": return value.startsWith("att") ? m.attachments : value === "git" ? !!m.git : false;
+      case "has": return value.startsWith("att") && m.attachments;
     }
     return `${m.subject} ${m.snippet} ${m.from.name} ${m.from.email}`.toLowerCase().includes(w);
   });
@@ -121,7 +120,6 @@ export function matchSmart(t: MailThread, f: SmartFilter, myEmails: Set<string>)
     case "unread": return t.unread;
     case "starred": return t.starred;
     case "attachments": return t.attachments;
-    case "git": return t.messages.some((m) => m.git);
     case "people": return !t.last.automated;
     case "bots": return t.last.automated;
     case "answer": {
