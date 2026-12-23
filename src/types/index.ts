@@ -216,3 +216,9 @@ export interface UpdateInfo {
   /** Релиз опубликован, но файл для автообновления ещё выкладывается. */
   assets_pending: boolean;
 }
+
+/** Ход загрузки обновления (событие `update_progress`), в байтах. */
+export interface UpdateProgress {
+  done: number;
+  total: number;
+}

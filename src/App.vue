@@ -79,7 +79,7 @@ const { i18n } = useI18n();
 const { notice: pullNotice } = usePullNotice();
 const { situation } = useSync();
 const { toasts, dismissToast } = useToasts();
-const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
+const { updateInfo, updateDismissed, startUpdateChecks } = useUpdate();
 
 // Список источников общий, остальные панели зависят от выбранного источника.
 const mailToolbar = ref<InstanceType<typeof MailToolbar> | null>(null);
@@ -789,7 +789,7 @@ function onLayoutAction(action: LayoutAction) {
       />
       <PullToast v-if="!mailActive && pullNotice" key="pull" @changed="refreshAll()" />
       <SyncToast v-if="!mailActive && showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
-      <UpdateToast v-if="updateInfo && updateStage !== 'downloading' && !updateDismissed" key="update" :info="updateInfo" @dismiss="updateDismissed = true" />
+      <UpdateToast v-if="updateInfo && !updateDismissed" key="update" :info="updateInfo" @dismiss="updateDismissed = true" />
       <ToastCard
         v-for="toast in toasts"
         :key="toast.id"

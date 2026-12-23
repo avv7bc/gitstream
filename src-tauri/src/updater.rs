@@ -15,7 +15,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{LazyLock, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -40,6 +40,36 @@ pub struct UpdateInfo {
     /// Релиз уже опубликован, но файла под этот способ установки в нём ещё нет
     /// (сборка платформы не закончилась). Уведомлять рано — проверить позже.
     pub assets_pending: bool,
+}
+
+/// Ход загрузки для уведомления (событие `update_progress`), в байтах.
+#[derive(Clone, Copy, Debug, Serialize, PartialEq, Eq)]
+pub struct DownloadProgress {
+    pub done: u64,
+    pub total: u64,
+}
+
+/// Чаще сообщать о ходе загрузки незачем: глаз не заметит, а IPC нагрузит.
+const PROGRESS_INTERVAL: Duration = Duration::from_millis(200);
+
+/// Пропускает первое и последнее сообщение, промежуточные — не чаще
+/// `PROGRESS_INTERVAL`.
+#[derive(Default)]
+struct ProgressThrottle {
+    last: Option<Instant>,
+}
+
+impl ProgressThrottle {
+    fn allow(&mut self, now: Instant, progress: DownloadProgress) -> bool {
+        let due = self
+            .last
+            .is_none_or(|last| now.duration_since(last) >= PROGRESS_INTERVAL);
+        if due || progress.done >= progress.total {
+            self.last = Some(now);
+            return true;
+        }
+        false
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -254,8 +284,9 @@ fn cache_dir() -> Option<PathBuf> {
         .map(|dir| dir.join("gitstream/updates"))
 }
 
-/// Скачивает обновление, найденное последней проверкой.
-pub async fn download() -> Result<(), String> {
+/// Скачивает обновление, найденное последней проверкой. `on_progress` получает
+/// ход загрузки; если пакет уже лежит в кэше, не вызывается.
+pub async fn download(on_progress: impl Fn(DownloadProgress)) -> Result<(), String> {
     let _busy = BusyGuard::acquire()?;
     let release = lock(&LATEST).clone().ok_or("Check for updates first.")?;
     if lock(&READY)
@@ -278,7 +309,7 @@ pub async fn download() -> Result<(), String> {
                 .ok_or("AppImage folder is unknown.")?
                 .to_path_buf();
             let part = dir.join(format!(".{}.part", asset.name));
-            fetch(&asset, &part).await?;
+            fetch(&asset, &part, &on_progress).await?;
             let target = install_appimage(&part, &current, &dir.join(&asset.name))?;
             // Ярлык меню — здесь, а не в install_appimage: та покрыта
             // юнит-тестом и не должна трогать настоящий ~/.local/share.
@@ -302,7 +333,7 @@ pub async fn download() -> Result<(), String> {
             let target = dir.join(&asset.name);
             if !matches_asset(&target, &asset) {
                 let part = dir.join(format!("{}.part", asset.name));
-                fetch(&asset, &part).await?;
+                fetch(&asset, &part, &on_progress).await?;
                 std::fs::rename(&part, &target).map_err(|e| e.to_string())?;
             }
             target
@@ -337,7 +368,11 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Потоковая загрузка с проверкой размера и SHA-256. При ошибке `.part`
 /// удаляется.
-async fn fetch(asset: &Asset, part: &Path) -> Result<(), String> {
+async fn fetch(
+    asset: &Asset,
+    part: &Path,
+    on_progress: &impl Fn(DownloadProgress),
+) -> Result<(), String> {
     use std::io::Write;
 
     let result = async {
@@ -351,6 +386,17 @@ async fn fetch(asset: &Asset, part: &Path) -> Result<(), String> {
             .map_err(|e| format!("Download failed: {e}"))?;
         let mut hasher = Sha256::new();
         let mut written: u64 = 0;
+        let mut throttle = ProgressThrottle::default();
+        let mut report = |done: u64| {
+            let progress = DownloadProgress {
+                done,
+                total: asset.size,
+            };
+            if throttle.allow(Instant::now(), progress) {
+                on_progress(progress);
+            }
+        };
+        report(0);
         while let Some(chunk) = resp
             .chunk()
             .await
@@ -362,6 +408,7 @@ async fn fetch(asset: &Asset, part: &Path) -> Result<(), String> {
             }
             hasher.update(&chunk);
             file.write_all(&chunk).map_err(|e| e.to_string())?;
+            report(written);
         }
         file.sync_all().map_err(|e| e.to_string())?;
         if written != asset.size {
@@ -567,6 +614,18 @@ mod tests {
     }
 
     #[test]
+    fn progress_is_throttled_but_first_and_last_always_pass() {
+        let mut throttle = ProgressThrottle::default();
+        let start = Instant::now();
+        let at = |done| DownloadProgress { done, total: 100 };
+        assert!(throttle.allow(start, at(0)));
+        assert!(!throttle.allow(start + Duration::from_millis(50), at(10)));
+        assert!(throttle.allow(start + Duration::from_millis(200), at(40)));
+        assert!(!throttle.allow(start + Duration::from_millis(300), at(60)));
+        assert!(throttle.allow(start + Duration::from_millis(310), at(100)));
+    }
+
+    #[test]
     fn recognises_versioned_appimage_names() {
         assert!(is_versioned_appimage_name("GitStream_1.2.4_amd64.AppImage"));
         assert!(!is_versioned_appimage_name("GitStream.AppImage"));
@@ -640,7 +699,12 @@ mod live_tests {
 
         let info = check("0.0.1").await.unwrap().expect("update found");
         assert_eq!(info.install_kind, InstallKind::AppImage, "{info:?}");
-        download().await.unwrap();
+        let last = Mutex::new(None);
+        download(|progress| *lock(&last) = Some(progress))
+            .await
+            .unwrap();
+        let last = lock(&last).expect("progress reported");
+        assert_eq!(last.done, last.total);
 
         let ready = lock(&READY).clone().unwrap();
         println!("ready: {ready:?}");
@@ -652,7 +716,7 @@ mod live_tests {
         );
         use std::os::unix::fs::PermissionsExt;
         assert_eq!(std::fs::metadata(&ready.path).unwrap().permissions().mode() & 0o777, 0o755);
-        let entry = std::fs::read_to_string(data.join("applications/gitstream.desktop")).unwrap();
+        let entry = std::fs::read_to_string(data.join("applications/GitStream.desktop")).unwrap();
         assert!(entry.contains(&ready.path.display().to_string()), "{entry}");
         let _ = std::fs::remove_dir_all(&dir);
     }

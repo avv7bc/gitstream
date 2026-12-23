@@ -8,11 +8,13 @@
 // URL-параметры:
 //   ?lang=ru|en              — язык (settings.language), по умолчанию en
 //   ?mockPush=reject         — push отклоняется (non-fast-forward) → SyncToast
+//   ?mockUpdate=appimage|deb — найдено обновление, загрузка идёт ~6 с;
+//                hold — загрузка замирает на 41%, fail — обрывается
 //   ?act=<steps> / ?preset=  — сценарий действий после загрузки (см. scenario.ts)
 //   ?mockKeepStorage=1       — не перезаписывать localStorage фикстурами
 import type {
   BlameLine, BranchInfo, CommitInfo, FileDiff, FileStatus, RepoInfo, RepoStats,
-  Situation, StashEntry, TagInfo,
+  Situation, StashEntry, TagInfo, UpdateInfo,
 } from "@/types";
 import {
   GITSTREAM_PATH, MOCK_REPOS, SYSTEM_FONTS, allFilesFixture, assignLanes, commitFilesFor,
@@ -73,6 +75,30 @@ function repoState(path: unknown): RepoState {
   }
   repos.set(p, st);
   return st;
+}
+
+const mockUpdate = () => new URLSearchParams(window.location.search).get("mockUpdate");
+
+function mockUpdateInfo(): UpdateInfo | null {
+  const kind = mockUpdate();
+  if (!kind) return null;
+  return {
+    version: "9.9.9",
+    release_url: "https://github.com/avv7bc/gitstream/releases",
+    install_kind: kind === "deb" ? "deb" : "appimage",
+    assets_pending: false,
+  };
+}
+
+async function mockDownloadUpdate() {
+  const total = 82 * 1024 * 1024;
+  for (let percent = 0; percent <= 100; percent++) {
+    emitMockEvent("update_progress", { done: Math.round((total * percent) / 100), total });
+    if (percent === 41 && mockUpdate() === "hold") await new Promise(() => {});
+    if (percent === 41 && mockUpdate() === "fail") throw "Download failed: connection reset by peer";
+    await sleep(60);
+  }
+  return null;
 }
 
 function headCommit(st: RepoState): CommitInfo | undefined {
@@ -400,8 +426,8 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "get_settings": return { ...settings };
     case "set_settings": settings = { ...(args.settings as Args) }; return null;
     case "list_system_fonts": return [...SYSTEM_FONTS];
-    case "check_for_update": return null;
-    case "download_update":
+    case "check_for_update": return mockUpdateInfo();
+    case "download_update": return mockDownloadUpdate();
     case "install_update":
     case "restart_to_update":
     case "open_url":

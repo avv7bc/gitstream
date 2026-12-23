@@ -152,7 +152,7 @@ Skins change the whole look of the app — palette, fonts, panel shapes and, for
 - Resizable panels
 - Status bar: current branch, ahead/behind, operation progress
 - Non-blocking toast notifications in the bottom-right corner (pull results, sync problems, conflicts, updates), each mirrored in Git output
-- **Automatic updates** — new releases are checked at startup and every 6 hours and downloaded in the background with SHA-256 verification. AppImage swaps itself in place (no password) and starts the new version on restart; `.deb` / `.rpm` offer one-click install via the system password prompt (`pkexec`). Other platforms get a notification with a link to the release
+- **Automatic updates** — new releases are checked at startup and every 6 hours and downloaded in the background with SHA-256 verification; a notification shows the download progress. AppImage swaps itself in place (no password) and starts the new version on restart; `.deb` / `.rpm` offer one-click install via the system password prompt (`pkexec`). Other platforms get a notification with a link to the release
 - AppImage desktop integration: menu entry and icon are created automatically, so the window can be pinned to the taskbar
 - Git, hooks and other external programs run with your login-shell `PATH` (nvm, volta, `~/.local/bin`), even when GitStream is started from the desktop menu
 - i18n: Russian / English

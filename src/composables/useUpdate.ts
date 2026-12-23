@@ -1,13 +1,14 @@
 import { ref } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import type { UpdateInfo } from "@/types";
+import { listen } from "@tauri-apps/api/event";
+import type { UpdateInfo, UpdateProgress } from "@/types";
 import { logError, logNotice } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
 
 /**
  * Этапы обновления:
  * - available   — есть новая версия, автоустановка недоступна (ссылка на релиз);
- * - downloading — тихая фоновая загрузка (уведомление не показываем);
+ * - downloading — фоновая загрузка, ход виден в уведомлении (его можно скрыть);
  * - ready       — deb/rpm скачан и проверен, ждёт «Установить» (pkexec спросит пароль);
  * - installing  — идёт установка пакета;
  * - installed   — новая версия на месте (AppImage — сразу после загрузки), нужен перезапуск.
@@ -21,6 +22,8 @@ const PENDING_RETRY_MS = 15 * 60 * 1000;
 const updateInfo = ref<UpdateInfo | null>(null);
 const updateStage = ref<UpdateStage>("available");
 const updateError = ref("");
+/** null — загрузка началась, но данных о ходе ещё нет. */
+const updateProgress = ref<UpdateProgress | null>(null);
 const updateDismissed = ref(false);
 let timer: ReturnType<typeof setInterval> | null = null;
 let pendingRetry: ReturnType<typeof setTimeout> | null = null;
@@ -63,7 +66,15 @@ export function useUpdate() {
       if (isNew) logNotice(`${i18n.value.update.available}: v${info.version}`, [info.release_url]);
       return;
     }
+    // Повторная попытка после неудачи, уведомление о которой уже закрыли, —
+    // не напоминаем о ней каждые 6 часов.
+    const muted = !isNew && updateDismissed.value;
+    updateProgress.value = null;
     updateStage.value = "downloading";
+    // Без событий о ходе загрузка всё равно должна пройти.
+    const unlisten = await listen<UpdateProgress>("update_progress", ({ payload }) => {
+      updateProgress.value = payload;
+    }).catch(() => null);
     try {
       await invoke("download_update");
       updateStage.value = info.install_kind === "appimage" ? "installed" : "ready";
@@ -72,7 +83,11 @@ export function useUpdate() {
     } catch (e) {
       // Не вышло скачать — откатываемся к уведомлению со ссылкой.
       updateStage.value = "available";
-      logError(`${i18n.value.update.downloadFailed}: ${e}`);
+      updateError.value = `${i18n.value.update.downloadFailed}: ${e}`;
+      if (!muted) updateDismissed.value = false;
+      logError(updateError.value);
+    } finally {
+      unlisten?.();
     }
   }
 
@@ -111,6 +126,7 @@ export function useUpdate() {
     updateInfo,
     updateStage,
     updateError,
+    updateProgress,
     updateDismissed,
     checkForUpdate,
     startUpdateChecks,
