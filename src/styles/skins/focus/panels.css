@@ -42,7 +42,7 @@
   border-left: 1px solid var(--border-subtle);
 }
 
-/* Repository / Email / Local / Branch и палитра делят строку с кнопками Git. */
+/* Repository / Local / Branch и палитра делят строку с кнопками Git. */
 @media (max-width: 975px) {
   :root[data-skin="focus"] .toolbar .toolbar-btn:not(.icon-only) > span { display: none; }
 }

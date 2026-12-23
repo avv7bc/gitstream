@@ -193,7 +193,7 @@ export const en: Translations = {
     stUnchanged: "Unchanged",
   },
   repos: {
-    title: "Repositories",
+    title: "Sources",
     addRepository: "Add Repository",
     cloneRepository: "Clone Repository",
     addGroup: "Add Group",

@@ -20,7 +20,7 @@ const { i18n, locale } = useI18n();
 // --- состояние -------------------------------------------------------------
 const accounts = ref<MailAccountView[]>([]);
 const messages = shallowRef<MailMessage[]>([]);
-/** Открыто окно почты. */
+/** В списке источников выбрана почта. */
 const mailActive = ref(false);
 /** null — все учётки. */
 const accountFilter = ref<Set<string> | null>(null);
@@ -178,6 +178,13 @@ function openAccount(id: string | null) {
   accountFilter.value = id ? new Set([id]) : null;
   folder.value = "inbox";
   selectedKey.value = null;
+}
+/** Возврат из Git к тому же источнику сохраняет папку, поиск и открытое письмо. */
+function selectMailSource(id: string | null) {
+  const filter = accountFilter.value;
+  const same = id === null ? filter === null : filter?.size === 1 && filter.has(id);
+  if (!mailActive.value && same) mailActive.value = true;
+  else openAccount(id);
 }
 function toggleAccount(id: string) {
   const s = new Set(accountFilter.value ?? []);
@@ -369,7 +376,6 @@ async function removeAccount(id: string) {
   if (accountFilter.value?.has(id)) accountFilter.value = null;
   if (typeof folder.value !== "string" && folder.value.account === id) folder.value = "inbox";
   await reload();
-  if (!accounts.value.length) mailActive.value = false;
 }
 
 // --- редактор --------------------------------------------------------------
@@ -493,7 +499,7 @@ export function useMail() {
   return {
     accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, wizardOpen, settingsAccount, cameFrom, prefs,
     myEmails, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
-    accountOf, isMine, laneColor, folderLabel, start, reload, sync, syncAll, resetFilters, openAccount, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
+    accountOf, isMine, laneColor, folderLabel, start, reload, sync, syncAll, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
     addAccount, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
   };

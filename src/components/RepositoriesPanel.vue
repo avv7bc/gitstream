@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted } from "vue";
+import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
+import MailIcon from "./mail/MailIcon.vue";
+import { useMail, explain } from "@/composables/useMail";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
@@ -73,6 +75,35 @@ const { repoPath, repoInfo, openRepo, closeRepo } = useRepo();
 const tree = ref<TreeNode[]>(loadTree());
 
 const selectedId = ref("");
+// Ящики хранятся отдельно. В дерево путей Git их не записываем.
+const { mailActive, accounts, accountFilter, unreadTotal, unreadBy, wizardOpen, settingsAccount,
+  syncing, syncErrors, loadError, selectMailSource, laneColor } = useMail();
+const mailExpanded = ref(true);
+const mailRootActive = computed(() => mailActive.value && (!accountFilter.value || !mailExpanded.value));
+const mailRows = ref<HTMLElement | null>(null);
+
+function showMailRows() {
+  mailExpanded.value = true;
+  nextTick(() => {
+    const rows = mailRows.value;
+    if (rows) (rows.querySelector(".active") ?? rows).scrollIntoView({ block: "nearest" });
+  });
+}
+function toggleMailRows() {
+  if (mailExpanded.value) mailExpanded.value = false;
+  else showMailRows();
+}
+function selectMail(id: string | null) {
+  selectedId.value = "";
+  selectMailSource(id);
+  if (id === null && !mailExpanded.value) showMailRows();
+}
+watch(mailActive, (active) => {
+  if (active) {
+    selectedId.value = "";
+    showMailRows();
+  }
+});
 
 // --- Drag & Drop state ---
 const draggedId = ref<string | null>(null);
@@ -198,13 +229,15 @@ function toggleFolder(node: FolderNode) {
 // --- Select ---
 function selectNode(node: TreeNode) {
   selectedId.value = node.id;
+  // Из почты возвращаемся одним щелчком, даже в уже открытый репозиторий.
+  if (mailActive.value && node.type === "repo") void openRepoNode(node);
 }
 
 // Активный (открытый) репозиторий подсвечивается всегда, независимо от
 // selectedId: клик по другому узлу лишь выделяет его, но не должен скрывать,
 // какой репозиторий сейчас открыт.
 function isActiveRepo(node: TreeNode): boolean {
-  return node.type === "repo" && !!repoPath.value && node.path === repoPath.value;
+  return !mailActive.value && node.type === "repo" && !!repoPath.value && node.path === repoPath.value;
 }
 
 // Активная сетевая операция репозитория (fetch/pull/push) — крутилка со
@@ -213,12 +246,13 @@ function netOp(path: string) {
   return repoNetworkOps.value.get(path);
 }
 
-// --- Double-click: open repo ---
-async function openRepoNode(node: TreeNode) {
-  if (node.type === "repo") {
-    selectedId.value = node.id;
-    await openRepo(node.path);
+async function openRepoNode(node: RepoNode) {
+  selectedId.value = node.id;
+  if (mailActive.value && node.path === repoPath.value) {
+    mailActive.value = false;
+    return;
   }
+  await openRepo(node.path);
 }
 
 // --- Drag start ---
@@ -489,8 +523,9 @@ onMounted(() => {
     applyFolderSort();
     refreshRepoNodes(tree.value);
   }
-  // Select the active repo in treeview
-  if (repoPath.value) {
+  // Показываем активный источник после смены раскладки.
+  if (mailActive.value) showMailRows();
+  else if (repoPath.value) {
     const active = findAllRepos(tree.value).find((r) => r.path === repoPath.value);
     if (active) selectedId.value = active.id;
   }
@@ -695,6 +730,11 @@ defineExpose({
           @dragleave="onDragLeave($event, node)"
           @drop.stop="onDrop($event, node)"
           @click="selectNode(node)"
+          role="button"
+          tabindex="0"
+          :aria-current="isActiveRepo(node)"
+          @keydown.enter.prevent="openRepoNode(node)"
+          @keydown.space.prevent="openRepoNode(node)"
           @dblclick="openRepoNode(node)"
           @contextmenu.stop="onContextMenu($event, node)"
         >
@@ -739,6 +779,41 @@ defineExpose({
           <span v-if="node.hasChanges" class="changes-dot" />
         </div>
       </template>
+
+      <div class="mail-sticky">
+        <div class="tree-node mail-source mail-root" :class="{ active: mailRootActive, selected: mailRootActive }"
+          @contextmenu.stop.prevent>
+          <button v-if="accounts.length" type="button" class="source-action" :aria-expanded="mailExpanded"
+            :aria-label="i18n.mail.filterAccounts" @click="toggleMailRows">
+            <MailIcon :name="mailExpanded ? 'down' : 'right'" :size="11" />
+          </button>
+          <button type="button" class="source-open" :aria-current="mailRootActive" :title="i18n.mail.allInboxes" @click="selectMail(null)">
+            <MailIcon name="mail" :size="15" class="source-envelope" />
+            <span class="node-name">Email</span>
+            <span v-if="unreadTotal" class="mail-count accent">{{ unreadTotal }}</span>
+          </button>
+          <button type="button" class="source-action" :title="i18n.mail.addAccount" :aria-label="i18n.mail.addAccount" @click="wizardOpen = true">
+            <MailIcon name="plus" :size="14" />
+          </button>
+        </div>
+      </div>
+      <div v-if="mailExpanded && accounts.length" ref="mailRows">
+        <div v-for="a in accounts" :key="a.id" class="tree-node mail-source indented"
+          :class="{ active: mailActive && accountFilter?.has(a.id), selected: mailActive && accountFilter?.has(a.id) }"
+          @contextmenu.stop.prevent="settingsAccount = a.id">
+          <button type="button" class="source-open" :title="a.email" :aria-current="mailActive && accountFilter?.has(a.id)" @click="selectMail(a.id)">
+            <span class="mail-dot" :style="{ background: laneColor(a.id) }" />
+            <span class="node-name">{{ a.name }}</span>
+            <span v-if="syncing.has(a.id)" class="mail-spin" :title="i18n.mail.fetching" />
+            <span v-else-if="syncErrors.has(a.id)" class="source-error" :title="explain(syncErrors.get(a.id)!)"><MailIcon name="alert" :size="13" /></span>
+            <span v-else-if="unreadBy.get(a.id)" class="mail-count">{{ unreadBy.get(a.id) }}</span>
+          </button>
+          <button type="button" class="source-action" :title="i18n.mail.accountSettings" :aria-label="i18n.mail.accountSettings + ' ' + a.email" @click="settingsAccount = a.id">
+            <MailIcon name="settings" :size="13" />
+          </button>
+        </div>
+      </div>
+      <div v-if="loadError" class="mail-note bad">{{ loadError }}</div>
     </div>
 
     <!-- Context menu -->
@@ -809,6 +884,7 @@ defineExpose({
   flex: 1;
   padding: 4px 0;
   overflow-y: auto;
+  scroll-padding-block: 30px;
   min-height: 40px;
 }
 
@@ -846,6 +922,44 @@ defineExpose({
 }
 .tree-node.indented {
   padding-left: 28px;
+}
+
+/* Почтовые источники используют размеры и подсветку строк текущего скина. */
+.tree-node.mail-source {
+  cursor: default;
+  gap: 3px;
+  padding-block: 0;
+  min-height: 22px;
+}
+/* При длинном списке репозиториев вход в почту остаётся видимым. */
+.mail-sticky {
+  position: sticky;
+  bottom: 0;
+  top: 0;
+  z-index: 1;
+  background-color: var(--bg-secondary);
+}
+.source-open, .source-action {
+  display: flex;
+  align-items: center;
+  align-self: stretch;
+  min-width: 0;
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.source-open { flex: 1; gap: 6px; text-align: left; }
+.source-open .node-name { margin-right: auto; }
+.source-action { width: 18px; justify-content: center; flex-shrink: 0; color: var(--text-muted); }
+.source-action:first-child { width: 11px; color: var(--text-secondary); }
+.source-action:hover, .source-envelope { color: var(--accent); }
+.source-error { color: var(--red); }
+.source-open:focus-visible, .source-action:focus-visible, .repo-node:focus-visible {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
 }
 
 /* --- Drop indicators --- */

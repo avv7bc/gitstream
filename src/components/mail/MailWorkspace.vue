@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Самостоятельное окно почты поверх любой раскладки.
+// Лента, чтение и контекст занимают рабочую область раскладки.
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { invoke } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
@@ -10,33 +10,26 @@ import ConfirmDialog from "@/components/dialogs/ConfirmDialog.vue";
 import type { MailMessage } from "@/types/mail";
 import type { MailThread } from "@/utils/mailThreads";
 import { treeRepos } from "@/utils/mailGit";
-import { resizeDirs, useDialogGeometry } from "@/composables/useDialogGeometry";
 import { useDraggable } from "@/composables/useDraggable";
-import MailToolbar from "./MailToolbar.vue";
-import MailFilters from "./MailFilters.vue";
-import MailStatusBar from "./MailStatusBar.vue";
 import MailComposer from "./MailComposer.vue";
 import MailContext from "./MailContext.vue";
 import MailFeed from "./MailFeed.vue";
 import MailIcon from "./MailIcon.vue";
 import MailReader from "./MailReader.vue";
 
-const emit = defineEmits<{ close: []; repo: [m: MailMessage]; patched: [path: string, oid: string] }>();
+const emit = defineEmits<{ repo: [m: MailMessage]; patched: [path: string, oid: string] }>();
 const mail = useMail();
 const { threads, selectedThread, folder, compose, prefs, accounts, accountOf, folderLabel, openThread, archive, trash, toggleStar, toggleUnread, reply, composeNew, moveThread, deleteForever, refreshRepoSlugs, repoFor, fail } = mail;
 const { i18n } = useI18n();
 const vFocus = { mounted: (e: HTMLElement) => e.focus() };
 const t = computed(() => i18n.value.mail);
 
-const { geom, onTitleMouseDown, onResizeStart } = useDialogGeometry("gitstream-mail-geom", {
-  minWidth: 620, maxWidth: 1540, maxHeight: 1000, fraction: 0.94,
-});
 const { dragStyle, onDragStart } = useDraggable();
 const root = ref<HTMLElement | null>(null);
-const single = computed(() => geom.value.w < 740);
-const showFilters = ref<boolean | null>(null);
-const filtersVisible = computed(() => showFilters.value ?? geom.value.w >= 940);
-const hasContextRoom = computed(() => geom.value.w >= (filtersVisible.value ? 1180 : 990));
+const width = ref(0);
+const single = computed(() => width.value < 720 && accounts.value.length > 0);
+const hasContextRoom = computed(() => width.value >= 990 && accounts.value.length > 0);
+const observer = new ResizeObserver(([entry]) => { width.value = entry.contentRect.width; });
 
 const sizes = usePanelResize("gitstream-layout-mail", {
   feed: { initial: 372, min: 260, axis: "x" },
@@ -103,29 +96,35 @@ async function applyPatch() {
 }
 const closeComposer = () => window.dispatchEvent(new Event("gitstream:mail-compose-close"));
 
+// Только всплывающие элементы участвуют в стеке Esc и перехвата закрытия приложения.
+const blocking = computed(() => !!(menu.value || removing.value || patch.value || compose.value?.place === "panel"));
+const hasOverlay = computed(() => blocking.value || !!compose.value);
 function closeTop() {
   if (menu.value) menu.value = null;
   else if (removing.value) removing.value = null;
   else if (patch.value) { if (!patchBusy.value) patch.value = null; }
   else if (compose.value) closeComposer();
-  else if (feedRef.value?.clearSearchFocus()) return;
-  else emit("close");
 }
-defineExpose({ closeTop });
+defineExpose({ closeTop, blocking, hasOverlay, single, hasContextRoom });
 
 // --- клавиши: по коду, чтобы работали и в русской раскладке
 function step(d: number) {
   const l = threads.value;
   if (!l.length) return;
   const i = l.findIndex((x) => x.key === selectedThread.value?.key);
+  root.value?.focus({ preventScroll: true });
   openThread(l[i < 0 ? 0 : Math.max(0, Math.min(l.length - 1, i + d))]);
 }
 function onKey(e: KeyboardEvent) {
   const el = e.target as HTMLElement;
-  if (e.defaultPrevented || menu.value || removing.value || patch.value || compose.value?.place === "panel"
-      || mail.wizardOpen.value || mail.settingsAccount.value || document.querySelector(".modal-overlay:not(.mail-window-overlay)")) return;
+  if (e.defaultPrevented || blocking.value
+      || mail.wizardOpen.value || mail.settingsAccount.value || document.querySelector(".modal-overlay, .ctx-menu, .fc-overlay")) return;
   if (e.ctrlKey || e.metaKey || e.altKey || el.closest?.("input, textarea, select, [contenteditable=true]")) return;
-  const th = selectedThread.value;
+  if (e.key === "Escape" && single.value) { mail.selectedKey.value = null; return; }
+  if (!accounts.value.length) return;
+  // Выбор источника оставляет фокус в дереве. До перехода к письму
+  // разрешаем навигацию и поиск, но не удаление и другие операции с письмом.
+  const th = el.closest?.(".repos-panel") ? null : selectedThread.value;
   const letter = readerRef.value?.replyTo;
   const keys: Record<string, (() => void) | undefined> = {
     KeyJ: () => step(1), ArrowDown: () => step(1), KeyK: () => step(-1), ArrowUp: () => step(-1),
@@ -143,34 +142,28 @@ function onKey(e: KeyboardEvent) {
   if (run) { e.preventDefault(); run(); }
 }
 onMounted(() => {
-  if (!compose.value) root.value?.focus();
+  if (root.value) observer.observe(root.value);
   window.addEventListener("keydown", onKey);
   void refreshRepoSlugs(treeRepos(localStorage.getItem("gitstream:repo-tree")).map((r) => r.path));
 });
-onUnmounted(() => window.removeEventListener("keydown", onKey));
+onUnmounted(() => {
+  observer.disconnect();
+  window.removeEventListener("keydown", onKey);
+});
 </script>
 
 <template>
-  <div class="modal-overlay mail-window-overlay" @mousedown.self="closeTop"
-    :inert="!!(menu || removing || patch || compose?.place === 'panel' || mail.wizardOpen.value || mail.settingsAccount.value)">
-    <section ref="root" class="modal-dialog mail-window" role="dialog" aria-modal="true" :aria-label="t.title" tabindex="-1"
-      :style="{ left: geom.x + 'px', top: geom.y + 'px', width: geom.w + 'px', height: geom.h + 'px' }">
-      <div v-for="dir in resizeDirs" :key="dir" class="dialog-resize" :class="'rh-' + dir" @mousedown="onResizeStart($event, dir)" />
-      <MailToolbar :filters="filtersVisible" :can-show-context="hasContextRoom" :single="single" @mousedown="onTitleMouseDown"
-        @filters="showFilters = !filtersVisible" @close="closeTop" />
-      <div class="mail-workspace" :class="{ single, reading: !!selectedThread }">
-        <MailFilters v-if="filtersVisible" />
-        <MailFeed ref="feedRef" :style="{ width: sizes.px('feed') }" @menu="threadMenu" />
-        <div class="resize-handle-v" @mousedown="sizes.start($event, 'feed')" />
-        <MailReader ref="readerRef" @letter-menu="letterMenu" @move-menu="moveMenu" @patch="openPatch" @repo="emit('repo', $event)" @remove="removing = $event" />
-        <template v-if="hasContextRoom && prefs.context && accounts.length">
-          <div class="resize-handle-v" @mousedown="sizes.start($event, 'context')" />
-          <MailContext :style="{ width: sizes.px('context') }" @repo="emit('repo', $event)" />
-        </template>
-      </div>
-      <MailStatusBar />
-    </section>
-  </div>
+  <section ref="root" tabindex="-1" class="mail-workspace" :class="{ single, reading: !!selectedThread }" :aria-label="t.title">
+    <template v-if="accounts.length">
+      <MailFeed ref="feedRef" :style="{ width: sizes.px('feed') }" @menu="threadMenu" />
+      <div class="resize-handle-v" @mousedown="sizes.start($event, 'feed')" />
+    </template>
+    <MailReader ref="readerRef" @letter-menu="letterMenu" @move-menu="moveMenu" @patch="openPatch" @repo="emit('repo', $event)" @remove="removing = $event" />
+    <template v-if="hasContextRoom && prefs.context">
+      <div class="resize-handle-v" @mousedown="sizes.start($event, 'context')" />
+      <MailContext :style="{ width: sizes.px('context') }" @repo="emit('repo', $event)" />
+    </template>
+  </section>
 
   <Teleport to="body">
     <div v-if="compose?.place === 'panel'" class="modal-overlay" @mousedown.self="closeComposer">

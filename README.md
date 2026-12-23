@@ -84,8 +84,8 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - Context menu: Add Repository, Clone Repository, Create Group, Delete
 
 ### Mail
-- **Email → Add Mail Account** opens the setup wizard. Use Google sign-in or an app password for Gmail, choose an iCloud, Yandex, Mail.ru or Fastmail preset, or enter your IMAP/SMTP settings.
-- **Email → All Inboxes** opens a movable, resizable mail window. Select an individual mailbox from the same menu or use the settings button beside it to manage the account. Closing mail restores the current Git view.
+- Click **+** beside **Email** in the **Sources** sidebar to open the setup wizard. Use Google sign-in or an app password for Gmail, choose an iCloud, Yandex, Mail.ru or Fastmail preset, or enter your IMAP/SMTP settings.
+- Select **Email** in **Sources** for all inboxes or click a mailbox below it. Mail folders replace branches and the inbox and reader fill the workspace. Click a repository to return to Git.
 - **One feed for all accounts** with conversations, filters (unread, waiting for reply, linked to git…) and search such as `from:anna has:attachment repo:app`
 - **Messages linked to git** — GitHub and GitLab notifications open the matching commit in your local repository, and commit details list the messages about it
 - **Patches by mail** — apply a received patch with `git am`, or attach a commit to a message as a patch
@@ -94,7 +94,7 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 
 #### Google sign-in for Gmail
 
-Open **Email → Add Mail Account → Gmail → Next → Sign in with Google**. For an existing Gmail mailbox, open its settings from **Email** and choose **Sign in with Google**. Select the same address to retain the local cache.
+Click **+** beside **Email**, then choose **Gmail → Next → Sign in with Google**. For an existing Gmail mailbox, click the settings icon beside it and choose **Sign in with Google**. Select the same address to retain the local cache.
 
 If the build has no Google OAuth client, the dialog offers to import one.
 

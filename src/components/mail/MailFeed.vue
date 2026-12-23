@@ -61,12 +61,6 @@ const gitOf = (x: MailThread) => (x.messages.find((m) => m.git?.pr || m.git?.iss
 const searchEl = ref<HTMLInputElement | null>(null);
 defineExpose({
   focusSearch: () => { searchEl.value?.focus(); searchEl.value?.select(); },
-  clearSearchFocus: () => {
-    if (document.activeElement !== searchEl.value) return false;
-    query.value = "";
-    searchEl.value?.blur();
-    return true;
-  },
 });
 </script>
 

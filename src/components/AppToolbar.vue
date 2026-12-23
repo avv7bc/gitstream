@@ -5,11 +5,7 @@ import { useRepo } from "@/composables/useRepo";
 import { useBranches } from "@/composables/useBranches";
 import { logError } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
-import { useMail } from "@/composables/useMail";
-import MailIcon from "./mail/MailIcon.vue";
 const { i18n } = useI18n();
-const mail = useMail();
-const { accounts, unreadTotal, unreadBy, wizardOpen, settingsAccount, syncing, syncErrors } = mail;
 
 defineEmits<{
   commit: [];
@@ -113,18 +109,16 @@ onUnmounted(() => {
   document.removeEventListener("contextmenu", onFetchDocClick);
 });
 
-const showMailMenu = ref(false);
 function closeMenus() {
-  showRepoMenu.value = showMailMenu.value = showLocalMenu.value = showBranchMenu.value = false;
+  showRepoMenu.value = showLocalMenu.value = showBranchMenu.value = false;
   closeFetchMenu();
 }
-function toggleMenu(menu: typeof showMailMenu) {
+function toggleMenu(menu: typeof showRepoMenu) {
   const next = !menu.value;
   closeMenus();
   menu.value = next;
 }
 const toggleRepoMenu = () => toggleMenu(showRepoMenu);
-const toggleMailMenu = () => toggleMenu(showMailMenu);
 const toggleLocalMenu = () => toggleMenu(showLocalMenu);
 const toggleBranchMenu = () => toggleMenu(showBranchMenu);
 
@@ -184,42 +178,6 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
         </div>
 
         <div v-if="showRepoMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
-      </div>
-    </div>
-
-    <div class="toolbar-group">
-      <div class="menu-button-wrapper">
-        <button class="toolbar-btn email-button" aria-label="Email" :class="{ open: showMailMenu }" :aria-expanded="showMailMenu" aria-haspopup="menu" @click="toggleMailMenu" title="Email">
-          <MailIcon name="mail" :size="16" />
-          <span>Email</span>
-          <span v-if="unreadTotal" class="mail-count accent">{{ unreadTotal }}</span>
-          <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="opacity:0.5"><path d="M2 3.5l3 3 3-3"/></svg>
-        </button>
-        <div v-if="showMailMenu" class="dropdown-menu email-menu" role="menu" aria-label="Email" @click="closeMenus">
-          <template v-if="accounts.length">
-            <button class="dropdown-item" role="menuitem" @click="mail.openAccount(null)">
-              <MailIcon name="layers" />{{ i18n.mail.allInboxes }}
-              <span v-if="unreadTotal" class="mail-count accent">{{ unreadTotal }}</span>
-            </button>
-            <div v-for="a in accounts" :key="a.id" class="mail-line">
-              <button class="dropdown-item mail-grow" role="menuitem" @click="mail.openAccount(a.id)">
-                <span class="mail-dot" :style="{ background: mail.laneColor(a.id) }" />
-                <span class="mail-item-main"><span class="mail-ell">{{ a.name }}</span><span class="mail-dim mail-ell">{{ a.email }}</span></span>
-                <span v-if="syncing.has(a.id)" class="mail-spin" />
-                <MailIcon v-else-if="syncErrors.has(a.id)" name="alert" />
-                <span v-else-if="unreadBy.get(a.id)" class="mail-count">{{ unreadBy.get(a.id) }}</span>
-              </button>
-              <button class="mail-btn ghost icon" role="menuitem" :title="i18n.mail.accountSettings" :aria-label="i18n.mail.accountSettings + ' ' + a.email" @click="settingsAccount = a.id"><MailIcon name="settings" /></button>
-            </div>
-            <div class="dropdown-separator" />
-            <button class="dropdown-item" role="menuitem" @click="mail.openAccount(null); mail.composeNew()"><MailIcon name="pen" />{{ i18n.mail.newLetter }}</button>
-            <button class="dropdown-item" role="menuitem" :disabled="syncing.size > 0" @click="mail.syncAll()"><MailIcon name="fetch" />{{ i18n.mail.fetchTitle }}</button>
-            <div class="dropdown-separator" />
-          </template>
-          <button class="dropdown-item" role="menuitem" @click="wizardOpen = true"><MailIcon name="plus" />{{ i18n.mail.addAccount }}</button>
-          <div v-if="mail.loadError.value" class="mail-note bad">{{ mail.loadError.value }}</div>
-        </div>
-        <div v-if="showMailMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
       </div>
     </div>
 
@@ -649,12 +607,6 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
   background: var(--border-subtle);
   margin: 4px 0;
 }
-.email-menu { width: 290px; max-height: 80vh; overflow-y: auto; }
-.email-menu .mail-line { padding-right: 8px; }
-.toolbar .email-menu .mail-line .dropdown-item { height: auto; min-height: 42px; }
-.email-menu .mail-count { margin-left: auto; }
-.email-menu .mail-dim { font-size: var(--font-size-xs); }
-.email-menu .mail-item-main { line-height: 1.4; }
 @media (max-width: 1260px) {
   .toolbar-group-center { position: static; transform: none; }
 }

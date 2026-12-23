@@ -57,6 +57,9 @@ import { useMail } from "@/composables/useMail";
 import { showMailToast } from "@/composables/useToast";
 import { findCommit, pointsAtCommit } from "@/utils/mailGit";
 import type { MailMessage } from "@/types/mail";
+import MailToolbar from "./components/mail/MailToolbar.vue";
+import MailFilters from "./components/mail/MailFilters.vue";
+import MailStatusBar from "./components/mail/MailStatusBar.vue";
 import MailWorkspace from "./components/mail/MailWorkspace.vue";
 import MailWizard from "./components/mail/MailWizard.vue";
 import MailBackBar from "./components/mail/MailBackBar.vue";
@@ -78,16 +81,13 @@ const { situation } = useSync();
 const { toasts, dismissToast } = useToasts();
 const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
 
-// Почта открывается поверх текущей раскладки, не сбрасывая выбор в Git.
-const mailWindow = ref<InstanceType<typeof MailWorkspace> | null>(null);
+// Список источников общий, остальные панели зависят от выбранного источника.
+const mailWorkspace = ref<InstanceType<typeof MailWorkspace> | null>(null);
 const mailWizardDialog = ref<InstanceType<typeof MailWizard> | null>(null);
 const accountDialog = ref<InstanceType<typeof MailAccountDialog> | null>(null);
 const { mailActive, wizardOpen: mailWizard, settingsAccount, cameFrom, accountOf, repoFor, refreshRepoSlugs, repoSlugs, start: startMail } = useMail();
 const mailSettings = computed(() => (settingsAccount.value ? accountOf(settingsAccount.value) : undefined));
-const mailOpen = computed(() => mailActive.value || mailWizard.value || !!mailSettings.value);
-watch(mailOpen, (open) => {
-  if (!open && document.activeElement === document.body) document.querySelector<HTMLElement>(".email-button")?.focus();
-}, { flush: "post" });
+const mailDialogOpen = computed(() => mailWizard.value || !!mailSettings.value || !!mailWorkspace.value?.blocking);
 
 async function revealMailCommit(oid: string) {
   previewStash.value = null;
@@ -166,6 +166,7 @@ async function onBranchCheckedOut() {
 // старого репозитория (FileList обновляется через refreshFiles, а
 // currentDiff/selectedFile — нет).
 onRepoOpened(async (isCurrent) => {
+  mailActive.value = false;
   cameFrom.value = null;
   selectedCommit.value = null;
   selectedFile.value = null;
@@ -459,7 +460,7 @@ const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[]
   { key: "fileCompare", isOpen: () => !!compareTarget.value, close: () => { closeFileCompare(); } },
   { key: "fileHistory", isOpen: () => fileHistoryOpen.value, close: () => { closeFileHistory(); } },
   { key: "blame", isOpen: () => blameOpen.value, close: () => { closeBlame(); } },
-  { key: "mail", isOpen: () => mailActive.value, close: () => mailWindow.value?.closeTop() },
+  { key: "mail", isOpen: () => !!mailWorkspace.value?.hasOverlay, close: () => mailWorkspace.value?.closeTop() },
   { key: "mailWizard", isOpen: () => mailWizard.value, close: () => { if (!mailWizardDialog.value?.saving) mailWizard.value = false; } },
   { key: "mailSettings", isOpen: () => !!mailSettings.value, close: () => accountDialog.value?.closeTop() },
 ];
@@ -506,7 +507,7 @@ function onEscapeCapture(e: KeyboardEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (mailOpen.value) return;
+  if (mailActive.value || mailDialogOpen.value) return;
   if (e.key === "Escape" && previewStash.value && !authPrompt.value) {
     previewStash.value = null;
     return;
@@ -639,8 +640,16 @@ function onLayoutAction(action: LayoutAction) {
 <template>
   <div class="app-layout">
     <!-- Toolbar -->
+    <MailToolbar
+      v-if="mailActive"
+      :inert="mailDialogOpen"
+      :single="!!mailWorkspace?.single"
+      :can-show-context="!!mailWorkspace?.hasContextRoom"
+      @settings="showSettingsDialog = true"
+    />
     <AppToolbar
-      :inert="mailOpen"
+      v-show="!mailActive"
+      :inert="mailDialogOpen"
       @commit="showCommitDialog = true"
       @push="handlePushRequest('origin', false)"
       @pull="openPullDialog()"
@@ -660,7 +669,7 @@ function onLayoutAction(action: LayoutAction) {
     <!-- Main body: раскладка панелей задаётся скином (src/layouts) -->
     <component
       :is="layoutComponent"
-      :inert="mailOpen"
+      :inert="mailDialogOpen"
       @commit="showCommitDialog = true"
       @discard="showDiscardDialog = true"
       @action="onLayoutAction"
@@ -669,7 +678,9 @@ function onLayoutAction(action: LayoutAction) {
         <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
       </template>
       <template #branches>
+        <MailFilters v-if="mailActive" />
         <BranchPanel
+          v-show="!mailActive"
           ref="branchPanelRef"
           @checkout-remote="checkoutRemoteTarget = $event"
           @checked-out="onBranchCheckedOut()"
@@ -681,8 +692,9 @@ function onLayoutAction(action: LayoutAction) {
           @stash-preview="showStashPreview"
         />
       </template>
-      <template v-if="previewStash && repoPath" #workspace>
-        <StashPreview v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
+      <template v-if="mailActive || (previewStash && repoPath)" #workspace>
+        <MailWorkspace v-if="mailActive" ref="mailWorkspace" @repo="openMailRepo" @patched="onMailPatched" />
+        <StashPreview v-else-if="previewStash && repoPath" v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
           @select="previewStash = $event" @close="previewStash = null" />
       </template>
       <template #graph>
@@ -712,7 +724,8 @@ function onLayoutAction(action: LayoutAction) {
     </component>
 
     <!-- Status Bar -->
-    <StatusBar :inert="mailOpen">
+    <MailStatusBar v-if="mailActive" />
+    <StatusBar v-show="!mailActive" :inert="mailDialogOpen">
       <button v-if="hasConflict && conflictDismissed" class="conflict-reopen" @click="conflictDismissed = false">
         {{ i18n.conflict.reopen }}
       </button>
@@ -764,22 +777,21 @@ function onLayoutAction(action: LayoutAction) {
     <FileHistoryDialog v-if="fileHistoryOpen" />
     <BlameDialog v-if="blameOpen" />
     <CredentialDialog />
-    <MailWorkspace v-if="mailActive" ref="mailWindow" @repo="openMailRepo" @patched="onMailPatched" @close="mailActive = false" />
     <MailWizard v-if="mailWizard" ref="mailWizardDialog" @close="mailWizard = false" @added="mailWizard = false" />
     <MailAccountDialog v-if="mailSettings" ref="accountDialog" :key="mailSettings.id" :account="mailSettings" @close="settingsAccount = null" />
 
     <!-- Notifications: stack in the bottom-right corner -->
     <TransitionGroup tag="div" name="toast" class="toast-stack" aria-live="polite">
       <ConflictToast
-        v-if="showConflictToast"
+        v-if="!mailActive && showConflictToast"
         key="conflict"
         ref="conflictToastRef"
         :conflicted="conflictedFiles"
         @changed="refreshAll()"
         @close="conflictDismissed = true"
       />
-      <PullToast v-if="pullNotice" key="pull" @changed="refreshAll()" />
-      <SyncToast v-if="showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
+      <PullToast v-if="!mailActive && pullNotice" key="pull" @changed="refreshAll()" />
+      <SyncToast v-if="!mailActive && showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
       <UpdateToast v-if="updateInfo && updateStage !== 'downloading' && !updateDismissed" key="update" :info="updateInfo" @dismiss="updateDismissed = true" />
       <ToastCard
         v-for="toast in toasts"

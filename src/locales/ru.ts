@@ -200,7 +200,7 @@ const _ru = {
     stUnchanged: "Без изменений",
   },
   repos: {
-    title: "Repositories",
+    title: "Источники",
     addRepository: "Add Repository",
     cloneRepository: "Clone Repository",
     addGroup: "Add Group",

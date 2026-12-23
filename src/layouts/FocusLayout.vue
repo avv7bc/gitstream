@@ -9,6 +9,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type { LayoutAction } from "./index";
 import { usePanelResize } from "./usePanelResize";
 import { useFiles } from "@/composables/useFiles";
+import { useMail } from "@/composables/useMail";
 import { useRepo } from "@/composables/useRepo";
 import { useI18n } from "@/composables/useI18n";
 import { logOpen } from "@/composables/useProgress";
@@ -63,7 +64,8 @@ function startResize(e: MouseEvent, key: Parameters<typeof sizes.start>[1], el?:
 
 // --- Навигатор ------------------------------------------------------------
 
-const drawerOpen = computed(() => sizes.values.drawerOpen !== 0);
+const { mailActive } = useMail();
+const drawerOpen = computed(() => mailActive.value || sizes.values.drawerOpen !== 0);
 const activeSection = ref<RailSection | null>(drawerOpen.value ? "repos" : null);
 
 function setDrawer(open: boolean) {
@@ -213,6 +215,7 @@ function isModalOpen(): boolean {
 }
 
 function onKeydown(e: KeyboardEvent) {
+  if (mailActive.value) return;
   // Ctrl+B — показать/скрыть навигатор.
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyB") {
     if (isModalOpen()) return;
@@ -241,6 +244,7 @@ const paletteOpen = ref(false);
 <template>
   <div class="app-body layout-focus" :class="{ 'fx-resizing': resizing }">
     <FocusRail
+      v-if="!mailActive"
       :open="drawerOpen"
       :active="activeSection"
       @select="onRailSelect"
@@ -351,6 +355,7 @@ const paletteOpen = ref(false);
     </template>
 
     <CommandPalette
+      v-if="!mailActive"
       ref="paletteRef"
       v-model:open="paletteOpen"
       @action="emit('action', $event)"
