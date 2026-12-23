@@ -841,7 +841,7 @@ const _ru = {
       usePassword: "Использовать пароль приложения",
       hint: "Выберите аккаунт в браузере и разрешите GitStream читать, отправлять и удалять письма в Gmail.",
       wait: "Завершите вход в браузере",
-      config: "Google не принял настройки OAuth. Выберите JSON клиента типа Desktop app из Google Cloud.",
+      config: "Для входа нужен OAuth-клиент Google типа Desktop app. Выберите JSON с client_id и client_secret из Google Cloud.",
       import: "Выбрать JSON клиента",
       connected: "Вход через Google выполнен",
     },

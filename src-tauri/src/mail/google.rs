@@ -40,7 +40,9 @@ struct Client {
 
 impl Client {
     fn validate(self) -> Res<Self> {
-        if !self.client_id.ends_with(".apps.googleusercontent.com") {
+        if !self.client_id.ends_with(".apps.googleusercontent.com")
+            || self.client_secret.trim().is_empty()
+        {
             return Err(config_error());
         }
         Ok(self)
@@ -84,10 +86,11 @@ impl Client {
     }
 
     fn saved_or_bundled(saved: Option<&str>) -> Res<Self> {
-        if let Some(json) = saved {
-            return serde_json::from_str::<Self>(json)
-                .map_err(|_| config_error())?
-                .validate();
+        if let Some(client) = saved
+            .and_then(|json| serde_json::from_str::<Self>(json).ok())
+            .and_then(|client| client.validate().ok())
+        {
+            return Ok(client);
         }
         Self::configured(
             option_env!("GITSTREAM_GOOGLE_CLIENT_ID").unwrap_or_default(),
@@ -129,10 +132,11 @@ impl Client {
         endpoint: &str,
         params: &[(&str, &str)],
     ) -> Res<Token> {
-        let mut form = vec![("client_id", self.client_id.as_str())];
-        if !self.client_secret.is_empty() {
-            form.push(("client_secret", self.client_secret.as_str()));
-        }
+        // Google требует секрет Desktop-клиента и при обмене с PKCE.
+        let mut form = vec![
+            ("client_id", self.client_id.as_str()),
+            ("client_secret", self.client_secret.as_str()),
+        ];
         form.extend_from_slice(params);
         let response = http
             .post(endpoint)
@@ -511,8 +515,18 @@ mod tests {
     }
 
     #[test]
+    fn incomplete_desktop_client_is_rejected_before_opening_browser() {
+        assert!(Client::configured("", "").is_err());
+        assert!(Client::configured(DESKTOP_CLIENT_ID, " ").is_err());
+        assert!(Client::from_file(
+            br#"{"installed":{"client_id":"test.apps.googleusercontent.com"}}"#
+        )
+        .is_err());
+    }
+
+    #[test]
     fn google_desktop_client_does_not_require_a_local_import() {
-        let default = Client::configured("", "").unwrap();
+        let default = Client::configured("", "test-secret").unwrap();
         let url = default.authorization_url("http://127.0.0.1:1234/", "state", "proof");
         assert!(url
             .query_pairs()
@@ -521,12 +535,7 @@ mod tests {
         let restored = Client::saved_or_bundled(Some(&saved)).unwrap();
         assert_eq!(restored.client_id, client().client_id);
         assert_eq!(restored.client_secret, client().client_secret);
-        let public = serde_json::to_string(&default).unwrap();
-        assert!(!public.contains("client_secret"));
-        assert_eq!(
-            Client::saved_or_bundled(Some(&public)).unwrap().client_id,
-            DESKTOP_CLIENT_ID
-        );
+        assert!(!url.as_str().contains("test-secret"));
     }
 
     #[test]
@@ -631,13 +640,12 @@ mod tests {
     #[tokio::test]
     async fn exchanges_code_checks_profile_and_refreshes_after_restart() {
         check_exchange(client()).await;
-        check_exchange(Client::configured("", "").unwrap()).await;
+        check_exchange(Client::configured("", "test-secret").unwrap()).await;
     }
 
     async fn check_exchange(client: Client) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
-        let has_secret = !client.client_secret.is_empty();
         let server = tokio::spawn(async move {
             for (expected, body) in [
                 (
@@ -673,8 +681,8 @@ mod tests {
                 reader.read_exact(&mut form).await.unwrap();
                 let form = String::from_utf8(form).unwrap();
                 assert!(form.contains(expected) || headers.contains(expected));
-                if !form.is_empty() {
-                    assert_eq!(form.contains("client_secret="), has_secret);
+                if headers.starts_with("POST ") {
+                    assert!(form.contains("client_secret=test-secret"));
                 }
                 let status = if body.contains("invalid_grant") {
                     "400 Bad Request"

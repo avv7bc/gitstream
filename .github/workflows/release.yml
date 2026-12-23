@@ -19,6 +19,16 @@ jobs:
     outputs:
       release_id: ${{ steps.draft.outputs.release_id }}
     steps:
+      - name: Check GitStream Desktop OAuth configuration
+        if: github.repository == 'avv7bc/gitstream'
+        env:
+          GOOGLE_SECRET: ${{ secrets.GITSTREAM_GOOGLE_CLIENT_SECRET }}
+        run: |
+          if [[ -z "${GOOGLE_SECRET//[[:space:]]/}" ]]; then
+            echo "::error::Set GITSTREAM_GOOGLE_CLIENT_SECRET for the GitStream Desktop OAuth client."
+            exit 1
+          fi
+
       - name: Create draft release
         id: draft
         env:
