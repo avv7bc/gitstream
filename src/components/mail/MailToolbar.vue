@@ -6,14 +6,15 @@ import ToolbarRefreshIcon from "../ToolbarRefreshIcon.vue";
 import MailIcon from "./MailIcon.vue";
 
 defineProps<{ canShowContext: boolean }>();
-const { openAccount, mailActive, markAllRead, settingsAccount, accounts, accountFilter, syncing, prefs, accountOf, laneColor, sync, syncAll, composeNew } = useMail();
+const {
+  openAccount, mailActive, markAllRead, settingsAccount, accounts, accountFilter, prefs, laneColor, composeNew,
+  accountOf, syncingSelection: busy, syncSelection,
+} = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 const only = computed(() => (accountFilter.value?.size === 1 ? accountOf([...accountFilter.value][0]) : undefined));
 const multiple = computed(() => (accountFilter.value?.size ?? 0) > 1);
 const disabled = computed(() => !mailActive.value || !accounts.value.length);
-const busy = computed(() => (only.value ? syncing.value.has(only.value.id) : syncing.value.size > 0));
-const fetch = () => (only.value ? sync(only.value.id) : syncAll());
 const accountName = computed(() => {
   if (!accounts.value.length) return t.value.title;
   return only.value?.name ?? (multiple.value ? t.value.filterAccounts : t.value.allInboxes);
@@ -85,11 +86,11 @@ defineExpose({ accountMenuOpen, closeMenu });
       </template>
     </div>
     <button class="toolbar-btn-action action-green" :disabled="disabled || busy" :aria-busy="busy"
-      :title="t.fetchTitle" :aria-label="t.fetchTitle" @click="fetch">
+      :title="t.fetchTitle" :aria-label="t.fetchTitle" data-shortcut="Alt+PageDown" aria-keyshortcuts="Alt+PageDown" @click="syncSelection">
       <ToolbarRefreshIcon :class="{ 'mail-fetching': busy }" /><span>{{ t.fetch }}</span>
     </button>
     <button class="toolbar-btn-action action-red" :disabled="disabled" :title="t.newLetter" :aria-label="t.write"
-      data-shortcut="C" @click="composeNew()">
+      data-shortcut="Alt+PageUp" aria-keyshortcuts="Alt+PageUp C" @click="composeNew()">
       <MailIcon name="pen" :size="15" /><span>{{ t.write }}</span>
     </button>
     <button class="toolbar-btn icon-only" :disabled="disabled || !canShowContext"

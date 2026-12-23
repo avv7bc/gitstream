@@ -118,11 +118,20 @@ function step(d: number) {
 }
 function onKey(e: KeyboardEvent) {
   const el = e.target as HTMLElement;
-  if (e.defaultPrevented || blocking.value
-      || mail.wizardOpen.value || mail.settingsAccount.value || document.querySelector(".modal-overlay, .ctx-menu, .fc-overlay")) return;
-  if (e.ctrlKey || e.metaKey || e.altKey || el.closest?.("input, textarea, select, [contenteditable=true]")) return;
-  if (e.key === "Escape" && single.value) { mail.selectedKey.value = null; return; }
+  if (!mail.mailActive.value || e.defaultPrevented || e.isComposing || blocking.value
+      || mail.wizardOpen.value || mail.settingsAccount.value
+      || document.querySelector(".modal-overlay, .ctx-menu, .fc-overlay, .mail-toolbar .dropdown-menu")) return;
+  if (e.ctrlKey || e.metaKey || el.closest?.("input, textarea, select, [contenteditable=true]")) return;
+  if (!e.altKey && e.key === "Escape" && single.value) { mail.selectedKey.value = null; return; }
   if (!accounts.value.length) return;
+  if (e.altKey) {
+    if (e.shiftKey || compose.value || (e.key !== "PageDown" && e.key !== "PageUp")) return;
+    e.preventDefault();
+    if (e.repeat) return;
+    if (e.key === "PageDown") void mail.syncSelection();
+    else composeNew();
+    return;
+  }
   // Выбор источника оставляет фокус в дереве. До перехода к письму
   // разрешаем навигацию и поиск, но не удаление и другие операции с письмом.
   const th = el.closest?.(".repos-panel") ? null : selectedThread.value;

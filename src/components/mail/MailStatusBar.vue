@@ -4,10 +4,9 @@ import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import MailIcon from "./MailIcon.vue";
 
-const { accounts, accountFilter, syncing, syncErrors, unreadBy, laneColor } = useMail();
+const { selectedAccounts: shown, syncing, syncErrors, unreadBy, laneColor } = useMail();
 const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail);
-const shown = computed(() => accounts.value.filter((a) => !accountFilter.value || accountFilter.value.has(a.id)));
 const unread = computed(() => shown.value.reduce((n, a) => n + (unreadBy.value.get(a.id) ?? 0), 0));
 const busy = computed(() => shown.value.flatMap((a) => { const s = syncing.value.get(a.id); return s ? [{ id: a.id, ...s, text: s.total ? t.value.loadingProgress.replace("{name}", a.name).replace("{done}", String(s.done)).replace("{total}", String(s.total)) : t.value.loadingAccount.replace("{name}", a.name) }] : []; }));
 const updated = computed(() => {

@@ -57,6 +57,8 @@ watch(prefs, (p) => {
 // --- производное -----------------------------------------------------------
 const myEmails = computed(() => new Set(accounts.value.map((a) => a.email.toLowerCase())));
 const accountOf = (id: string) => accounts.value.find((a) => a.id === id);
+const selectedAccounts = computed(() => accounts.value.filter(a => !accountFilter.value || accountFilter.value.has(a.id)));
+const syncingSelection = computed(() => selectedAccounts.value.some(a => syncing.value.has(a.id)));
 const isMine = (m: MailMessage) => myEmails.value.has(m.from.email.toLowerCase());
 const laneColor = (id: string) => `var(--lane-${accountOf(id)?.color ?? 1})`;
 
@@ -148,7 +150,11 @@ async function sync(id: string, path?: string): Promise<void> {
     syncing.value.delete(id);
   }
 }
-const syncAll = () => Promise.all(accounts.value.map((a) => sync(a.id)));
+
+async function syncSelection() {
+  if (syncingSelection.value) return;
+  await Promise.all(selectedAccounts.value.map(a => sync(a.id)));
+}
 
 function announce(id: string, fresh: MailMessage[]) {
   if (!fresh.length || !prefs.value.notify || !accountOf(id)?.notify) return;
@@ -569,7 +575,8 @@ export function useMail() {
   return {
     accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, cameFrom, prefs,
     myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
-    accountOf, isMine, laneColor, folderLabel, start, reload, sync, syncAll, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
+    selectedAccounts, syncingSelection, syncSelection,
+    accountOf, isMine, laneColor, folderLabel, start, reload, sync, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
     addAccount, savingDays, setDefaultDays, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
   };

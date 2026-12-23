@@ -116,8 +116,8 @@ Removing the mailbox clears local data. To revoke access at Google, visit [Googl
 - **Ctrl+M** — merge branch
 - **Ctrl+D** — rebase branch
 - **Ctrl+G** — checkout the selected remote branch
-- **Alt+Page Down** — open Pull
-- **Alt+Page Up** — open Push
+- **Alt+Page Down** — open Pull in Git or check the selected mailboxes for new messages
+- **Alt+Page Up** — push in Git or start a new message in mail
 - **F7** — create branch
 - **Shift+F7** — create tag
 - **Ctrl+A** — select all files in the file panel

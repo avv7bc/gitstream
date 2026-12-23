@@ -100,3 +100,29 @@ it("uses separate cached bodies for blocked and permitted images", async () => {
   expect((await mail.loadBody(letters[0])).blocked_images).toBe(1);
   expect(calls("mail_body")).toHaveLength(2);
 });
+
+it("refreshes the selected mailbox once while a request is pending, then all inboxes after switching", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.openAccount("home");
+  const pending = mail.syncSelection();
+  expect(mail.syncingSelection.value).toBe(true);
+  await mail.syncSelection();
+  await pending;
+  expect(calls("mail_sync")).toEqual(["home"]);
+  expect(mail.syncingSelection.value).toBe(false);
+
+  mail.openAccount(null);
+  await mail.syncSelection();
+  expect(calls("mail_sync")).toEqual(["home", "work", "home"]);
+});
+
+it("limits manual refresh to the mailboxes included in a multi-account filter", async () => {
+  const mail = (await import("./useMail")).useMail();
+  invoke.mockResolvedValueOnce([...accounts, { id: "other" }]);
+  await mail.reload();
+  mail.openAccount("work");
+  mail.toggleAccount("home");
+  await mail.syncSelection();
+  expect(calls("mail_sync")).toEqual(["work", "home"]);
+});

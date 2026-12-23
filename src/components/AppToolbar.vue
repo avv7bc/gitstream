@@ -323,14 +323,14 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
         </div>
       </div>
 
-      <button class="toolbar-btn-action action-green" :disabled="mailActive" :title="i18n.toolbar.pull" :aria-label="i18n.toolbar.pull" @click="$emit('pull')" data-shortcut="Alt+PageDown">
+      <button class="toolbar-btn-action action-green" :disabled="mailActive" :title="i18n.toolbar.pull" :aria-label="i18n.toolbar.pull" @click="$emit('pull')" data-shortcut="Alt+PageDown" aria-keyshortcuts="Alt+PageDown">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
           <path d="M8 12l-4-4h2.5V3h3v5H12L8 12z"/>
         </svg>
         <span>{{ i18n.toolbar.pull }}</span>
         <span v-if="behind > 0" class="toolbar-count toolbar-count-behind" :title="i18n.statusBar.behind.replace('{n}', String(behind))">↓{{ behind }}</span>
       </button>
-      <button class="toolbar-btn-action action-red" :disabled="mailActive" :title="i18n.toolbar.push" :aria-label="i18n.toolbar.push" @click="$emit('push')" data-shortcut="Alt+PageUp">
+      <button class="toolbar-btn-action action-red" :disabled="mailActive" :title="i18n.toolbar.push" :aria-label="i18n.toolbar.push" @click="$emit('push')" data-shortcut="Alt+PageUp" aria-keyshortcuts="Alt+PageUp">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
           <path d="M8 3l4 4H9.5v5h-3V7H4L8 3z"/>
         </svg>
