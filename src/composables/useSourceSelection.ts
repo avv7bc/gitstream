@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { computed, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "./useI18n";
 import { useMail } from "./useMail";
@@ -15,7 +15,12 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
   const { openRepo, cancelPendingOpen } = useRepo();
   const { mailActive, selectMailSource } = useMail();
   const { i18n } = useI18n();
-  const selectedId = ref("");
+  // Выделение общее, но команды дерева Git получают только id репозитория или папки.
+  const selectedRow = ref<string | { mail: string | null }>("");
+  const selectedId = computed({
+    get: () => typeof selectedRow.value === "string" ? selectedRow.value : "",
+    set: (id: string) => { selectedRow.value = id; },
+  });
   const unavailable = ref(new Set<string>());
   let errorToast: number | undefined;
 
@@ -25,6 +30,16 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
   }
 
   function selectMail(id: string | null) {
+    selectedRow.value = { mail: id };
+  }
+
+  function isMailSelected(id: string | null, active: boolean | undefined) {
+    const row = selectedRow.value;
+    if (row === "") return !!active;
+    return typeof row !== "string" && row.mail === id;
+  }
+
+  function openMail(id: string | null) {
     cancelPendingOpen();
     clearError();
     selectedId.value = "";
@@ -50,17 +65,8 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     await openRepoPath(path, node);
   }
 
-  // Из почты достаточно одного щелчка. Второй не должен повторно открывать
-  // репозиторий, даже если к этому моменту уже отобразился граф.
-  let startedInMail = false;
-  function selectRepo(node: RepoNode, clicks = 1) {
-    if (clicks <= 1) {
-      startedInMail = mailActive.value;
-      if (startedInMail) return openRepoPath(node.path, node);
-      selectedId.value = node.id;
-    } else if (clicks === 2 && !startedInMail) {
-      return openRepoPath(node.path, node);
-    }
+  function selectRepo(node: RepoNode) {
+    selectedId.value = node.id;
   }
 
   async function openRepoPath(path: string, node = repositories().find(r => r.path === path)) {
@@ -82,7 +88,10 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
       });
     } catch (e) {
       // Ошибка загрузки истории после проверки пути не означает потерю репозитория.
-      if (!validated && path === node?.path) unavailable.value.add(path);
+      if (!validated && path === node?.path) {
+        unavailable.value.add(path);
+        if (mailActive.value && selectedId.value === node.id) selectedId.value = "";
+      }
       const labels = i18n.value.repos;
       const reason = e instanceof Error ? e.message : String(e);
       errorToast = showToast({
@@ -96,5 +105,5 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     }
   }
 
-  return { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail };
+  return { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, isMailSelected, openMail };
 }

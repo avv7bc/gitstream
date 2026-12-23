@@ -75,7 +75,7 @@ const { repoPath, repoInfo, openRepo, closeRepo } = useRepo();
 
 const tree = ref<TreeNode[]>(loadTree());
 
-const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail: selectMailbox } =
+const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, isMailSelected, openMail: openMailbox } =
   useSourceSelection(() => findAllRepos(tree.value));
 // Ящики хранятся отдельно. В дерево путей Git их не записываем.
 const { mailActive, accounts, accountFilter, unreadTotal, unreadBy, wizardOpen, settingsAccount,
@@ -95,8 +95,8 @@ function toggleMailRows() {
   if (mailExpanded.value) mailExpanded.value = false;
   else showMailRows();
 }
-function selectMail(id: string | null) {
-  selectMailbox(id);
+function openMail(id: string | null) {
+  openMailbox(id);
   if (id === null && !mailExpanded.value) showMailRows();
 }
 watch(mailActive, (active) => {
@@ -724,7 +724,8 @@ defineExpose({
           @dragover="onDragOver($event, node)"
           @dragleave="onDragLeave($event, node)"
           @drop.stop="onDrop($event, node)"
-          @click="selectRepo(node, $event.detail)"
+          @click="selectRepo(node)"
+          @dblclick="openRepoPath(node.path)"
           role="button"
           tabindex="0"
           :aria-current="isActiveRepo(node)"
@@ -779,13 +780,15 @@ defineExpose({
       </template>
 
       <div class="mail-sticky">
-        <div class="tree-node mail-source mail-root" :class="{ active: mailRootActive, selected: mailRootActive }"
+        <div class="tree-node mail-source mail-root" :class="{ active: mailRootActive, selected: isMailSelected(null, mailRootActive) }"
           @contextmenu.stop.prevent>
           <button v-if="accounts.length" type="button" class="source-action" :aria-expanded="mailExpanded"
             :aria-label="i18n.mail.filterAccounts" @click="toggleMailRows">
             <MailIcon :name="mailExpanded ? 'down' : 'right'" :size="11" />
           </button>
-          <button type="button" class="source-open" :aria-current="mailRootActive" :title="i18n.mail.allInboxes" @click="selectMail(null)">
+          <button type="button" class="source-open" :aria-current="mailRootActive" :title="i18n.mail.allInboxes"
+            @click="selectMail(null)" @dblclick="openMail(null)"
+            @keydown.enter.prevent="openMail(null)" @keydown.space.prevent="openMail(null)">
             <MailIcon name="mail" :size="15" class="source-envelope" />
             <span class="node-name">Email</span>
             <span v-if="unreadTotal" class="mail-count accent">{{ unreadTotal }}</span>
@@ -797,9 +800,11 @@ defineExpose({
       </div>
       <div v-if="mailExpanded && accounts.length" ref="mailRows">
         <div v-for="a in accounts" :key="a.id" class="tree-node mail-source indented"
-          :class="{ active: mailActive && accountFilter?.has(a.id), selected: mailActive && accountFilter?.has(a.id) }"
+          :class="{ active: mailActive && accountFilter?.has(a.id), selected: isMailSelected(a.id, mailActive && accountFilter?.has(a.id)) }"
           @contextmenu.stop.prevent="settingsAccount = a.id">
-          <button type="button" class="source-open" :title="a.email" :aria-current="mailActive && accountFilter?.has(a.id)" @click="selectMail(a.id)">
+          <button type="button" class="source-open" :title="a.email" :aria-current="mailActive && accountFilter?.has(a.id)"
+            @click="selectMail(a.id)" @dblclick="openMail(a.id)"
+            @keydown.enter.prevent="openMail(a.id)" @keydown.space.prevent="openMail(a.id)">
             <span class="mail-dot" :style="{ background: laneColor(a.id) }" />
             <span class="node-name">{{ a.name }}</span>
             <span v-if="syncing.has(a.id)" class="mail-spin" :title="i18n.mail.fetching" />
