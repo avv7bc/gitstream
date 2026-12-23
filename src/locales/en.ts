@@ -194,6 +194,11 @@ export const en: Translations = {
   },
   repos: {
     title: "Sources",
+    unavailable: "Repository unavailable",
+    loadFailed: "Could not load repository data",
+    locate: "Locate folder…",
+    pickerFailed: "Could not open folder picker",
+    duplicate: "This folder is already in the repository list",
     addRepository: "Add Repository",
     cloneRepository: "Clone Repository",
     addGroup: "Add Group",

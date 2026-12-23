@@ -201,6 +201,11 @@ const _ru = {
   },
   repos: {
     title: "Источники",
+    unavailable: "Репозиторий недоступен",
+    loadFailed: "Не удалось загрузить данные репозитория",
+    locate: "Выбрать папку…",
+    pickerFailed: "Не удалось открыть окно выбора папки",
+    duplicate: "Эта папка уже есть в списке репозиториев",
     addRepository: "Add Repository",
     cloneRepository: "Clone Repository",
     addGroup: "Add Group",

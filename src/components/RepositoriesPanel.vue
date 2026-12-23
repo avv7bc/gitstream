@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
 import MailIcon from "./mail/MailIcon.vue";
 import { useMail, explain } from "@/composables/useMail";
+import { useSourceSelection } from "@/composables/useSourceSelection";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
@@ -74,10 +75,11 @@ const { repoPath, repoInfo, openRepo, closeRepo } = useRepo();
 
 const tree = ref<TreeNode[]>(loadTree());
 
-const selectedId = ref("");
+const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail: selectMailbox } =
+  useSourceSelection(() => findAllRepos(tree.value));
 // Ящики хранятся отдельно. В дерево путей Git их не записываем.
 const { mailActive, accounts, accountFilter, unreadTotal, unreadBy, wizardOpen, settingsAccount,
-  syncing, syncErrors, loadError, selectMailSource, laneColor } = useMail();
+  syncing, syncErrors, loadError, laneColor } = useMail();
 const mailExpanded = ref(true);
 const mailRootActive = computed(() => mailActive.value && (!accountFilter.value || !mailExpanded.value));
 const mailRows = ref<HTMLElement | null>(null);
@@ -94,8 +96,7 @@ function toggleMailRows() {
   else showMailRows();
 }
 function selectMail(id: string | null) {
-  selectedId.value = "";
-  selectMailSource(id);
+  selectMailbox(id);
   if (id === null && !mailExpanded.value) showMailRows();
 }
 watch(mailActive, (active) => {
@@ -226,13 +227,6 @@ function toggleFolder(node: FolderNode) {
   node.expanded = !node.expanded;
 }
 
-// --- Select ---
-function selectNode(node: TreeNode) {
-  selectedId.value = node.id;
-  // Из почты возвращаемся одним щелчком, даже в уже открытый репозиторий.
-  if (mailActive.value && node.type === "repo") void openRepoNode(node);
-}
-
 // Активный (открытый) репозиторий подсвечивается всегда, независимо от
 // selectedId: клик по другому узлу лишь выделяет его, но не должен скрывать,
 // какой репозиторий сейчас открыт.
@@ -244,15 +238,6 @@ function isActiveRepo(node: TreeNode): boolean {
 // стрелкой направления справа от имени узла.
 function netOp(path: string) {
   return repoNetworkOps.value.get(path);
-}
-
-async function openRepoNode(node: RepoNode) {
-  selectedId.value = node.id;
-  if (mailActive.value && node.path === repoPath.value) {
-    mailActive.value = false;
-    return;
-  }
-  await openRepo(node.path);
 }
 
 // --- Drag start ---
@@ -376,10 +361,13 @@ function openPanelMenu(e: MouseEvent) {
   ctxTargetId.value = null;
 }
 
-// Имя узла для шапки контекстного меню (.ctx-header).
-const ctxTargetName = computed(() =>
-  ctxTargetId.value ? findNode(tree.value, ctxTargetId.value)?.name ?? "" : "",
-);
+const ctxTarget = computed(() => ctxTargetId.value ? findNode(tree.value, ctxTargetId.value) : null);
+
+function locateTarget() {
+  const target = ctxTarget.value;
+  closeCtxMenu();
+  if (target?.type === "repo") void locateRepo(target);
+}
 
 const showAddRepoDialog = ref(false);
 const addRepoTargetId = ref<string | null>(null);
@@ -508,10 +496,15 @@ function confirmAddGroup(name: string) {
 async function refreshRepoNodes(nodes: TreeNode[]) {
   for (const n of nodes) {
     if (n.type === "repo" && n.path) {
+      const path = n.path;
       try {
-        const info = await invoke<RepoInfo>("get_repo_info", { repoPath: n.path });
+        const info = await invoke<RepoInfo>("get_repo_info", { repoPath: path });
+        if (n.path !== path) continue;
+        unavailable.value.delete(path);
         n.branch = info.current_branch;
-      } catch { /* repo may be gone */ }
+      } catch {
+        if (n.path === path) unavailable.value.add(path);
+      }
     } else if (n.type === "folder") {
       await refreshRepoNodes(n.children);
     }
@@ -549,6 +542,7 @@ watch(
   () => [repoPath.value, repoInfo.value?.current_branch] as const,
   ([path, branch]) => {
     if (!path || branch == null) return;
+    unavailable.value.delete(path);
     const active = findAllRepos(tree.value).find((r) => r.path === path);
     if (active && active.branch !== branch) active.branch = branch;
   },
@@ -641,6 +635,7 @@ function unregisterWorktree(path: string) {
 
 defineExpose({
   selectedId,
+  openRepoPath,
   registerAndOpenWorktree,
   unregisterWorktree,
   triggerAddRepository,
@@ -696,7 +691,7 @@ defineExpose({
           @dragover="onDragOver($event, node)"
           @dragleave="onDragLeave($event, node)"
           @drop.stop="onDrop($event, node)"
-          @click="selectNode(node)"
+          @click="selectedId = node.id"
           @contextmenu.stop="onContextMenu($event, node)"
         >
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
@@ -729,13 +724,13 @@ defineExpose({
           @dragover="onDragOver($event, node)"
           @dragleave="onDragLeave($event, node)"
           @drop.stop="onDrop($event, node)"
-          @click="selectNode(node)"
+          @click="selectRepo(node, $event.detail)"
           role="button"
           tabindex="0"
           :aria-current="isActiveRepo(node)"
-          @keydown.enter.prevent="openRepoNode(node)"
-          @keydown.space.prevent="openRepoNode(node)"
-          @dblclick="openRepoNode(node)"
+          :title="unavailable.has(node.path) ? i18n.repos.unavailable + ' — ' + node.path : node.path"
+          @keydown.enter.prevent="openRepoPath(node.path)"
+          @keydown.space.prevent="openRepoPath(node.path)"
           @contextmenu.stop="onContextMenu($event, node)"
         >
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
@@ -745,7 +740,10 @@ defineExpose({
           </svg>
           <span class="node-name">{{ node.name }}</span>
           <!-- Скобки вокруг ветки рисует CSS (::before/::after), скин может их убрать -->
-          <span v-if="node.branch" class="repo-branch">{{ node.branch }}</span>
+          <span v-if="unavailable.has(node.path)" class="source-error" role="img" :aria-label="i18n.repos.unavailable">
+            <MailIcon name="alert" :size="13" />
+          </span>
+          <span v-else-if="node.branch" class="repo-branch">{{ node.branch }}</span>
           <span
             v-if="netOp(node.path)"
             class="net-op"
@@ -824,7 +822,9 @@ defineExpose({
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         @click.stop
       >
-        <div v-if="ctxTargetName" class="ctx-header ctx-header--name">{{ ctxTargetName }}</div>
+        <div v-if="ctxTarget" class="ctx-header ctx-header--name">{{ ctxTarget.name }}</div>
+        <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item"
+          @click="locateTarget">{{ i18n.repos.locate }}</button>
         <button class="ctx-item" @click="addRepository">{{ i18n.repos.addRepository }}</button>
         <button class="ctx-item" @click="cloneRepository">{{ i18n.repos.cloneRepository }}</button>
         <button class="ctx-item" @click="addGroup">{{ i18n.repos.addGroup }}</button>

@@ -10,10 +10,19 @@ const onOpenCallbacks: Array<(isCurrent: () => boolean) => Promise<void>> = [];
 let openSeq = 0;
 let infoSeq = 0;
 
+interface OpenOptions {
+  reuseCurrent?: boolean;
+  onValidated?: (info: RepoInfo) => void;
+}
+
 export function useRepo() {
-  // false: запрос устарел (другое открытие или закрытие). Вызывающий не
+  function cancelPendingOpen() {
+    ++openSeq;
+  }
+
+  // false: запрос устарел (смена источника или закрытие). Вызывающий не
   // должен продолжать операции, рассчитанные на эту сессию репозитория.
-  async function openRepo(path: string): Promise<boolean> {
+  async function openRepo(path: string, options: OpenOptions = {}): Promise<boolean> {
     const seq = ++openSeq;
     const isCurrent = () => seq === openSeq;
     let info: RepoInfo;
@@ -31,13 +40,22 @@ export function useRepo() {
     if (!isCurrent()) return false;
     // Публикуем путь и сведения только после успешной проверки. Поздние
     // refreshInfo предыдущей сессии больше не могут перезаписать сведения.
+    const reuse = options.reuseCurrent && repoPath.value === path;
     ++infoSeq;
     repoPath.value = path;
     repoInfo.value = info;
     localStorage.setItem(LAST_REPO_KEY, path);
+    options.onValidated?.(info);
+    // При возврате из почты сохраняем состояние панелей уже открытого репозитория.
+    if (reuse) return true;
     for (const cb of onOpenCallbacks) {
       if (!isCurrent()) return false;
-      await cb(isCurrent);
+      try {
+        await cb(isCurrent);
+      } catch (e) {
+        if (!isCurrent()) return false;
+        throw e;
+      }
     }
     return isCurrent();
   }
@@ -74,5 +92,5 @@ export function useRepo() {
     }
   }
 
-  return { repoPath, repoInfo, openRepo, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
+  return { repoPath, repoInfo, openRepo, cancelPendingOpen, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
 }

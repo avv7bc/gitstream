@@ -100,17 +100,16 @@ async function revealMailCommit(oid: string) {
 async function openMailRepo(letter: MailMessage) {
   const path = repoFor(letter.git);
   if (!path || !letter.git) return;
-  mailActive.value = false;
-  if (path !== repoPath.value && !(await openRepo(path).catch((e) => { logError(String(e)); return false; }))) return;
+  if (!(await repositoriesPanelRef.value?.openRepoPath(path))) return;
   cameFrom.value = letter;
   const commit = findCommit(letter.git, commits.value);
   if (commit) await revealMailCommit(commit.oid);
   else if (pointsAtCommit(letter.git)) showMailToast({ title: i18n.value.mail.commitNotFound, text: i18n.value.mail.commitNotFoundText });
 }
 async function onMailPatched(path: string, oid: string) {
-  mailActive.value = false;
-  if (path !== repoPath.value) { if (!(await openRepo(path).catch((e) => { logError(String(e)); return false; }))) return; }
-  else await refreshAll();
+  const sameRepo = path === repoPath.value;
+  if (!(await repositoriesPanelRef.value?.openRepoPath(path))) return;
+  if (sameRepo) await refreshAll();
   await revealMailCommit(oid);
 }
 // Новый репозиторий в дереве: письма о нём сразу получают ссылку на граф.
