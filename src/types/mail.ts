@@ -15,6 +15,7 @@ export interface MailAccount {
   imap: MailServer;
   smtp: MailServer;
   days: number;
+  inherit_days?: boolean | null;
   notify: boolean;
   signature: string;
 }

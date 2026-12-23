@@ -5,7 +5,7 @@ import { useI18n } from "@/composables/useI18n";
 
 interface Props {
   oldName: string;
-  nodeType: "repo" | "folder";
+  nodeType: "repo" | "folder" | "mail";
 }
 
 const props = defineProps<Props>();
@@ -26,6 +26,7 @@ const canRename = computed(() => {
 });
 
 const dialogTitle = computed(() => {
+  if (props.nodeType === "mail") return i18n.value.mail.rename;
   return props.nodeType === "repo" ? i18n.value.dialog.renameNode.titleRepo : i18n.value.dialog.renameNode.titleGroup;
 });
 
@@ -49,7 +50,7 @@ onMounted(() => {
         <p class="dialog-subhint" v-if="nodeType === 'repo'">
           {{ i18n.dialog.renameNode.subhintRepo }} <b>{{ oldName }}</b>
         </p>
-        <p class="dialog-subhint" v-else>
+        <p class="dialog-subhint" v-else-if="nodeType === 'folder'">
           {{ i18n.dialog.renameNode.subhintGroup }} <b>{{ oldName }}</b>
         </p>
         <div class="form-group">

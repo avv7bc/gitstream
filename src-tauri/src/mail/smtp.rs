@@ -146,7 +146,7 @@ pub mod tests {
 
     pub fn account() -> Account {
         let s = |port| Server { host: "127.0.0.1".into(), port, security: Security::None };
-        Account { auth: Auth::Password, id: "a".into(), name: "Work".into(), email: "alex@acme.io".into(), login: String::new(), sender: "Алекс".into(), provider: "imap".into(), color: 1, imap: s(143), smtp: s(25), days: 90, notify: true, signature: String::new() }
+        Account { auth: Auth::Password, id: "a".into(), name: "Work".into(), email: "alex@acme.io".into(), login: String::new(), sender: "Алекс".into(), provider: "imap".into(), color: 1, imap: s(143), smtp: s(25), days: 90, inherit_days: None, notify: true, signature: String::new() }
     }
     pub fn letter() -> Outgoing {
         Outgoing { account: "a".into(), to: vec![Person { name: "Марина".into(), email: "m@acme.io".into() }], cc: vec![], bcc: vec![Person { name: String::new(), email: "secret@acme.io".into() }], subject: "Привет".into(), text: "Текст".into(), html: "<p>Текст</p>".into(), in_reply_to: Some("a1@acme.io".into()), references: vec!["r@acme.io".into(), "a1@acme.io".into()], files: vec![] }

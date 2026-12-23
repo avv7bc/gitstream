@@ -14,7 +14,7 @@ import MailServers from "./MailServers.vue";
 import { isOutlook, providerById, providerFor, PROVIDERS } from "./mailProviders";
 
 const emit = defineEmits<{ close: []; added: [] }>();
-const { accounts, addAccount } = useMail();
+const { prefs, accounts, addAccount } = useMail();
 const { dragStyle, onDragStart } = useDraggable();
 const { i18n } = useI18n();
 const w = computed(() => i18n.value.mail.wizard);
@@ -22,7 +22,7 @@ const w = computed(() => i18n.value.mail.wizard);
 const STEPS = ["provider", "creds", "check", "settings"] as const;
 type Step = (typeof STEPS)[number];
 const step = ref<Step>("provider");
-const s = reactive({ provider: "gmail", email: "", password: "", login: "", imap: { ...PROVIDERS[0].imap }, smtp: { ...PROVIDERS[0].smtp }, advanced: false, name: "", sender: "", color: 1, days: 90, notify: true });
+const s = reactive({ provider: "gmail", email: "", password: "", login: "", imap: { ...PROVIDERS[0].imap }, smtp: { ...PROVIDERS[0].smtp }, advanced: false, name: "", sender: "", color: 1, days: 0, notify: true });
 const provider = computed(() => providerById(s.provider));
 const errors = reactive<Record<string, string>>({});
 const root = ref<HTMLElement | null>(null);
@@ -89,7 +89,7 @@ function validate(): boolean {
 }
 const account = (): MailAccount => ({
   id: "", auth: google.value ? "google" : "password", name: s.name.trim(), email: s.email, login: s.login.trim(), sender: s.sender.trim(), provider: s.provider, color: s.color,
-  imap: { ...s.imap, host: s.imap.host.trim(), port: Number(s.imap.port) || 0 }, smtp: { ...s.smtp, host: s.smtp.host.trim(), port: Number(s.smtp.port) || 0 }, days: s.days, notify: s.notify, signature: s.sender.trim(),
+  imap: { ...s.imap, host: s.imap.host.trim(), port: Number(s.imap.port) || 0 }, smtp: { ...s.smtp, host: s.smtp.host.trim(), port: Number(s.smtp.port) || 0 }, days: s.days || prefs.value.days, inherit_days: !s.days, notify: s.notify, signature: s.sender.trim(),
 });
 
 // --- проверка
@@ -200,7 +200,7 @@ onUnmounted(() => { run++; releaseGoogle(); void unlisten.then((f) => f()); });
               <label class="mail-form">{{ i18n.mail.name }}<input v-model="s.name" data-autofocus class="mail-input" :class="{ bad: errors.name }" @input="delete errors.name"></label>
               <label class="mail-form">{{ i18n.mail.senderName }}<input v-model="s.sender" class="mail-input"></label>
               <div class="mail-form">{{ i18n.mail.color }}<div class="mail-line"><button v-for="c in 6" :key="c" type="button" class="mail-swatch" :class="{ on: s.color === c }" :style="{ '--c': `var(--lane-${c})` }" :aria-label="`${i18n.mail.color} ${c}`" :aria-pressed="s.color === c" @click="s.color = c" /></div></div>
-              <label class="mail-form">{{ i18n.mail.keep }}<select v-model.number="s.days" class="mail-input"><option :value="30">{{ i18n.mail.days30 }}</option><option :value="90">{{ i18n.mail.days90 }}</option><option :value="365">{{ i18n.mail.days365 }}</option></select></label>
+              <label class="mail-form">{{ i18n.mail.keep }}<select v-model.number="s.days" class="mail-input"><option :value="0">{{ i18n.mail.preferences.inherit }} ({{ i18n.mail[`days${prefs.days}`] }})</option><option :value="30">{{ i18n.mail.days30 }}</option><option :value="90">{{ i18n.mail.days90 }}</option><option :value="365">{{ i18n.mail.days365 }}</option></select></label>
               <label class="checkbox-label"><input v-model="s.notify" type="checkbox">{{ i18n.mail.notify }}</label>
               <span v-if="errors.save" class="mail-err" role="alert">{{ errors.save }}</span>
             </template>

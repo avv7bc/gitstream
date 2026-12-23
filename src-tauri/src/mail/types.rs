@@ -59,6 +59,9 @@ pub struct Account {
     /// За сколько дней хранить письма на компьютере.
     #[serde(default = "default_days")]
     pub days: u32,
+    /// У старых учёток наследуется только прежнее стандартное значение (90 дней).
+    #[serde(default)]
+    pub inherit_days: Option<bool>,
     #[serde(default = "default_true")]
     pub notify: bool,
     #[serde(default)]

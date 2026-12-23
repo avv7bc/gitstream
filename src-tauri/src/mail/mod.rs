@@ -158,6 +158,11 @@ pub async fn mail_add_account(state: State<'_, MailState>, account: Account, pas
 }
 
 #[tauri::command]
+pub fn mail_set_default_days(state: State<'_, MailState>, days: u32) -> Res<()> {
+    state.get()?.set_default_days(days)
+}
+
+#[tauri::command]
 pub async fn mail_update_account(state: State<'_, MailState>, account: Account) -> Res<()> {
     let e = state.get()?;
     let old = e.account(&account.id)?;
@@ -221,7 +226,10 @@ async fn raw(state: &MailState, account: &str, folder: &str, uid: u32) -> Res<Ve
 
 #[tauri::command]
 pub async fn mail_body(state: State<'_, MailState>, account: String, folder: String, uid: u32, allow_images: bool) -> Res<Body> {
-    Ok(parse::body(&raw(&state, &account, &folder, uid).await?, allow_images))
+    let bytes = raw(&state, &account, &folder, uid).await?;
+    tokio::task::spawn_blocking(move || parse::body(&bytes, allow_images))
+        .await
+        .map_err(|e| MailError::new("input", e.to_string()))
 }
 
 #[tauri::command]

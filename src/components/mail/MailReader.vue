@@ -10,7 +10,7 @@ import MailIcon from "./MailIcon.vue";
 import MailLetter from "./MailLetter.vue";
 
 const emit = defineEmits<{ letterMenu: [e: MouseEvent, m: MailMessage]; moveMenu: [e: MouseEvent, t: MailThread]; patch: [m: MailMessage, index: number | null]; repo: [m: MailMessage]; remove: [t: MailThread] }>();
-const { accounts, selectedThread, selectedKey, folder, compose, isMine, reply, archive, trash, moveThread, toggleStar, toggleUnread, wizardOpen } = useMail();
+const { accounts, selectedThread, selectedKey, folder, compose, isMine, reply, archive, trash, moveThread, toggleStar, toggleUnread, showWizard } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -45,7 +45,7 @@ defineExpose({ replyTo });
 
 <template>
   <div class="mail-panel mail-reader">
-    <div v-if="!accounts.length" class="mail-empty"><MailIcon name="mail" :size="22" /><b>{{ t.noAccounts }}</b><span>{{ t.noAccountsText }}</span><button class="mail-btn primary" @click="wizardOpen = true">{{ t.addTitle }}</button></div>
+    <div v-if="!accounts.length" class="mail-empty"><MailIcon name="mail" :size="22" /><b>{{ t.noAccounts }}</b><span>{{ t.noAccountsText }}</span><button class="mail-btn primary" @click="showWizard()">{{ t.addTitle }}</button></div>
     <div v-else-if="!selectedThread" class="mail-empty"><MailIcon name="open" :size="22" /><b>{{ t.pickLetter }}</b><span>{{ t.pickLetterText }}</span></div>
     <template v-else>
       <div class="mail-reader-head">

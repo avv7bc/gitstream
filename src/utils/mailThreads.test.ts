@@ -14,6 +14,10 @@ const inbox = (m: MailMessage) => m.role === "inbox";
 const me = new Set(["me@x.io"]);
 
 describe("buildThreads", () => {
+  it("при раздельном показе отделяет ответы, сохраняя фильтр папки", () => {
+    const list = [msg("a"), msg("b", { references: ["a"] }), msg("c", { references: ["a"], role: "sent" })];
+    expect(buildThreads(list, inbox, false).map(t => t.messages.map(m => m.message_id))).toEqual([["b"], ["a"]]);
+  });
   it("собирает переписку по ссылкам, а не по теме", () => {
     const t = buildThreads([msg("1"), msg("2", { references: ["1"] }), msg("3")], inbox);
     expect(t.map((x) => x.messages.map((m) => m.message_id))).toEqual([["3"], ["1", "2"]]);

@@ -35,7 +35,7 @@ describe("выбор почты в списке источников", () => {
     expect(mail.selectedKey.value).toBeNull();
   });
 
-  it("строка Email открывает общие входящие даже без подключённых ящиков", () => {
+  it("переключатель ящика открывает общие входящие даже без подключённых ящиков", () => {
     mail.selectMailSource(null);
     expect(mail.mailActive.value).toBe(true);
     expect(mail.accountFilter.value).toBeNull();

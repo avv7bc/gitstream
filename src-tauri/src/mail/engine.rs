@@ -106,6 +106,25 @@ impl Engine {
         Ok(())
     }
 
+    pub fn set_default_days(&self, days: u32) -> Res<()> {
+        if !matches!(days, 30 | 90 | 365) {
+            return Err(MailError::new("input", "Invalid sync period"));
+        }
+        let mut list = lock(&self.accounts);
+        let mut next = list.clone();
+        for a in &mut next {
+            if a.inherit_days.unwrap_or(a.days == 90) {
+                a.days = days;
+                a.inherit_days = Some(true);
+            }
+        }
+        if *list != next {
+            self.save(&next)?;
+            *list = next;
+        }
+        Ok(())
+    }
+
     pub fn remove(&self, id: &str) -> Res<()> {
         let mut list = lock(&self.accounts);
         let next: Vec<_> = list.iter().filter(|a| a.id != id).cloned().collect();

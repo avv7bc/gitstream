@@ -7,6 +7,8 @@ import { useSourceSelection } from "@/composables/useSourceSelection";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
+import { loadSources, reconcileMail, sourceCount, type RepoNode, type FolderNode, type TreeNode } from "@/utils/sourceTree";
+import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
 import type { RepoInfo } from "@/types";
 import { useSettings } from "@/composables/useSettings";
 import { logError } from "@/composables/useProgress";
@@ -28,40 +30,13 @@ const emit = defineEmits<{
   "repo-added": [path: string];
 }>();
 
-// --- Tree node types ---
-interface RepoNode {
-  id: string;
-  type: "repo";
-  name: string;
-  path: string;
-  branch: string;
-  hasChanges: boolean;
-}
-
-interface FolderNode {
-  id: string;
-  type: "folder";
-  name: string;
-  children: TreeNode[];
-  expanded: boolean;
-}
-
-type TreeNode = RepoNode | FolderNode;
-
 // --- Persistence ---
 const TREE_KEY = "gitstream:repo-tree";
 const TREE_NEXT_ID_KEY = "gitstream:repo-tree-next-id";
 
 function loadTree(): TreeNode[] {
   try {
-    const raw = localStorage.getItem(TREE_KEY);
-    // В ранней версии в этом дереве хранились и почтовые узлы.
-    // Сами учётки живут отдельно, в mail-accounts.json.
-    function repositories(nodes: TreeNode[]): TreeNode[] {
-      return nodes.filter(n => n.type === "folder" || n.type === "repo").map(n =>
-        n.type === "folder" ? { ...n, children: repositories(n.children) } : n);
-    }
-    return raw ? repositories(JSON.parse(raw)) : [];
+    return loadSources(localStorage.getItem(TREE_KEY));
   } catch { return []; }
 }
 
@@ -77,33 +52,30 @@ const tree = ref<TreeNode[]>(loadTree());
 
 const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, isMailSelected, openMail: openMailbox } =
   useSourceSelection(() => findAllRepos(tree.value));
-// Ящики хранятся отдельно. В дерево путей Git их не записываем.
-const { mailActive, accounts, accountFilter, unreadTotal, unreadBy, wizardOpen, settingsAccount,
-  syncing, syncErrors, loadError, laneColor } = useMail();
-const mailExpanded = ref(true);
-const mailRootActive = computed(() => mailActive.value && (!accountFilter.value || !mailExpanded.value));
-const mailRows = ref<HTMLElement | null>(null);
-
-function showMailRows() {
-  mailExpanded.value = true;
-  nextTick(() => {
-    const rows = mailRows.value;
-    if (rows) (rows.querySelector(".active") ?? rows).scrollIntoView({ block: "nearest" });
-  });
-}
-function toggleMailRows() {
-  if (mailExpanded.value) mailExpanded.value = false;
-  else showMailRows();
-}
-function openMail(id: string | null) {
-  openMailbox(id);
-  if (id === null && !mailExpanded.value) showMailRows();
-}
-watch(mailActive, (active) => {
-  if (active) {
-    selectedId.value = "";
-    showMailRows();
+const { mailActive, accounts, accountsReady, accountOf, accountFilter, unreadBy, showWizard, newMailbox, settingsAccount,
+  syncing, syncErrors, loadError, laneColor, updateAccount, removeAccount, fail } = useMail();
+const removing = ref<string | null>(null);
+const activeAccount = computed(() => mailActive.value && accountFilter.value?.size === 1 ? [...accountFilter.value][0] : null);
+const treeElement = ref<HTMLElement | null>(null);
+function revealMailbox() {
+  const account = activeAccount.value;
+  if (!account) return;
+  function reveal(nodes: TreeNode[]): boolean {
+    return nodes.some(n => {
+      if (n.type === "folder" && reveal(n.children)) {
+        n.expanded = true;
+        return true;
+      }
+      return n.type === "mail" && n.account === account;
+    });
   }
+  reveal(tree.value);
+  nextTick(() => treeElement.value?.querySelector(".mail-source.active")?.scrollIntoView({ block: "nearest" }));
+}
+watch([mailActive, activeAccount], () => {
+  if (!mailActive.value) return;
+  selectedId.value = "";
+  revealMailbox();
 });
 
 // --- Drag & Drop state ---
@@ -213,11 +185,6 @@ const visibleRows = computed<TreeRow[]>(() => {
   return out;
 });
 
-// Число репозиториев в папке (рекурсивно) — для счётчика .folder-count.
-function folderRepoCount(node: FolderNode): number {
-  return findAllRepos(node.children).length;
-}
-
 // Число изменённых файлов рабочей копии открытого репозитория (.changes-count).
 const { files } = useFiles();
 const changesCount = computed(() => files.value.filter((f) => f.staged !== "unchanged").length);
@@ -291,7 +258,7 @@ function onDragLeave(_e: DragEvent, node: TreeNode) {
 // --- Drop ---
 function onDrop(e: DragEvent, targetNode: TreeNode) {
   e.preventDefault();
-  if (!draggedId.value || !dropPosition.value) return;
+  if (!draggedId.value || !dropPosition.value || dropTargetId.value !== targetNode.id) return;
   if (draggedId.value === targetNode.id) return;
   if (isDescendant(draggedId.value, targetNode.id, tree.value)) return;
 
@@ -336,12 +303,37 @@ function dropClass(node: TreeNode) {
 }
 
 // --- Context menu ---
-const ctxMenu = ref<{ x: number; y: number } | null>(null);
+const ctxMenu = ref<{ x: number; y: number; adding?: boolean } | null>(null);
 const ctxTargetId = ref<string | null>(null);
+const menuElement = ref<HTMLElement | null>(null);
+watch(ctxMenu, menu => {
+  const el = menuElement.value;
+  if (!menu || !el) return;
+  menu.x = Math.max(4, Math.min(menu.x, window.innerWidth - el.offsetWidth - 4));
+  menu.y = Math.max(4, Math.min(menu.y, window.innerHeight - el.offsetHeight - 4));
+}, { flush: "post" });
 
 let nextId = Number(localStorage.getItem(TREE_NEXT_ID_KEY)) || 100;
 
 watch(tree, saveTree, { deep: true });
+watch([accountsReady, accounts], () => {
+  if (!accountsReady.value) return;
+  reconcileMail(tree.value, accounts.value, newMailbox.value);
+  if (newMailbox.value && accountOf(newMailbox.value.account)) newMailbox.value = null;
+}, { immediate: true });
+
+function addMailbox() {
+  showWizard(ctxTarget.value?.type === "folder" ? ctxTarget.value.id : null);
+  closeCtxMenu();
+}
+function editMailbox(id: string) {
+  closeCtxMenu();
+  settingsAccount.value = id;
+}
+function confirmRemove() {
+  if (removing.value) void removeAccount(removing.value);
+  removing.value = null;
+}
 
 function onContextMenu(e: MouseEvent, node?: TreeNode) {
   e.preventDefault();
@@ -355,10 +347,10 @@ function closeCtxMenu() {
 }
 
 // Кнопка «…» в заголовке панели — то же меню, что по правому клику на пустом месте.
-function openPanelMenu(e: MouseEvent) {
+function openPanelMenu(e: MouseEvent, selected = false) {
   const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-  ctxMenu.value = { x: rect.left, y: rect.bottom + 2 };
-  ctxTargetId.value = null;
+  ctxMenu.value = { x: rect.left, y: rect.bottom + 2, adding: selected };
+  ctxTargetId.value = selected && findNode(tree.value, selectedId.value)?.type === "folder" ? selectedId.value : null;
 }
 
 const ctxTarget = computed(() => ctxTargetId.value ? findNode(tree.value, ctxTargetId.value) : null);
@@ -407,7 +399,7 @@ function findAllRepos(nodes: TreeNode[]): RepoNode[] {
   const result: RepoNode[] = [];
   for (const n of nodes) {
     if (n.type === "repo") result.push(n);
-    else result.push(...findAllRepos(n.children));
+    else if (n.type === "folder") result.push(...findAllRepos(n.children));
   }
   return result;
 }
@@ -517,7 +509,7 @@ onMounted(() => {
     refreshRepoNodes(tree.value);
   }
   // Показываем активный источник после смены раскладки.
-  if (mailActive.value) showMailRows();
+  if (mailActive.value) revealMailbox();
   else if (repoPath.value) {
     const active = findAllRepos(tree.value).find((r) => r.path === repoPath.value);
     if (active) selectedId.value = active.id;
@@ -551,8 +543,23 @@ watch(
 function deleteNode() {
   if (ctxTargetId.value) {
     const node = findNode(tree.value, ctxTargetId.value);
+    if (node?.type === "mail") {
+      removing.value = node.account;
+      closeCtxMenu();
+      return;
+    }
     const isActiveRepo = node?.type === "repo" && node.path === repoPath.value;
     removeNode(tree.value, ctxTargetId.value);
+    // Удаление группы не должно удалять учётки или скрывать их до перезапуска.
+    if (node?.type === "folder") {
+      function restoreAccounts(group: FolderNode) {
+        for (const child of group.children) {
+          if (child.type === "folder") restoreAccounts(child);
+          if (child.type === "mail") tree.value.push(child);
+        }
+      }
+      restoreAccounts(node);
+    }
     if (selectedId.value === ctxTargetId.value) {
       selectedId.value = "";
     }
@@ -575,7 +582,10 @@ function renameNode() {
 function confirmRename(newName: string) {
   if (renameTargetId.value) {
     const node = findNode(tree.value, renameTargetId.value);
-    if (node) {
+    if (node?.type === "mail") {
+      const account = accountOf(node.account);
+      if (account) void updateAccount({ ...account, name: newName }).catch(e => fail(i18n.value.mail.failed.save, e));
+    } else if (node) {
       node.name = newName;
       // Rename may change a folder's alphabetical position.
       applyFolderSort();
@@ -649,12 +659,11 @@ defineExpose({
   <div class="repos-panel" @click="closeCtxMenu">
     <div class="panel-title-bar">
       <span class="panel-title">{{ i18n.repos.title }}</span>
-      <!-- Опциональные кнопки заголовка (скрыты; включаются скином) -->
       <button
         class="repos-head-btn repos-head-add"
-        :title="i18n.repos.addRepository"
-        :aria-label="i18n.repos.addRepository"
-        @click.stop="triggerAddRepository"
+        :title="i18n.mail.addSource"
+        :aria-label="i18n.mail.addSource"
+        @click.stop="openPanelMenu($event, true)"
       >
         <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round">
           <path d="M8 3v10M3 8h10"/>
@@ -672,7 +681,7 @@ defineExpose({
       </button>
     </div>
     <div
-      class="repos-tree"
+      ref="treeElement" class="repos-tree"
       @dragover.prevent
       @drop="onDropRoot"
       @selectstart.prevent
@@ -709,13 +718,13 @@ defineExpose({
           <span class="node-name">{{ node.name }}</span>
           <span
             class="folder-count"
-            :title="i18n.sidebar.repoCount.replace('{n}', String(folderRepoCount(node)))"
-          >{{ folderRepoCount(node) }}</span>
+            :title="i18n.sidebar.sourceCount.replace('{n}', String(sourceCount(node)))"
+          >{{ sourceCount(node) }}</span>
         </div>
 
         <!-- Repo -->
         <div
-          v-else
+          v-else-if="node.type === 'repo'"
           class="tree-node repo-node"
           :class="{ indented: depth > 0, selected: selectedId === node.id, active: isActiveRepo(node), dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true"
@@ -777,45 +786,25 @@ defineExpose({
           >{{ changesCount }}</span>
           <span v-if="node.hasChanges" class="changes-dot" />
         </div>
-      </template>
 
-      <div class="mail-sticky">
-        <div class="tree-node mail-source mail-root" :class="{ active: mailRootActive, selected: isMailSelected(null, mailRootActive) }"
-          @contextmenu.stop.prevent>
-          <button v-if="accounts.length" type="button" class="source-action" :aria-expanded="mailExpanded"
-            :aria-label="i18n.mail.filterAccounts" @click="toggleMailRows">
-            <MailIcon :name="mailExpanded ? 'down' : 'right'" :size="11" />
-          </button>
-          <button type="button" class="source-open" :aria-current="mailRootActive" :title="i18n.mail.allInboxes"
-            @click="selectMail(null)" @dblclick="openMail(null)"
-            @keydown.enter.prevent="openMail(null)" @keydown.space.prevent="openMail(null)">
-            <MailIcon name="mail" :size="15" class="source-envelope" />
-            <span class="node-name">Email</span>
-            <span v-if="unreadTotal" class="mail-count accent">{{ unreadTotal }}</span>
-          </button>
-          <button type="button" class="source-action" :title="i18n.mail.addAccount" :aria-label="i18n.mail.addAccount" @click="wizardOpen = true">
-            <MailIcon name="plus" :size="14" />
-          </button>
+        <div v-else class="tree-node mail-source"
+          :class="{ indented: depth > 0, selected: isMailSelected(node.account, activeAccount === node.account),
+            active: activeAccount === node.account, dragging: draggedId === node.id, ...dropClass(node) }"
+          draggable="true" role="button" tabindex="0"
+          :title="accountOf(node.account)?.email" :aria-current="activeAccount === node.account"
+          @dragstart="onDragStart($event, node)" @dragend="onDragEnd"
+          @dragover="onDragOver($event, node)" @dragleave="onDragLeave($event, node)" @drop.stop="onDrop($event, node)"
+          @click="selectMail(node.account)" @dblclick="openMailbox(node.account)"
+          @keydown.enter.prevent="openMailbox(node.account)" @keydown.space.prevent="openMailbox(node.account)"
+          @contextmenu.stop="onContextMenu($event, node)">
+          <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
+          <MailIcon name="mail" :size="14" :style="{ color: laneColor(node.account) }" />
+          <span class="node-name">{{ node.name }}</span>
+          <span v-if="syncing.has(node.account)" class="mail-spin" :title="i18n.mail.fetching" />
+          <span v-else-if="syncErrors.has(node.account)" class="source-error" :title="explain(syncErrors.get(node.account)!)"><MailIcon name="alert" :size="13" /></span>
+          <span v-if="unreadBy.get(node.account)" class="mail-count">{{ unreadBy.get(node.account) }}</span>
         </div>
-      </div>
-      <div v-if="mailExpanded && accounts.length" ref="mailRows">
-        <div v-for="a in accounts" :key="a.id" class="tree-node mail-source indented"
-          :class="{ active: mailActive && accountFilter?.has(a.id), selected: isMailSelected(a.id, mailActive && accountFilter?.has(a.id)) }"
-          @contextmenu.stop.prevent="settingsAccount = a.id">
-          <button type="button" class="source-open" :title="a.email" :aria-current="mailActive && accountFilter?.has(a.id)"
-            @click="selectMail(a.id)" @dblclick="openMail(a.id)"
-            @keydown.enter.prevent="openMail(a.id)" @keydown.space.prevent="openMail(a.id)">
-            <span class="mail-dot" :style="{ background: laneColor(a.id) }" />
-            <span class="node-name">{{ a.name }}</span>
-            <span v-if="syncing.has(a.id)" class="mail-spin" :title="i18n.mail.fetching" />
-            <span v-else-if="syncErrors.has(a.id)" class="source-error" :title="explain(syncErrors.get(a.id)!)"><MailIcon name="alert" :size="13" /></span>
-            <span v-else-if="unreadBy.get(a.id)" class="mail-count">{{ unreadBy.get(a.id) }}</span>
-          </button>
-          <button type="button" class="source-action" :title="i18n.mail.accountSettings" :aria-label="i18n.mail.accountSettings + ' ' + a.email" @click="settingsAccount = a.id">
-            <MailIcon name="settings" :size="13" />
-          </button>
-        </div>
-      </div>
+      </template>
       <div v-if="loadError" class="mail-note bad">{{ loadError }}</div>
     </div>
 
@@ -823,22 +812,27 @@ defineExpose({
     <Teleport to="body">
       <div
         v-if="ctxMenu"
-        class="ctx-menu"
+        ref="menuElement" class="ctx-menu"
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         @click.stop
       >
         <div v-if="ctxTarget" class="ctx-header ctx-header--name">{{ ctxTarget.name }}</div>
         <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item"
           @click="locateTarget">{{ i18n.repos.locate }}</button>
+        <button v-if="ctxTarget?.type === 'mail'" class="ctx-item" @click="editMailbox(ctxTarget.account)">{{ i18n.mail.accountSettings }}</button>
         <button class="ctx-item" @click="addRepository">{{ i18n.repos.addRepository }}</button>
         <button class="ctx-item" @click="cloneRepository">{{ i18n.repos.cloneRepository }}</button>
+        <button class="ctx-item" @click="addMailbox">{{ i18n.mail.addAccount }}</button>
         <button class="ctx-item" @click="addGroup">{{ i18n.repos.addGroup }}</button>
-        <button v-if="ctxTargetId" class="ctx-item" @click="renameNode">{{ i18n.repos.rename }}</button>
-        <div v-if="ctxTargetId" class="ctx-separator" />
-        <button v-if="ctxTargetId" class="ctx-item ctx-danger" @click="deleteNode">{{ i18n.repos.delete }}</button>
+        <button v-if="ctxTargetId && !ctxMenu.adding" class="ctx-item" @click="renameNode">{{ i18n.repos.rename }}</button>
+        <div v-if="ctxTargetId && !ctxMenu.adding" class="ctx-separator" />
+        <button v-if="ctxTargetId && !ctxMenu.adding" class="ctx-item ctx-danger" @click="deleteNode">{{ ctxTarget?.type === 'mail' ? i18n.mail.removeAccount : i18n.repos.delete }}</button>
       </div>
       <div v-if="ctxMenu" class="ctx-backdrop" @click="closeCtxMenu" @contextmenu.prevent="closeCtxMenu" />
 
+      <ConfirmDialog v-if="removing" danger :message="i18n.mail.removeConfirm.replace('{name}', accountOf(removing)?.name ?? '')"
+        :confirm-label="i18n.mail.removeButton" :subtitle="accountOf(removing)?.email"
+        @keydown.esc="removing = null" @close="removing = null" @confirm="confirmRemove" />
       <AddGroupDialog
         v-if="showAddGroupDialog"
         @close="showAddGroupDialog = false"
@@ -860,7 +854,7 @@ defineExpose({
       <RenameNodeDialog
         v-if="showRenameDialog && renameTargetId"
         :old-name="findNode(tree, renameTargetId)?.name || ''"
-        :node-type="findNode(tree, renameTargetId)?.type === 'repo' ? 'repo' : 'folder'"
+        :node-type="findNode(tree, renameTargetId)?.type ?? 'folder'"
         @close="showRenameDialog = false"
         @confirm="confirmRename"
       />
@@ -929,40 +923,10 @@ defineExpose({
   padding-left: 28px;
 }
 
-/* Почтовые источники используют размеры и подсветку строк текущего скина. */
-.tree-node.mail-source {
-  cursor: default;
-  gap: 3px;
-  padding-block: 0;
-  min-height: 22px;
-}
-/* При длинном списке репозиториев вход в почту остаётся видимым. */
-.mail-sticky {
-  position: sticky;
-  bottom: 0;
-  top: 0;
-  z-index: 1;
-  background-color: var(--bg-secondary);
-}
-.source-open, .source-action {
-  display: flex;
-  align-items: center;
-  align-self: stretch;
-  min-width: 0;
-  background: none;
-  border: 0;
-  padding: 0;
-  font: inherit;
-  color: var(--text-secondary);
-  cursor: pointer;
-}
-.source-open { flex: 1; gap: 6px; text-align: left; }
-.source-open .node-name { margin-right: auto; }
-.source-action { width: 18px; justify-content: center; flex-shrink: 0; color: var(--text-muted); }
-.source-action:first-child { width: 11px; color: var(--text-secondary); }
-.source-action:hover, .source-envelope { color: var(--accent); }
+.mail-source .node-name { margin-right: auto; }
+.mail-source .mi { flex-shrink: 0; }
 .source-error { color: var(--red); }
-.source-open:focus-visible, .source-action:focus-visible, .repo-node:focus-visible {
+.mail-source:focus-visible, .repo-node:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
@@ -1049,10 +1013,21 @@ defineExpose({
   flex-shrink: 0;
 }
 
+.repos-head-add {
+  display: inline-flex;
+  margin-left: auto;
+  padding: 3px;
+  background: transparent;
+  border: 0;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.repos-head-add:hover { color: var(--accent); }
+.folder-count { margin-left: auto; font-size: var(--font-size-xs); color: var(--text-muted); }
+
 /* --- Опциональные хуки: скрыты по умолчанию, скин включает их через
    :root[data-skin="<id>"] .класс { display: … } --- */
-.repos-head-btn,
-.folder-count,
+.repos-head-more,
 .changes-count,
 .ctx-header {
   display: none;
@@ -1124,6 +1099,8 @@ defineExpose({
   position: fixed;
   z-index: 1000;
   min-width: 160px;
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
   background: var(--bg-secondary);
   border: 1px solid var(--border);
   border-radius: var(--radius-lg);

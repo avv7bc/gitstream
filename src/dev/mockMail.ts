@@ -51,7 +51,7 @@ function seed() {
     add("oss", "k1", P.kenji, 7, "Contributing: Japanese locale", body("Hi Alex!\n\nThe first patch is attached. Is useI18n ready for a third language?\n\nKenji", { attachments: [{ index: 0, name: "0001-i18n-add-ja-dictionary.patch", size: 14336, patch: true }] }), { unread: true, git: git({}) }),
     add("oss", "n1", P.gh, 50, "[other/project] Release v3.0", body("Release v3.0 published."), { git: git({ slug: "other/project", tag: "v3.0", url: "https://github.com/other/project/releases/tag/v3.0" }) }),
     add("home", "m1", P.mom, 6, "Новый год", body("Лёша, вы приедете 31-го?"), { unread: true }),
-    add("home", "s1", P.shop, 30, "Заказ доставлен", body("", { html: "<table bgcolor=\"#ffffff\" width=\"100%\"><tr><td style=\"color: #222222; padding: 12px\"><h2 style=\"color: #d02c2c\">Заказ ждёт вас</h2><p>Код получения: <b>4821</b></p><img alt=\"Карта\"></td></tr></table>", styled: true, blocked_images: 2 })),
+    add("home", "s1", P.shop, 30, "Заказ доставлен", body("Заказ ждёт вас. Код получения: 4821. https://market.example/orders", { html: "<table bgcolor=\"#ffffff\" width=\"100%\"><tr><td style=\"color: #222222; padding: 12px\"><h2 style=\"color: #d02c2c\">Заказ ждёт вас</h2><p>Код получения: <b>4821</b></p><a href=\"https://market.example/orders\" style=\"font-size:0\"><img width=\"235\" height=\"56\" alt=\"Посмотреть заказ\"></a><img width=\"300\" height=\"44\"></td></tr></table>", styled: true, blocked_images: 2 })),
     add("home", "sp1", { name: "Prize", email: at("win", "prize") }, 40, "Вы выиграли", body("Подтвердите получение приза."), { role: "spam", unread: true, automated: true }),
     ...Array.from({ length: 40 }, (_, i) => add(["work", "oss", "home"][i % 3], `old${i}`, [P.ilya, P.maria, P.kenji][i % 3], 80 + i * 19, ["Ревью очереди", "Notes from the call", "Схема биллинга"][i % 3] + ` ${i + 1}`, body("Короткая заметка.\n\nСпасибо!"))),
   ];
@@ -94,6 +94,12 @@ export async function handleMail(cmd: string, a: Args, emit: Emit): Promise<unkn
       db.accounts.push(acc);
       return { account: acc, password_saved: true };
     }
+    case "mail_set_default_days":
+      for (const x of db.accounts) if (x.inherit_days ?? x.days === 90) {
+        x.inherit_days = true;
+        x.days = Number(a.days);
+      }
+      return null;
     case "mail_update_account": db.accounts = db.accounts.map((x) => (x.id === (a.account as MailAccount).id ? (a.account as MailAccount) : x)); return null;
     case "mail_set_password": await sleep(300); if (a.password === "wrong") throw fail("auth", "Invalid credentials"); return true;
     case "mail_remove_account": db.accounts = db.accounts.filter((x) => x.id !== a.id); db.mail = db.mail.filter((m) => m.account !== a.id); return null;
@@ -123,7 +129,13 @@ export async function handleMail(cmd: string, a: Args, emit: Emit): Promise<unkn
       await sleep(80);
       const m = db.mail.find((x) => x.account === a.account && x.folder === a.folder && x.uid === a.uid);
       if (!m) throw fail("server", "This message is no longer on the server");
-      return { ...m.body, blocked_images: a.allowImages ? 0 : m.body.blocked_images };
+      const b = { ...m.body, text: m.body.text || m.snippet };
+      if (a.allowImages && b.blocked_images && b.html) {
+        b.html = b.html.replace(/<img [^>]+alt="Посмотреть заказ">/, '<span style="font-size:14px">Посмотреть заказ</span>')
+          .replace('<img width="300" height="44">', '<img src="/icon.png" width="36" alt="Магазин">');
+        b.blocked_images = 0;
+      }
+      return b;
     }
     case "mail_set_flags": for (const m of list(a)) { if (a.seen !== null) m.unread = !a.seen; if (a.flagged !== null) m.starred = !!a.flagged; } return null;
     case "mail_move": {

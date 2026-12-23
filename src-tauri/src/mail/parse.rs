@@ -223,7 +223,9 @@ const STYLE_OK: &[&str] = &[
     "margin", "margin-top", "margin-right", "margin-bottom", "margin-left", "padding", "padding-top", "padding-right",
     "padding-bottom", "padding-left", "border", "border-top", "border-right", "border-bottom", "border-left", "border-color",
     "border-style", "border-width", "border-radius", "border-collapse", "border-spacing", "width", "max-width", "min-width",
-    "height", "max-height", "display", "table-layout", "list-style-type",
+    "height", "max-height", "min-height", "display", "table-layout", "list-style-type",
+    "box-sizing", "overflow-wrap", "word-spacing", "border-top-left-radius", "border-top-right-radius",
+    "border-bottom-left-radius", "border-bottom-right-radius",
 ];
 
 /// Оставляет только безобидные объявления: без адресов (слежка), позиционирования
@@ -246,6 +248,21 @@ fn clean_style(value: &str) -> String {
         })
         .collect::<Vec<_>>()
         .join("; ")
+}
+
+/// Применяем стили из head до очистки. Внешние таблицы отключены ещё при
+/// сборке. При ошибке или слишком большой рассылке оставляем inline-стили.
+fn inline_styles(src: &str) -> Option<String> {
+    if src.len() > 512 * 1024 || !src.as_bytes().windows(6).any(|w| w.eq_ignore_ascii_case(b"<style")) {
+        return None;
+    }
+    let inliner = css_inline::CssInliner::options().link_tags(css_inline::TagHandling::Remove).build();
+    let mut buffer = vec![0; 4 * 1024 * 1024];
+    let mut out = std::io::Cursor::new(buffer.as_mut_slice());
+    inliner.inline_to(src, &mut out).ok()?;
+    let len = out.position() as usize;
+    buffer.truncate(len);
+    String::from_utf8(buffer).ok()
 }
 
 pub fn clean_html(src: &str, inline: HashMap<String, String>, allow_images: bool) -> Clean {
@@ -302,7 +319,8 @@ pub fn clean_html(src: &str, inline: HashMap<String, String>, allow_images: bool
                 _ => Some(value.into()),
             }
         });
-    let html = builder.clean(src).to_string();
+    let expanded = inline_styles(src);
+    let html = builder.clean(expanded.as_deref().unwrap_or(src)).to_string();
     Clean { html, styled: styled.load(Ordering::Relaxed), blocked: blocked.load(Ordering::Relaxed) }
 }
 
@@ -380,6 +398,33 @@ MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
         }
         assert_eq!(clean_style("color: #fff; position: fixed; padding:4px"), "color: #fff; padding: 4px");
         assert_eq!(clean_style("background-color: rgb(1, 2, 3)"), "background-color: rgb(1, 2, 3)");
+    }
+
+    #[test]
+    fn html_only_has_readable_plain_text_and_blocked_button_keeps_link() {
+        let raw = b"From: a@example.org\r\nMIME-Version: 1.0\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<p>Order number 42</p><a href='https://example.org/order'><img src='https://images.example/button' width='235' height='56'></a>";
+        let b = body(raw, false);
+        assert!(b.text.contains("Order number 42"), "{}", b.text);
+        let html = b.html.unwrap();
+        assert_eq!(b.blocked_images, 1);
+        assert!(html.contains("https://example.org/order") && !html.contains("images.example"));
+        let allowed = body(raw, true);
+        assert_eq!(allowed.blocked_images, 0);
+        assert!(allowed.html.unwrap().contains("https://images.example/button"));
+    }
+
+    #[test]
+    fn stylesheet_button_keeps_its_label_link_and_safe_colors() {
+        let c = clean(r##"<html><head><link rel="stylesheet" href="https://tracking.example/s.css">
+            <style>.cta {color:#ffffff; background-color:#2255cc; padding: 12px; position:fixed; background-image:url(https://tracking.example/p)}</style>
+            </head><body><a class="cta" href="https://example.org/sign-in"><img src="https://tracking.example/button" width="235" height="56" alt="Sign in"></a>
+            <img src="https://tracking.example/logo" width="300" height="44"></body></html>"##);
+        assert!(c.styled && c.html.contains("#2255cc") && c.html.contains("#ffffff"), "{}", c.html);
+        assert!(c.html.contains(r#"alt="Sign in""#) && c.html.contains(r#"href="https://example.org/sign-in""#));
+        assert_eq!(c.blocked, 2);
+        for bad in ["tracking.example", "position", "<style", "<link", "src="] {
+            assert!(!c.html.contains(bad), "{bad} in {}", c.html);
+        }
     }
 
     #[test]

@@ -27,6 +27,8 @@ imap-proto = "0.17"
 lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "tokio1", "tokio1-rustls", "ring", "rustls-native-certs"] }
 mail-parser = { version = "1", features = ["full_encoding"] }
 ammonia = "4"
+# Только встроенный CSS писем. Без загрузки таблиц стилей по сети и с диска.
+css-inline = { version = "1.0", default-features = false }
 rusqlite = { version = "0.37", features = ["bundled"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"

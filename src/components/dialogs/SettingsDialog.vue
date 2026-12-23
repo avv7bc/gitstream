@@ -5,6 +5,8 @@ import { useTheme, type ThemeMode } from "@/composables/useTheme";
 import { isVariantMode, useSkin } from "@/composables/useSkin";
 import { SKINS } from "@/skins/registry";
 import { backgroundFetchIntervals, useSettings } from "@/composables/useSettings";
+import { useMail } from "@/composables/useMail";
+import MailPreferences from "@/components/mail/MailPreferences.vue";
 import { useI18n } from "@/composables/useI18n";
 import { invoke } from "@/composables/useProgress";
 
@@ -53,12 +55,14 @@ const defaultThemes = computed(() => [
   { value: "github" as const, label: i18n.value.settings.themeGithub },
 ]);
 
-const activeCategory = ref("appearance");
+const { mailActive, wizardOpen, settingsAccount } = useMail();
+const activeCategory = ref(mailActive.value ? "mail" : "appearance");
 const search = ref("");
 
 const categories = computed(() => [
   { id: "appearance", label: i18n.value.settings.catAppearance },
   { id: "network", label: i18n.value.settings.catNetwork },
+  { id: "mail", label: i18n.value.mail.title },
 ]);
 
 interface SettingItem {
@@ -66,7 +70,19 @@ interface SettingItem {
   category: string;
   label: string;
   description: string;
+  keywords?: string;
 }
+
+const mailItems = computed(() => {
+  const m = i18n.value.mail;
+  const p = m.preferences;
+  return [
+    { id: "mail-sync", label: p.sync, description: p.syncHint, keywords: [p.auto, p.interval, p.startup, p.background, p.days, m.notify] },
+    { id: "mail-accounts", label: p.accounts, description: p.accountHint, keywords: [m.addAccount, "imap", "smtp"] },
+    { id: "mail-reading", label: p.reading, description: "", keywords: [p.markRead, p.delay, p.threaded, p.format, p.plain, p.density, "html"] },
+    { id: "mail-images", label: p.images, description: p.privacy, keywords: [m.showImages, p.exceptions] },
+  ].map(item => ({ ...item, category: "mail", keywords: [m.title, "email", ...item.keywords].join(" ") }));
+});
 
 const settingItems = computed((): SettingItem[] => [
   {
@@ -123,6 +139,7 @@ const settingItems = computed((): SettingItem[] => [
     label: i18n.value.settings.backgroundFetch,
     description: i18n.value.settings.backgroundFetchDescription,
   },
+  ...mailItems.value,
 ]);
 
 const filteredSettings = computed(() => {
@@ -130,7 +147,7 @@ const filteredSettings = computed(() => {
   return settingItems.value.filter((s) => {
     if (s.category !== activeCategory.value && q === "") return s.category === activeCategory.value;
     if (q) {
-      const hay = `${s.label} ${s.description}`.toLowerCase();
+      const hay = `${s.label} ${s.description} ${s.keywords ?? ""}`.toLowerCase();
       return hay.includes(q);
     }
     return s.category === activeCategory.value;
@@ -145,7 +162,7 @@ watch(locale, () => scheduleSave());
 </script>
 
 <template>
-  <div class="modal-overlay" @mousedown.self="emit('close')">
+  <div v-show="!wizardOpen && !settingsAccount" class="modal-overlay" @mousedown.self="emit('close')">
     <div
       class="vs-settings"
       :style="{
@@ -198,7 +215,7 @@ watch(locale, () => scheduleSave());
             :key="cat.id"
             class="vs-cat"
             :class="{ active: activeCategory === cat.id }"
-            @click="activeCategory = cat.id"
+            @click="activeCategory = cat.id; search = ''"
           >
             <svg class="chev" width="10" height="10" viewBox="0 0 16 16" fill="currentColor"><path d="M5 3l6 5-6 5z"/></svg>
             <span>{{ cat.label }}</span>
@@ -206,7 +223,7 @@ watch(locale, () => scheduleSave());
         </aside>
 
         <!-- Settings content -->
-        <main class="vs-content">
+        <main :key="activeCategory" class="vs-content">
           <h2 class="vs-section-title">{{ activeCategoryLabel }}</h2>
 
           <div v-if="filteredSettings.length === 0" class="vs-empty">
@@ -221,7 +238,8 @@ watch(locale, () => scheduleSave());
             <div class="vs-setting-header">
               <span class="vs-setting-label">{{ s.label }}</span>
             </div>
-            <div class="vs-setting-desc">{{ s.description }}</div>
+            <div v-if="s.description" class="vs-setting-desc">{{ s.description }}</div>
+            <MailPreferences v-if="s.category === 'mail'" :section="s.id" />
 
             <div v-if="s.id === 'language'" class="vs-setting-control">
               <select

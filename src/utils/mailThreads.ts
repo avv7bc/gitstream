@@ -35,7 +35,7 @@ export function subjectBase(s: string): string {
 /** Порядок предпочтения, когда одно письмо лежит в нескольких папках (Gmail, письмо себе). */
 const ROLE_ORDER: MailRole[] = ["inbox", "drafts", "sent", "custom", "archive", "spam", "trash"];
 
-export function buildThreads(messages: MailMessage[], inScope: (m: MailMessage) => boolean): MailThread[] {
+export function buildThreads(messages: MailMessage[], inScope: (m: MailMessage) => boolean, threaded = true): MailThread[] {
   // Переписка собирается по Message-ID / References; одинаковая тема её не склеивает.
   const parent = new Map<string, string>();
   const find = (x: string): string => {
@@ -51,6 +51,7 @@ export function buildThreads(messages: MailMessage[], inScope: (m: MailMessage) 
   for (const m of messages) {
     const key = messageKey(m);
     if (!parent.has(key)) parent.set(key, key);
+    if (!threaded) continue;
     for (const ref of m.references) {
       const k = `${m.account}\n${ref}`;
       if (!parent.has(k)) parent.set(k, k);

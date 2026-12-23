@@ -7,20 +7,26 @@ import { useI18n } from "@/composables/useI18n";
 import { showMailToast } from "@/composables/useToast";
 import { explain, mailError, useMail } from "@/composables/useMail";
 import type { MailAttachment, MailBody, MailError, MailMessage } from "@/types/mail";
-import { shortDate, splitQuote } from "@/utils/mailThreads";
+import { shortDate, splitQuote, messageKey, validEmail } from "@/utils/mailThreads";
 import MailAvatar from "./MailAvatar.vue";
 import MailHtml from "./MailHtml.vue";
 import MailIcon from "./MailIcon.vue";
 
 const props = defineProps<{ letter: MailMessage; open: boolean }>();
 const emit = defineEmits<{ toggle: []; menu: [e: MouseEvent, m: MailMessage]; patch: [m: MailMessage, index: number | null] }>();
-const { isMine, myEmails, loadBody, reply, editDraft, composeNew, fail } = useMail();
+const { prefs, isMine, myEmails, loadBody, reply, editDraft, composeNew, fail } = useMail();
 const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail);
 
 const body = ref<MailBody | null>(null);
 const error = ref<MailError | null>(null);
-const images = ref(false);
+const showOnce = ref(false);
+const sender = computed(() => props.letter.from.email.trim().toLowerCase());
+const images = computed(() => prefs.value.html && (showOnce.value || prefs.value.images === "always" ||
+  (props.letter.role !== "spam" && prefs.value.trusted.includes(sender.value))));
+function allowSender() {
+  if (!prefs.value.trusted.includes(sender.value)) prefs.value.trusted.push(sender.value);
+}
 const quoteOpen = ref(false);
 let seq = 0;
 async function load() {
@@ -33,7 +39,14 @@ async function load() {
     if (n === seq) error.value = mailError(e);
   }
 }
-watch(() => [props.open, props.letter.account, props.letter.message_id, props.letter.message_id ? "" : props.letter.uid], ([open]) => { if (open && !body.value) void load(); }, { immediate: true });
+watch(() => messageKey(props.letter), () => { showOnce.value = false; quoteOpen.value = false; });
+watch([() => props.open, () => messageKey(props.letter), images], ([open], last) => {
+  if (last && (last[1] !== messageKey(props.letter) || last[2] !== images.value)) {
+    ++seq;
+    body.value = null;
+  }
+  if (open && !body.value) void load();
+}, { immediate: true });
 const parts = computed(() => splitQuote(body.value?.text ?? ""));
 // Ссылки в тексте: разбиваем на куски, чтобы не собирать HTML из строк.
 const chunks = (s: string) => s.split(/(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/g).map((x, i) => ({ x, link: i % 2 === 1 }));
@@ -76,8 +89,13 @@ async function saveFile(a: MailAttachment) {
       <div v-if="error" class="mail-note bad" role="alert"><MailIcon name="alert" /><div class="mail-grow">{{ explain(error) }}<div class="mail-dim">{{ error.message }}</div></div><button class="mail-btn small" @click="load">{{ t.retry }}</button></div>
       <div v-else-if="!body" class="mail-line mail-dim"><span class="mail-spin" />{{ t.loadingBody }}</div>
       <template v-if="body">
-        <div v-if="body.blocked_images && !images" class="mail-note"><span class="mail-grow">{{ t.imagesBlocked }}</span><button class="mail-btn small" @click="images = true; load()">{{ t.showImages }}</button></div>
-        <MailHtml v-if="body.html !== null" :html="body.html" :paper="body.styled" @write="composeNew" />
+        <div v-if="prefs.html && body.blocked_images && !images" class="mail-note blocked-images">
+          <span>{{ t.imagesBlocked }}</span>
+          <button class="mail-btn small" @click="showOnce = true">{{ t.showImages }}</button>
+          <button v-if="letter.role !== 'spam' && validEmail(sender)" class="mail-btn small"
+            :title="sender" @click="allowSender">{{ t.preferences.trust }}</button>
+        </div>
+        <MailHtml v-if="prefs.html && body.html !== null" :html="body.html" :paper="body.styled" @write="composeNew" />
         <template v-else>
           <div class="mail-text"><template v-for="(c, i) in chunks(parts.body)" :key="i"><a v-if="c.link" href="#" @click.prevent="openLink(c.x)">{{ c.x }}</a><template v-else>{{ c.x }}</template></template></div>
           <template v-if="parts.quote"><button class="mail-quote-btn" :aria-expanded="quoteOpen" @click="quoteOpen = !quoteOpen">{{ quoteOpen ? t.hideQuote : t.showQuote }}</button><div v-if="quoteOpen" class="mail-text mail-quote">{{ parts.quote }}</div></template>
@@ -91,3 +109,8 @@ async function saveFile(a: MailAttachment) {
     </div>
   </article>
 </template>
+
+<style scoped>
+.blocked-images { flex-wrap: wrap; gap: 6px; }
+.blocked-images span { flex: 1 1 240px; }
+</style>

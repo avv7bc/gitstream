@@ -84,17 +84,19 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - Context menu: Add Repository, Clone Repository, Create Group, Delete
 
 ### Mail
-- Click **+** beside **Email** in the **Sources** sidebar to open the setup wizard. Use Google sign-in or an app password for Gmail, choose an iCloud, Yandex, Mail.ru or Fastmail preset, or enter your IMAP/SMTP settings.
-- Select **Email** in **Sources** for all inboxes or click a mailbox below it. Mail folders replace branches and the inbox and reader fill the workspace. Click a repository to return to Git.
+- Choose **+ → Add Mail Account** in **Sources**, or right-click a group and choose **Add Mail Account**. Use Google sign-in or an app password for Gmail, choose an iCloud, Yandex, Mail.ru or Fastmail preset, or enter your IMAP/SMTP settings.
+- Double-click a mailbox in **Sources** to open it. Drag it between groups or reorder it alongside repositories. The toolbar selector switches between individual mailboxes and **All inboxes**. Double-click a repository to return to Git.
+- **Settings → Mail** controls automatic checking, notifications, reading delay, conversation grouping, message format, list density and remote images. The default check interval is five minutes. Each mailbox can override the interval, startup and background checks, and sync period. Turning off automatic checking globally pauses all schedules. **Get Mail** remains available.
+- Existing mailboxes start at the top level. Deleting a group returns its mailboxes there. Use **Remove account** to disconnect an account and clear its local data.
 - **One feed for all accounts** with conversations, filters (unread, waiting for reply, linked to git…) and search such as `from:anna has:attachment repo:app`
 - **Messages linked to git** — GitHub and GitLab notifications open the matching commit in your local repository, and commit details list the messages about it
 - **Patches by mail** — apply a received patch with `git am`, or attach a commit to a message as a patch
-- **Privacy** — passwords and Google refresh tokens stay in the system keyring, remote images load only on request, and message HTML is sanitized
+- **Privacy** — passwords and Google refresh tokens stay in the system keyring, message HTML is sanitized and remote images are blocked by default. You can show images once, allow them for a sender, or enable them globally. Revoke sender permissions in **Settings → Mail**. Linked images include a text fallback.
 - Outlook and Microsoft 365 require Microsoft sign-in, which is currently unavailable.
 
 #### Google sign-in for Gmail
 
-Click **+** beside **Email**, then choose **Gmail → Next → Sign in with Google**. For an existing Gmail mailbox, click the settings icon beside it and choose **Sign in with Google**. Select the same address to retain the local cache.
+Choose **Sources → + → Add Mail Account**, then **Gmail → Next → Sign in with Google**. For an existing Gmail mailbox, right-click it and choose **Account Settings → Sign in with Google**. Select the same address to retain the local cache.
 
 If the build has no Google OAuth client, the dialog offers to import one.
 

@@ -506,7 +506,16 @@ function onEscapeCapture(e: KeyboardEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (mailActive.value || mailDialogOpen.value) return;
+  if (mailDialogOpen.value) return;
+  // Alt+P — параметры в любом скине; Ctrl+P — тоже, кроме раскладки Focus,
+  // где Ctrl+P открывает её командную палитру.
+  if ((e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey && e.code === "KeyP"
+      && !(layout.value === "focus" && !e.altKey)) {
+    e.preventDefault();
+    showSettingsDialog.value = !showSettingsDialog.value;
+    return;
+  }
+  if (mailActive.value) return;
   if (e.key === "Escape" && previewStash.value && !authPrompt.value) {
     previewStash.value = null;
     return;
@@ -518,13 +527,6 @@ function onKeydown(e: KeyboardEvent) {
   if (e.altKey && e.key === "PageUp") {
     e.preventDefault();
     if (repoPath.value) handlePushRequest("origin", false);
-  }
-  // Alt+P — параметры в любом скине; Ctrl+P — тоже, кроме раскладки Focus,
-  // где Ctrl+P открывает её командную палитру.
-  if ((e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey && e.code === "KeyP"
-      && !(layout.value === "focus" && !e.altKey)) {
-    e.preventDefault();
-    showSettingsDialog.value = !showSettingsDialog.value;
   }
   if (e.key === "F7" && !e.shiftKey) {
     e.preventDefault();

@@ -16,7 +16,7 @@
 | `diff` | `SideBySideDiffView` (unified + side-by-side, выбор строк) |
 
 В режиме почты или предпросмотра stash слот `workspace` занимает место
-`graph`/`details`/`files`/`diff`. При выборе Email или ящика в списке
+`graph`/`details`/`files`/`diff`. При выборе почтового ящика в списке
 источников `App.vue` передаёт в него `MailWorkspace`. Панель источников
 остаётся доступной для перехода обратно к репозиторию.
 
@@ -64,8 +64,8 @@
   `aria-expanded` на `.toolbar-btn` и `.fetch-caret` (не скрыто).
 - StatusBar: `.statusbar-repo`, `.statusbar-upstream`, `.statusbar-changes`,
   `.statusbar-last-op` (useLastOperation), `.git-output-label`, `.git-output-kbd`.
-- RepositoriesPanel: кнопки заголовка `.repos-head-btn` (`.repos-head-add`,
-  `.repos-head-more`), `.folder-count`, `.changes-count`, `.ctx-header`.
+- RepositoriesPanel: `.repos-head-more`, `.changes-count`, `.ctx-header`.
+  Кнопка `.repos-head-add` и счётчик источников `.folder-count` видны во всех скинах.
   Ветка репозитория — `.repo-branch` без скобок в тексте; скобки рисуют
   `::before/::after` (скин может убрать: `content: none`).
 - BranchPanel: имя remote-ветки — `.remote-prefix` + `.branch-short` (не скрыто),

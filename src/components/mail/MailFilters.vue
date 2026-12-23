@@ -3,10 +3,10 @@
 import { computed, ref } from "vue";
 import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
-import { buildThreads, matchSmart, SMART_FILTERS, type SmartFilter } from "@/utils/mailThreads";
+import { matchSmart, SMART_FILTERS, type SmartFilter } from "@/utils/mailThreads";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
-const { accounts, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
+const { accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -24,8 +24,7 @@ const count = (role: string) =>
 
 // Сколько переписок пройдёт каждый отбор — считаем по текущей папке и учёткам.
 const smartCount = computed(() => {
-  const f = folder.value;
-  const list = buildThreads(messages.value, (m) => (typeof f === "string" ? m.role === f && accountOn(m.account) : m.account === f.account && m.folder === f.path));
+  const list = folderThreads.value;
   return Object.fromEntries(SMART_FILTERS.map((s) => [s, list.filter((x) => matchSmart(x, s, myEmails.value)).length])) as Record<SmartFilter, number>;
 });
 const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flatMap((a) => a.folders.filter((f) => f.role === "custom").map((f) => ({ account: a.id, folder: f }))));

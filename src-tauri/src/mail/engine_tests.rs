@@ -34,6 +34,23 @@ fn accounts_survive_restart_without_password() {
 }
 
 #[test]
+fn sync_period_preserves_existing_and_explicit_overrides() {
+    let dir = temp("period");
+    let e = Engine::open(&dir, &dir).unwrap();
+    let default = e.add(account()).unwrap();
+    let legacy = e.add(Account { days: 30, email: "legacy@example.org".into(), ..account() }).unwrap();
+    let pinned = e.add(Account { inherit_days: Some(false), email: "fixed@example.org".into(), ..account() }).unwrap();
+    e.set_default_days(30).unwrap();
+    e.set_default_days(365).unwrap();
+    assert!(e.set_default_days(0).is_err());
+    let saved = Engine::open(&dir, &dir).unwrap();
+    assert_eq!(saved.account(&default.id).unwrap().days, 365);
+    assert_eq!(saved.account(&legacy.id).unwrap().days, 30);
+    assert_eq!(saved.account(&pinned.id).unwrap().days, 90);
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn broken_account_file_is_not_overwritten() {
     let d = temp("broken");
     std::fs::create_dir_all(&d).unwrap();

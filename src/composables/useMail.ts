@@ -11,8 +11,8 @@ import { findCommit } from "@/utils/mailGit";
 import {
   buildThreads, escapeHtml, matchQuery, matchSmart, messageKey, replyRecipients, subjectBase, type MailThread, type SmartFilter,
 } from "@/utils/mailThreads";
+import { parseMailPreferences, scheduleFor, syncWindows } from "@/utils/mailPreferences";
 
-const CHECK_MINUTES = 5;
 const PREFS_KEY = "gitstream:mail-prefs";
 
 const { i18n, locale } = useI18n();
@@ -32,19 +32,22 @@ const selectedKey = ref<string | null>(null);
 const syncing = ref(new Map<string, { done: number; total: number }>());
 const syncErrors = ref(new Map<string, MailError>());
 const loadError = ref<string | null>(null);
+const accountsReady = ref(false);
 const wizardOpen = ref(false);
+let wizardFolder: string | null = null;
+const newMailbox = ref<{ account: string; folder: string } | null>(null);
+function showWizard(folder: string | null = null) {
+  wizardFolder = folder;
+  wizardOpen.value = true;
+}
 const settingsAccount = ref<string | null>(null);
 const bodies = shallowRef(new Map<string, MailBody>());
 /** Письмо, из которого перешли в репозиторий. */
 const cameFrom = ref<MailMessage | null>(null);
 
-function loadPrefs(): { density: "cozy" | "compact"; context: boolean } {
-  try {
-    const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
-    return { density: p.density === "compact" ? "compact" : "cozy", context: p.context !== false };
-  } catch {
-    return { density: "cozy", context: true };
-  }
+function loadPrefs() {
+  try { return parseMailPreferences(localStorage.getItem(PREFS_KEY)); }
+  catch { return parseMailPreferences(null); }
 }
 const prefs = ref(loadPrefs());
 watch(prefs, (p) => {
@@ -62,7 +65,7 @@ function inFolder(m: MailMessage): boolean {
   if (typeof f === "string") return m.role === f && (!accountFilter.value || accountFilter.value.has(m.account));
   return m.account === f.account && m.folder === f.path;
 }
-const folderThreads = computed(() => buildThreads(messages.value, inFolder));
+const folderThreads = computed(() => buildThreads(messages.value, inFolder, prefs.value.threaded));
 const threads = computed(() =>
   folderThreads.value.filter(
     (t) => [...smart.value].every((f) => matchSmart(t, f, myEmails.value) || (f === "unread" && t.key === selectedThread.value?.key)) &&
@@ -111,14 +114,22 @@ function fail(title: string, e: unknown) {
 }
 
 // --- загрузка и синхронизация ---------------------------------------------
+// Пока идёт большой запрос кэша, более свежий список ящиков может уже
+// примениться. Старый ответ не должен удалять или возвращать узлы дерева.
+let reloadNumber = 0;
+let lastApplied = 0;
 async function reload() {
+  const request = ++reloadNumber;
   try {
     const [a, m] = await Promise.all([invoke<MailAccountView[]>("mail_accounts"), invoke<MailMessage[]>("mail_messages")]);
+    if (request < lastApplied) return;
+    lastApplied = request;
     accounts.value = a;
+    accountsReady.value = true;
     messages.value = m;
     loadError.value = null;
   } catch (e) {
-    loadError.value = mailError(e).message;
+    if (request >= lastApplied) loadError.value = mailError(e).message;
   }
 }
 
@@ -140,7 +151,7 @@ async function sync(id: string, path?: string): Promise<void> {
 const syncAll = () => Promise.all(accounts.value.map((a) => sync(a.id)));
 
 function announce(id: string, fresh: MailMessage[]) {
-  if (!fresh.length || !accountOf(id)?.notify) return;
+  if (!fresh.length || !prefs.value.notify || !accountOf(id)?.notify) return;
   const t = i18n.value.mail;
   if (fresh.length > 2) {
     showMailToast({ title: t.newMany.replace("{n}", String(fresh.length)), text: accountOf(id)?.name, action: { label: t.open, run: () => openAccount(id) } });
@@ -148,6 +159,25 @@ function announce(id: string, fresh: MailMessage[]) {
   }
   for (const m of fresh) {
     showMailToast({ title: m.from.name || m.from.email, text: m.subject || t.noSubject, timeout: 10_000, action: { label: t.openLetter, run: () => openMessage(m) } });
+  }
+}
+
+// Не перезапускаем таймеры при обновлении кэша или синхронизации другого ящика.
+const timers = new Map<string, { minutes: number; timer: ReturnType<typeof setInterval> }>();
+function updateTimers() {
+  const wanted = new Map(accounts.value.map(({ id }) => [id, scheduleFor(prefs.value, id).minutes]));
+  for (const [id, running] of timers) {
+    if (wanted.get(id) !== running.minutes) {
+      clearInterval(running.timer);
+      timers.delete(id);
+    }
+  }
+  for (const [id, minutes] of wanted) {
+    if (!minutes || timers.has(id)) continue;
+    const timer = setInterval(() => {
+      if (mailActive.value || scheduleFor(prefs.value, id).background) void sync(id);
+    }, minutes * 60_000);
+    timers.set(id, { minutes, timer });
   }
 }
 
@@ -162,8 +192,12 @@ async function start() {
     reloadTimer ??= setTimeout(() => { reloadTimer = null; void reload(); }, 500);
   });
   await reload();
-  void syncAll();
-  setInterval(() => void syncAll(), CHECK_MINUTES * 60_000);
+  watch([accounts, () => prefs.value.auto, () => prefs.value.minutes, () => prefs.value.schedules],
+    updateTimers, { deep: true, immediate: true });
+  for (const { id } of accounts.value) {
+    const schedule = scheduleFor(prefs.value, id);
+    if (schedule.minutes && schedule.startup) void sync(id);
+  }
 }
 
 // --- навигация -------------------------------------------------------------
@@ -212,10 +246,27 @@ function openFolder(f: typeof folder.value) {
   if (typeof f !== "string" || !["inbox", "sent", "drafts"].includes(f)) for (const x of foldersFor(f)) void sync(x.account, x.path);
 }
 
+let readTimer: ReturnType<typeof setTimeout> | undefined;
+function cancelRead() {
+  clearTimeout(readTimer);
+  readTimer = undefined;
+}
+watch([mailActive, selectedKey, folder, () => prefs.value.markRead, () => prefs.value.delay, () => prefs.value.threaded],
+  cancelRead, { flush: "sync" });
+
 function openThread(t: MailThread, m?: MailMessage) {
+  cancelRead();
   selectedKey.value = messageKey(m ?? t.last);
-  const unread = t.messages.filter((x) => x.unread);
-  if (unread.length) void setFlags(unread, { unread: false });
+  if (!prefs.value.markRead) return;
+  const mark = (current: MailThread) => {
+    const unread = current.messages.filter(x => x.unread);
+    if (unread.length) void setFlags(unread, { unread: false });
+  };
+  if (!prefs.value.delay) mark(t);
+  else readTimer = setTimeout(() => {
+    const current = selectedThread.value;
+    if (mailActive.value && current?.key === t.key) mark(current);
+  }, prefs.value.delay * 1000);
 }
 function openMessage(m: MailMessage) {
   mailActive.value = true;
@@ -272,6 +323,7 @@ function toggleStar(t: MailThread) {
   return setFlags(on ? [t.last] : t.messages.filter((m) => m.starred), { starred: on });
 }
 function toggleUnread(t: MailThread) {
+  if (t.key === selectedThread.value?.key) cancelRead();
   if (t.unread) return setFlags(t.scope.filter((m) => m.unread), { unread: false });
   if (t.key === selectedThread.value?.key) selectedKey.value = null;
   return setFlags([t.last], { unread: true });
@@ -346,6 +398,8 @@ async function reconnectGoogle(id: string, flow: string) {
 }
 async function addAccount(account: MailAccount, password: string, flow: string | null): Promise<string> {
   const r = await invoke<{ account: MailAccount; password_saved: boolean }>("mail_add_account", { account, password, flow });
+  if (wizardFolder) newMailbox.value = { account: r.account.id, folder: wizardFolder };
+  wizardFolder = null;
   await reload();
   openAccount(r.account.id);
   checkKeyring(r.password_saved);
@@ -355,6 +409,21 @@ async function addAccount(account: MailAccount, password: string, flow: string |
 function plainAccount(a: MailAccountView): MailAccount {
   const { folders: _f, synced_at: _s, ...rest } = a;
   return rest;
+}
+const savingDays = ref(false);
+async function setDefaultDays(days: number) {
+  const period = syncWindows.find(d => d === days);
+  if (!period || savingDays.value) return;
+  savingDays.value = true;
+  try {
+    await invoke("mail_set_default_days", { days });
+    prefs.value.days = period;
+    await reload();
+  } catch (e) {
+    fail(i18n.value.mail.failed.save, e);
+  } finally {
+    savingDays.value = false;
+  }
 }
 async function updateAccount(a: MailAccountView) {
   await invoke("mail_update_account", { account: plainAccount(a) });
@@ -373,6 +442,7 @@ async function removeAccount(id: string) {
     return;
   }
   syncErrors.value.delete(id);
+  delete prefs.value.schedules[id];
   if (accountFilter.value?.has(id)) accountFilter.value = null;
   if (typeof folder.value !== "string" && folder.value.account === id) folder.value = "inbox";
   await reload();
@@ -497,10 +567,10 @@ const folderLabel = (f: MailFolder) => (f.role === "custom" ? f.name : i18n.valu
 
 export function useMail() {
   return {
-    accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, wizardOpen, settingsAccount, cameFrom, prefs,
-    myEmails, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
+    accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, cameFrom, prefs,
+    myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
     accountOf, isMine, laneColor, folderLabel, start, reload, sync, syncAll, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
-    addAccount, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
+    addAccount, savingDays, setDefaultDays, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
   };
 }

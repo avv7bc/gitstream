@@ -1,0 +1,67 @@
+export const mailIntervals = [1, 2, 5, 10, 15, 30, 60];
+export const readDelays = [0, 1, 2, 3, 5, 10, 30];
+export const syncWindows = [30, 90, 365] as const;
+
+export interface MailSchedule {
+  minutes?: number;
+  startup?: boolean;
+  background?: boolean;
+}
+
+export interface MailPreferences {
+  density: "cozy" | "compact";
+  context: boolean;
+  auto: boolean;
+  minutes: number;
+  startup: boolean;
+  background: boolean;
+  days: typeof syncWindows[number];
+  notify: boolean;
+  markRead: boolean;
+  delay: number;
+  html: boolean;
+  threaded: boolean;
+  images: "ask" | "always";
+  trusted: string[];
+  schedules: Record<string, MailSchedule>;
+}
+
+export function parseMailPreferences(raw: string | null): MailPreferences {
+  let p: Partial<MailPreferences> = {};
+  try { p = JSON.parse(raw ?? "{}") ?? {}; } catch { /* use defaults */ }
+  const schedules: Record<string, MailSchedule> = {};
+  for (const [id, s] of Object.entries(p.schedules ?? {})) {
+    if (!s || typeof s !== "object" || id === "__proto__") continue;
+    schedules[id] = {
+      minutes: s.minutes === 0 || mailIntervals.includes(s.minutes ?? -1) ? s.minutes : undefined,
+      startup: typeof s.startup === "boolean" ? s.startup : undefined,
+      background: typeof s.background === "boolean" ? s.background : undefined,
+    };
+  }
+  return {
+    density: p.density === "compact" ? "compact" : "cozy",
+    context: p.context !== false,
+    auto: p.auto !== false,
+    minutes: p.minutes && mailIntervals.includes(p.minutes) ? p.minutes : 5,
+    startup: p.startup !== false,
+    background: p.background !== false,
+    days: syncWindows.find(d => d === p.days) ?? 90,
+    notify: p.notify !== false,
+    markRead: p.markRead !== false,
+    delay: readDelays.includes(p.delay ?? -1) ? p.delay! : 0,
+    html: p.html !== false,
+    threaded: p.threaded !== false,
+    images: p.images === "always" ? "always" : "ask",
+    trusted: Array.isArray(p.trusted) ? p.trusted.filter(s => typeof s === "string" && s.length > 0) : [],
+    schedules,
+  };
+}
+
+export function scheduleFor(p: MailPreferences, id: string) {
+  const local = p.schedules[id];
+  return {
+    minutes: p.auto ? local?.minutes ?? p.minutes : 0,
+    startup: local?.startup ?? p.startup,
+    background: local?.background ?? p.background,
+  };
+}

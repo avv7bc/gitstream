@@ -153,6 +153,7 @@ fn main() {
             mail::mail_probe,
             mail::mail_add_account,
             mail::mail_update_account,
+            mail::mail_set_default_days,
             mail::mail_set_password,
             mail::mail_remove_account,
             mail::mail_sync,

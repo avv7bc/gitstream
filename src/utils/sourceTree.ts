@@ -1,0 +1,73 @@
+export interface RepoNode {
+  id: string;
+  type: "repo";
+  name: string;
+  path: string;
+  branch: string;
+  hasChanges: boolean;
+}
+
+export interface FolderNode {
+  id: string;
+  type: "folder";
+  name: string;
+  children: TreeNode[];
+  expanded: boolean;
+}
+
+interface MailNode {
+  id: string;
+  type: "mail";
+  account: string;
+  name: string;
+}
+
+export type TreeNode = RepoNode | FolderNode | MailNode;
+
+export function loadSources(raw: string | null): TreeNode[] {
+  function read(nodes: TreeNode[]): TreeNode[] {
+    return nodes.filter(n => n.type === "folder" || n.type === "repo" || (n.type === "mail" && !!n.account))
+      .map(n => n.type === "folder" ? { ...n, children: read(n.children) } : n);
+  }
+  return raw ? read(JSON.parse(raw)) : [];
+}
+
+export function sourceCount(node: FolderNode): number {
+  return node.children.reduce((sum, n) => sum + (n.type === "folder" ? sourceCount(n) : 1), 0);
+}
+
+// В дереве остаются только ссылки на ящики. Источник истины — успешная загрузка
+// списка учёток. Повторные синхронизации не меняют порядок и раскрытие групп.
+export function reconcileMail(
+  tree: TreeNode[],
+  accounts: { id: string; name: string }[],
+  placement?: { account: string; folder: string } | null,
+) {
+  const missing = new Map(accounts.map(a => [a.id, a]));
+  let target: FolderNode | undefined;
+  function walk(nodes: TreeNode[]) {
+    for (let i = 0; i < nodes.length; i++) {
+      const n = nodes[i];
+      if (n.type === "folder") {
+        if (n.id === placement?.folder) target = n;
+        walk(n.children);
+      } else if (n.type === "mail") {
+        const a = missing.get(n.account);
+        // Во время подключения фоновая синхронизация может увидеть ящик
+        // раньше, чем мастер передаст его целевую группу.
+        if (!a || n.account === placement?.account) nodes.splice(i--, 1);
+        else {
+          n.name = a.name;
+          missing.delete(a.id);
+        }
+      }
+    }
+  }
+  walk(tree);
+  for (const a of missing.values()) {
+    const folder = a.id === placement?.account ? target : undefined;
+    if (folder) folder.expanded = true;
+    const nodes = folder?.children ?? tree;
+    nodes.push({ type: "mail", id: `mail-${a.id}`, account: a.id, name: a.name });
+  }
+}
