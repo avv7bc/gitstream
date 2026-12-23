@@ -271,6 +271,7 @@ pub fn clean_html(src: &str, inline: HashMap<String, String>, allow_images: bool
     let (b, s) = (blocked.clone(), styled.clone());
     let mut builder = ammonia::Builder::default();
     builder
+        .add_clean_content_tags(["title"])
         .add_tags(["font", "center", "u", "s", "big"])
         .add_generic_attributes(["style", "align", "valign", "dir"])
         .add_tag_attributes("table", ["width", "height", "bgcolor", "border", "cellpadding", "cellspacing"])
@@ -386,6 +387,17 @@ MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
             assert!(!c.html.contains(bad), "{bad} in {}", c.html);
         }
         assert!(c.html.contains(r#"href="https://ok.io""#));
+    }
+
+    #[test]
+    fn document_title_does_not_leak_into_message_body() {
+        let c = clean(
+            "<html><head><title>Notification subject</title><style>p { color: red }</style></head>
+             <body><p>Message content</p></body></html>",
+        );
+        assert!(!c.html.contains("Notification subject"), "{}", c.html);
+        assert!(c.html.contains("Message content"), "{}", c.html);
+        assert!(c.html.contains("color: red"), "{}", c.html);
     }
 
     #[test]

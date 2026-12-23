@@ -19,7 +19,8 @@ const STYLE = `
   .m.paper { background: #fff; color: #1b1f27; padding: 16px 18px; border-radius: 4px; }
   .m > :first-child { margin-top: 0; } .m > :last-child { margin-bottom: 0; }
   a { color: var(--accent); cursor: pointer; } .paper a { color: #1f5fc4; }
-  img { max-width: 100%; height: auto; } table { max-width: 100%; }
+  img { max-width: 100%; height: auto; }
+  table { max-width: 100%; overflow-wrap: break-word; }
   .m a.image-link {
     display: inline-block; max-width: 100%; box-sizing: border-box; padding: 8px 14px;
     background: #2058b4; color: white; border-radius: 5px; font: 600 14px/1.45 sans-serif;
