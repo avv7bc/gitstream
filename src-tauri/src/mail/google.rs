@@ -309,7 +309,7 @@ fn random_string() -> Res<String> {
 fn callback(line: &str, state: &str) -> Option<Res<String>> {
     let target = line.strip_prefix("GET /?")?.split_once(' ')?.0;
     let mut params = url::form_urlencoded::parse(target.as_bytes());
-    let mut states = params.clone().filter(|(k, _)| k == "state");
+    let mut states = params.filter(|(k, _)| k == "state");
     if states.next()?.1 != state || states.next().is_some() {
         return None;
     }
