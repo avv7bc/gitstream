@@ -25,7 +25,7 @@
     "vue": "^3.5.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.0.0",
+    "@tauri-apps/cli": "^2.12.4",
     "@types/diff-match-patch": "^1.0.36",
     "@vitejs/plugin-vue": "^5.0.0",
     "typescript": "^5.5.0",
