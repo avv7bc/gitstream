@@ -18,7 +18,7 @@ const failed = computed(() => shown.value.filter((a) => syncErrors.value.has(a.i
 </script>
 
 <template>
-  <div class="mail-statusbar">
+  <div class="statusbar mail-statusbar">
     <span v-for="b in busy" :key="b.id" class="mail-line"><span class="mail-dot" :style="{ background: laneColor(b.id) }" /><span v-if="b.total" class="mail-progress"><i :style="{ width: `${(b.done / b.total) * 100}%` }" /></span>{{ b.text }}</span>
     <span v-if="!busy.length">{{ updated }}</span>
     <span v-for="a in failed" :key="a.id" class="mail-line"><MailIcon name="alert" :size="12" />{{ a.name }}: {{ (t.errors as Record<string, string>)[syncErrors.get(a.id)!.kind] ?? t.errors.server }}</span>

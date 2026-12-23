@@ -557,8 +557,94 @@ mark.hl {
   color: var(--text-primary);
 }
 
-/* Заголовок панели — единый стиль для всех панелей
-   (Repositories, Branches, Commit Details, Graph, Files) */
+/* Общие элементы рабочих областей Git и почты */
+.statusbar {
+  display: flex;
+  align-items: center;
+  height: var(--statusbar-height);
+  padding: 0;
+  background: var(--statusbar-bg);
+  font-family: var(--font-sans);
+  font-size: var(--font-size-xs);
+  color: var(--statusbar-fg);
+  user-select: none;
+}
+
+.sidebar-tree .sections {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 0;
+}
+
+.sidebar-tree .section {
+  margin-bottom: 2px;
+}
+
+.sidebar-tree .section-header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  cursor: pointer;
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  user-select: none;
+}
+.sidebar-tree .section-header:hover {
+  background: var(--bg-hover);
+}
+
+.sidebar-tree .chevron {
+  transition: transform 0.15s;
+  flex-shrink: 0;
+}
+.sidebar-tree .chevron.expanded {
+  transform: rotate(90deg);
+}
+
+.sidebar-tree .section-count {
+  color: var(--text-muted);
+  font-size: var(--font-size-xs);
+  font-weight: 400;
+}
+
+.sidebar-tree .section-items {
+  padding: 2px 0;
+}
+
+.sidebar-tree .sidebar-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 24px;
+  cursor: pointer;
+  font-size: var(--font-size-sm);
+  color: var(--text-secondary);
+  user-select: none;
+}
+.sidebar-tree .sidebar-item:hover {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.sidebar-tree .sidebar-item.selected {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+}
+
+.panel-title-bar {
+  display: flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--bg-tertiary);
+  border-bottom: 1px solid var(--border-subtle);
+  user-select: none;
+  flex-shrink: 0;
+}
+
 .panel-title {
   font-size: var(--font-size-xs);
   font-weight: 600;

@@ -82,6 +82,7 @@ const { toasts, dismissToast } = useToasts();
 const { updateInfo, updateStage, updateDismissed, startUpdateChecks } = useUpdate();
 
 // Список источников общий, остальные панели зависят от выбранного источника.
+const mailToolbar = ref<InstanceType<typeof MailToolbar> | null>(null);
 const mailWorkspace = ref<InstanceType<typeof MailWorkspace> | null>(null);
 const mailWizardDialog = ref<InstanceType<typeof MailWizard> | null>(null);
 const accountDialog = ref<InstanceType<typeof MailAccountDialog> | null>(null);
@@ -460,6 +461,7 @@ const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[]
   { key: "fileHistory", isOpen: () => fileHistoryOpen.value, close: () => { closeFileHistory(); } },
   { key: "blame", isOpen: () => blameOpen.value, close: () => { closeBlame(); } },
   { key: "mail", isOpen: () => !!mailWorkspace.value?.hasOverlay, close: () => mailWorkspace.value?.closeTop() },
+  { key: "mailAccounts", isOpen: () => !!mailToolbar.value?.accountMenuOpen, close: () => mailToolbar.value?.closeMenu() },
   { key: "mailWizard", isOpen: () => mailWizard.value, close: () => { if (!mailWizardDialog.value?.saving) mailWizard.value = false; } },
   { key: "mailSettings", isOpen: () => !!mailSettings.value, close: () => accountDialog.value?.closeTop() },
 ];
@@ -643,6 +645,7 @@ function onLayoutAction(action: LayoutAction) {
     <!-- Toolbar -->
     <MailToolbar
       v-if="mailActive"
+      ref="mailToolbar"
       :inert="mailDialogOpen"
       :single="!!mailWorkspace?.single"
       :can-show-context="!!mailWorkspace?.hasContextRoom"

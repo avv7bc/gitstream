@@ -81,7 +81,7 @@
 :root[data-skin="graphite"] .repos-panel .node-name {
   font-weight: 400;
 }
-:root[data-skin="graphite"] .repos-panel .repo-node .node-name {
+:root[data-skin="graphite"] .repos-panel .source-node .node-name {
   color: var(--text-primary);
 }
 :root[data-skin="graphite"] .repos-panel .tree-node.active .node-name {
@@ -287,15 +287,15 @@
   font-size: var(--font-size-xs);
 }
 
-:root[data-skin="graphite"] .branch-panel .sections {
+:root[data-skin="graphite"] .sidebar-tree .sections {
   padding: 2px 0 6px;
 }
-:root[data-skin="graphite"] .branch-panel .section {
+:root[data-skin="graphite"] .sidebar-tree .section {
   margin-bottom: 0;
 }
 
 /* --- заголовки секций: 22px, 12px/600, не капслок --- */
-:root[data-skin="graphite"] .branch-panel .section-header {
+:root[data-skin="graphite"] .sidebar-tree .section-header {
   gap: 6px;
   height: var(--gr-row-h);
   padding: 0 6px;
@@ -306,11 +306,11 @@
   letter-spacing: 0;
   transition: background-color 0.1s, color 0.1s;
 }
-:root[data-skin="graphite"] .branch-panel .section-header:hover {
+:root[data-skin="graphite"] .sidebar-tree .section-header:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
-:root[data-skin="graphite"] .branch-panel .section-header .chevron {
+:root[data-skin="graphite"] .sidebar-tree .section-header .chevron {
   width: 11px;
   height: 11px;
   color: var(--text-muted);
@@ -325,7 +325,7 @@
 }
 
 /* Счётчик — пилюля сразу за названием; кнопки уезжают вправо */
-:root[data-skin="graphite"] .branch-panel .section-count {
+:root[data-skin="graphite"] .sidebar-tree .section-count {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -375,13 +375,13 @@
 :root[data-skin="graphite"] .branch-panel .section-add-btn:active {
   background: var(--bg-active);
 }
-:root[data-skin="graphite"] .branch-panel .section-items {
+:root[data-skin="graphite"] .sidebar-tree .section-items {
   padding: 0;
 }
 
 /* --- строки: 22px; иконка на 27px (у локальных слева от неё стрелка
    текущей ветки, вынесенная через order) --- */
-:root[data-skin="graphite"] .branch-panel .branch-item {
+:root[data-skin="graphite"] .sidebar-tree .sidebar-item {
   gap: 6px;
   min-height: var(--gr-row-h);
   padding: 0 8px 0 27px;
@@ -389,11 +389,11 @@
   font-weight: 400;
   transition: background-color 0.1s;
 }
-:root[data-skin="graphite"] .branch-panel .branch-item:hover {
+:root[data-skin="graphite"] .sidebar-tree .sidebar-item:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
-:root[data-skin="graphite"] .branch-panel .branch-item.selected {
+:root[data-skin="graphite"] .sidebar-tree .sidebar-item.selected {
   background: var(--bg-active);
   box-shadow: inset 2px 0 0 var(--accent);
   color: var(--text-primary);

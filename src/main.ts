@@ -6,6 +6,7 @@ import { tooltip } from "./directives/tooltip";
 import { logError } from "./composables/useProgress";
 import "./styles/main.css";
 import "./styles/dialogs.css";
+import "./styles/toolbar.css";
 import "./styles/toasts.css";
 import "./styles/mail.css";
 import "./styles/skins/index.css";

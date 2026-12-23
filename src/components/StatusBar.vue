@@ -142,18 +142,6 @@ const lastOpText = computed(() => {
 </template>
 
 <style scoped>
-.statusbar {
-  display: flex;
-  align-items: center;
-  height: var(--statusbar-height);
-  padding: 0;
-  background: var(--statusbar-bg);
-  font-family: var(--font-sans);
-  font-size: var(--font-size-xs);
-  color: var(--statusbar-fg);
-  user-select: none;
-}
-
 .statusbar-left {
   display: flex;
   align-items: center;

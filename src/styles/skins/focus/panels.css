@@ -172,12 +172,12 @@
 :root[data-skin="focus"] .repos-panel .tree-node.selected {
   background: var(--fx-accent-soft);
 }
-:root[data-skin="focus"] .repos-panel .repo-node .node-name {
+:root[data-skin="focus"] .repos-panel .source-node .node-name {
   color: var(--text-secondary);
   font-weight: 400;
 }
-:root[data-skin="focus"] .repos-panel .repo-node:hover .node-name,
-:root[data-skin="focus"] .repos-panel .repo-node.selected .node-name {
+:root[data-skin="focus"] .repos-panel .source-node:hover .node-name,
+:root[data-skin="focus"] .repos-panel .source-node.selected .node-name {
   color: var(--text-primary);
 }
 /* Открытый репозиторий — акцентная иконка и полужирное имя, без полосы */
@@ -259,7 +259,7 @@
 /* ================================================================== */
 /* Ветки / теги / stashes / remotes (навигатор)                        */
 /* ================================================================== */
-:root[data-skin="focus"] .branch-panel .panel-title-bar {
+:root[data-skin="focus"] .sidebar-tree .panel-title-bar {
   height: 38px;
   gap: 8px;
   padding: 0 8px 0 14px;
@@ -272,18 +272,18 @@
   padding: 0 8px;
   font-size: var(--font-size-xs);
 }
-:root[data-skin="focus"] .branch-panel .sections {
+:root[data-skin="focus"] .sidebar-tree .sections {
   padding: 6px 8px 20px;
 }
-:root[data-skin="focus"] .branch-panel .section {
+:root[data-skin="focus"] .sidebar-tree .section {
   margin: 0;
 }
-:root[data-skin="focus"] .branch-panel .section + .section {
+:root[data-skin="focus"] .sidebar-tree .section + .section {
   margin-top: 8px;
   padding-top: 8px;
   border-top: 1px solid var(--border-subtle);
 }
-:root[data-skin="focus"] .branch-panel .section-header {
+:root[data-skin="focus"] .sidebar-tree .section-header {
   height: 26px;
   gap: 6px;
   padding: 0 4px 0 6px;
@@ -295,17 +295,17 @@
   color: var(--text-muted);
   transition: background 0.12s, color 0.12s;
 }
-:root[data-skin="focus"] .branch-panel .section-header:hover {
+:root[data-skin="focus"] .sidebar-tree .section-header:hover {
   background: var(--bg-hover);
   color: var(--text-secondary);
 }
-:root[data-skin="focus"] .branch-panel .chevron {
+:root[data-skin="focus"] .sidebar-tree .chevron {
   width: 10px;
   height: 10px;
   color: var(--text-muted);
   transition: transform 0.15s var(--fx-ease);
 }
-:root[data-skin="focus"] .branch-panel .section-count {
+:root[data-skin="focus"] .sidebar-tree .section-count {
   font: 500 10.5px var(--font-mono);
   letter-spacing: 0;
   color: var(--text-muted);
@@ -335,10 +335,10 @@
   background: var(--bg-surface);
   color: var(--text-primary);
 }
-:root[data-skin="focus"] .branch-panel .section-items {
+:root[data-skin="focus"] .sidebar-tree .section-items {
   padding: 2px 0 0;
 }
-:root[data-skin="focus"] .branch-panel .branch-item {
+:root[data-skin="focus"] .sidebar-tree .sidebar-item {
   min-height: 28px;
   gap: 8px;
   padding: 0 8px 0 10px;
@@ -346,11 +346,11 @@
   color: var(--text-secondary);
   transition: background 0.1s, color 0.1s;
 }
-:root[data-skin="focus"] .branch-panel .branch-item:hover {
+:root[data-skin="focus"] .sidebar-tree .sidebar-item:hover {
   background: var(--bg-hover);
   color: var(--text-primary);
 }
-:root[data-skin="focus"] .branch-panel .branch-item.selected {
+:root[data-skin="focus"] .sidebar-tree .sidebar-item.selected {
   background: var(--fx-accent-soft);
   color: var(--text-primary);
 }
@@ -438,7 +438,7 @@
 /* ================================================================== */
 /* Граф коммитов                                                       */
 /* ================================================================== */
-:root[data-skin="focus"] .commit-graph .panel-title-bar {
+:root[data-skin="focus"] :is(.commit-graph, .mail-feed) .panel-title-bar {
   height: 38px;
   gap: 10px;
   padding: 0 10px 0 14px;
@@ -446,7 +446,7 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 /* Заголовок «История» — как h1 макета, без uppercase */
-:root[data-skin="focus"] .commit-graph .panel-title {
+:root[data-skin="focus"] :is(.commit-graph, .mail-feed) .panel-title {
   font-size: var(--font-size-sm);
   font-weight: 600;
   letter-spacing: 0;
@@ -587,7 +587,7 @@
 /* ================================================================== */
 /* Детали коммита (инспектор)                                          */
 /* ================================================================== */
-:root[data-skin="focus"] .commit-details .panel-title-bar {
+:root[data-skin="focus"] :is(.commit-details, .mail-reader, .mail-context) .panel-title-bar {
   height: 38px;
   gap: 8px;
   padding: 0 10px 0 14px;

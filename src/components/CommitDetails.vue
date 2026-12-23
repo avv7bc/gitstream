@@ -156,16 +156,6 @@ const formattedDate = computed(() => {
   overflow: hidden;
 }
 
-.panel-title-bar {
-  display: flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-subtle);
-  user-select: none;
-  flex-shrink: 0;
-}
 /* Опциональные хуки заголовка: SHA и «+N −N · N файлов» (скрыты). */
 .panel-title-sha,
 .panel-title-stats {

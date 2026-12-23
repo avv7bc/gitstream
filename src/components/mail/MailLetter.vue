@@ -73,26 +73,26 @@ async function saveFile(a: MailAttachment) {
 <template>
   <article class="mail-letter" :class="{ open }" @contextmenu.prevent.stop="emit('menu', $event, letter)">
     <header :aria-expanded="open" role="button" tabindex="0" @click="emit('toggle')" @keydown.enter.self="emit('toggle')">
-      <MailAvatar :person="letter.from" :size="open ? 32 : 22" />
+      <MailAvatar :person="letter.from" :size="open ? 28 : 21" />
       <div class="mail-item-main">
-        <div class="mail-line"><b class="mail-ell">{{ isMine(letter) ? t.you : letter.from.name || letter.from.email }}</b><span class="mail-dim mail-ell">{{ open ? letter.from.email : letter.snippet }}</span></div>
+        <div class="mail-line"><b class="mail-ell" :title="letter.from.email">{{ isMine(letter) ? t.you : letter.from.name || letter.from.email }}</b><span class="mail-dim mail-ell">{{ open ? letter.from.email : letter.snippet }}</span></div>
         <div v-if="open" class="mail-dim mail-ell">{{ t.to }}: {{ people(letter.to) || t.noRecipient }}<template v-if="letter.cc.length">, {{ t.copy }}: {{ people(letter.cc) }}</template></div>
       </div>
-      <time class="mail-date">{{ open ? fullDate : shortDate(letter.date, locale) }}</time>
+      <time class="mail-date" :title="fullDate">{{ open ? fullDate : shortDate(letter.date, locale) }}</time>
       <template v-if="open">
-        <button class="mail-btn ghost icon small" :title="t.reply" :aria-label="t.reply" @click.stop="reply(letter, 'reply')"><MailIcon name="reply" /></button>
-        <button class="mail-btn ghost icon small" :title="t.moreActions" :aria-label="t.moreActions" @click.stop="emit('menu', $event, letter)"><MailIcon name="more" /></button>
+        <button class="toolbar-btn icon-only small" :title="t.reply" :aria-label="t.reply" @click.stop="reply(letter, 'reply')"><MailIcon name="reply" /></button>
+        <button class="toolbar-btn icon-only small" :title="t.moreActions" :aria-label="t.moreActions" @click.stop="emit('menu', $event, letter)"><MailIcon name="more" /></button>
       </template>
     </header>
     <div v-if="open" class="mail-letter-body">
-      <div v-if="letter.role === 'drafts'" class="mail-note"><b>{{ t.draft }}</b><span class="mail-grow" /><button class="mail-btn small" @click="editDraft(letter)">{{ t.continueDraft }}</button></div>
-      <div v-if="error" class="mail-note bad" role="alert"><MailIcon name="alert" /><div class="mail-grow">{{ explain(error) }}<div class="mail-dim">{{ error.message }}</div></div><button class="mail-btn small" @click="load">{{ t.retry }}</button></div>
+      <div v-if="letter.role === 'drafts'" class="mail-note"><b>{{ t.draft }}</b><span class="mail-grow" /><button class="btn btn-secondary small" @click="editDraft(letter)">{{ t.continueDraft }}</button></div>
+      <div v-if="error" class="mail-note bad" role="alert"><MailIcon name="alert" /><div class="mail-grow">{{ explain(error) }}<div class="mail-dim">{{ error.message }}</div></div><button class="btn btn-secondary small" @click="load">{{ t.retry }}</button></div>
       <div v-else-if="!body" class="mail-line mail-dim"><span class="mail-spin" />{{ t.loadingBody }}</div>
       <template v-if="body">
         <div v-if="prefs.html && body.blocked_images && !images" class="mail-note blocked-images">
           <span>{{ t.imagesBlocked }}</span>
-          <button class="mail-btn small" @click="showOnce = true">{{ t.showImages }}</button>
-          <button v-if="letter.role !== 'spam' && validEmail(sender)" class="mail-btn small"
+          <button class="btn btn-secondary small" @click="showOnce = true">{{ t.showImages }}</button>
+          <button v-if="letter.role !== 'spam' && validEmail(sender)" class="btn btn-secondary small"
             :title="sender" @click="allowSender">{{ t.preferences.trust }}</button>
         </div>
         <MailHtml v-if="prefs.html && body.html !== null" :html="body.html" :paper="body.styled" @write="composeNew" />
@@ -102,8 +102,8 @@ async function saveFile(a: MailAttachment) {
         </template>
         <div v-if="body.attachments.length || body.inline_patch" class="mail-files">
           <button v-for="a in body.attachments" :key="a.index" class="mail-file" :title="`${t.saveFile}: ${a.name}`" @click="saveFile(a)"><span class="mail-ext" :class="{ patch: a.patch }">{{ ext(a.name) }}</span><span class="mail-item-main"><span class="mail-ell">{{ a.name }}</span><span class="mail-dim">{{ size(a.size) }}</span></span></button>
-          <button v-for="a in body.attachments.filter((x) => x.patch)" :key="`p${a.index}`" class="mail-btn" :title="a.name" @click="emit('patch', letter, a.index)"><MailIcon name="patch" />{{ t.applyPatch }}</button>
-          <button v-if="body.inline_patch" class="mail-btn" @click="emit('patch', letter, null)"><MailIcon name="patch" />{{ t.applyPatch }}</button>
+          <button v-for="a in body.attachments.filter((x) => x.patch)" :key="`p${a.index}`" class="btn btn-secondary" :title="a.name" @click="emit('patch', letter, a.index)"><MailIcon name="patch" />{{ t.applyPatch }}</button>
+          <button v-if="body.inline_patch" class="btn btn-secondary" @click="emit('patch', letter, null)"><MailIcon name="patch" />{{ t.applyPatch }}</button>
         </div>
       </template>
     </div>

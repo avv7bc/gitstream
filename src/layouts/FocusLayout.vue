@@ -363,7 +363,7 @@ const paletteOpen = ref(false);
     />
 
     <!-- Свои кнопки скина в тулбаре (AppToolbar не меняем): порядок задаёт CSS order -->
-    <Teleport defer to=".toolbar">
+    <Teleport defer to=".git-toolbar">
       <button type="button" class="fx-cmdk" :aria-label="t.cmdk" aria-haspopup="dialog" aria-keyshortcuts="Control+P" @click="openPalette">
         <FxIcon name="search" :size="15" />
         <span class="fx-cmdk-txt">{{ t.cmdk }}</span>
@@ -587,7 +587,7 @@ const paletteOpen = ref(false);
   transition: none;
 }
 
-/* --- Кнопки скина в тулбаре (teleport в .toolbar) --- */
+/* --- Кнопки скина в тулбаре (teleport в .git-toolbar) --- */
 .fx-cmdk {
   order: 2;
   flex: 1 1 280px;

@@ -19,7 +19,7 @@ const browse = () => g.value.url && void invoke("open_url", { url: g.value.url }
 <template>
   <div class="mail-git">
     <MailIcon name="repo" /><b class="mail-ell">{{ g.slug }}</b><MailGitChip v-if="g.pr || g.issue || g.tag || g.sha" :git="g" /><span class="mail-grow" />
-    <button v-if="g.url" class="mail-btn small ghost" :class="{ icon: path }" :title="`${i18n.mail.openInBrowser}: ${g.url}`" :aria-label="i18n.mail.openInBrowser" @click="browse"><MailIcon name="external" /><template v-if="!path">{{ i18n.mail.openInBrowser }}</template></button>
-    <button v-if="path" class="mail-btn small" :title="`${path} (G)`" @click="$emit('repo')"><MailIcon name="branch" />{{ i18n.mail.openInRepo }}</button>
+    <button v-if="g.url" class="toolbar-btn small" :class="{ 'icon-only': path }" :title="`${i18n.mail.openInBrowser}: ${g.url}`" :aria-label="i18n.mail.openInBrowser" @click="browse"><MailIcon name="external" /><template v-if="!path">{{ i18n.mail.openInBrowser }}</template></button>
+    <button v-if="path" class="btn btn-secondary small" :title="`${path} (G)`" @click="$emit('repo')"><MailIcon name="branch" />{{ i18n.mail.openInRepo }}</button>
   </div>
 </template>

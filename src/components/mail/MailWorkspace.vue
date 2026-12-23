@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Лента, чтение и контекст занимают рабочую область раскладки.
 import { computed, onMounted, onUnmounted, ref } from "vue";
+import { useMenuPosition } from "@/composables/useMenuPosition";
 import { invoke } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
 import { useMail } from "@/composables/useMail";
@@ -41,10 +42,10 @@ const readerRef = ref<InstanceType<typeof MailReader> | null>(null);
 // --- меню
 interface Item { label: string; run: () => void; danger?: boolean; kbd?: string }
 const menu = ref<{ x: number; y: number; items: (Item | null)[] } | null>(null);
+const menuElement = useMenuPosition(menu);
 function show(e: MouseEvent, items: (Item | null)[]) {
   const el = e.type === "click" ? (e.currentTarget as HTMLElement | null)?.getBoundingClientRect() : null;
-  const h = items.length * 28 + 12;
-  menu.value = { x: Math.min(el?.left ?? e.clientX, innerWidth - 250), y: Math.max(4, Math.min(el ? el.bottom + 4 : e.clientY, innerHeight - h)), items };
+  menu.value = { x: el?.left ?? e.clientX, y: el ? el.bottom + 4 : e.clientY, items };
 }
 function letterItems(m: MailMessage, th: MailThread): (Item | null)[] {
   return [
@@ -168,14 +169,19 @@ onUnmounted(() => {
   <Teleport to="body">
     <div v-if="compose?.place === 'panel'" class="modal-overlay" @mousedown.self="closeComposer">
       <section class="modal-dialog mail-sheet" role="dialog" aria-modal="true" :style="dragStyle" :aria-label="t.newLetter">
-        <div class="dialog-header mail-sheet-head" @mousedown="onDragStart"><MailIcon name="pen" /><b class="mail-grow">{{ t.newLetter }}</b><button class="mail-btn ghost icon small" :title="`${t.closeSaves} (Esc)`" :aria-label="t.close" @click="closeComposer"><MailIcon name="x" /></button></div>
+        <div class="dialog-header" @mousedown="onDragStart"><h3>{{ t.newLetter }}</h3><button class="close-btn" :title="`${t.closeSaves} (Esc)`" :aria-label="t.close" @click="closeComposer"><MailIcon name="x" :size="16" /></button></div>
         <MailComposer :key="compose.id" :draft="compose" />
       </section>
     </div>
     <template v-if="menu">
-      <div class="mail-menu-back" @mousedown="menu = null" @contextmenu.prevent="menu = null" />
-      <div class="mail-menu" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
-        <template v-for="(x, i) in menu.items" :key="i"><hr v-if="!x"><button v-else role="menuitem" :class="{ danger: x.danger }" @click="menu = null; x.run()">{{ x.label }}<kbd v-if="x.kbd">{{ x.kbd }}</kbd></button></template>
+      <div class="ctx-backdrop" @mousedown="menu = null" @contextmenu.prevent="menu = null" />
+      <div ref="menuElement" class="ctx-menu mail-menu" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
+        <template v-for="(x, i) in menu.items" :key="i">
+          <div v-if="!x" class="ctx-separator" role="separator" />
+          <button v-else role="menuitem" class="ctx-item ctx-item--keyed" :class="{ 'ctx-danger': x.danger }" @click="menu = null; x.run()">
+            {{ x.label }}<span v-if="x.kbd" class="ctx-hotkey">{{ x.kbd }}</span>
+          </button>
+        </template>
       </div>
     </template>
     <ConfirmDialog v-if="removing" :message="t.deleteForeverConfirm" :confirm-label="t.deleteForever" :cancel-label="t.cancel" :subtitle="removing.last.subject" danger @close="removing = null" @confirm="deleteForever(removing!); removing = null" />
@@ -191,3 +197,5 @@ onUnmounted(() => {
     </div>
   </Teleport>
 </template>
+
+<style scoped src="@/styles/context-menu.css"></style>

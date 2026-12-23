@@ -880,15 +880,7 @@ function formatDate(iso: string): string {
 }
 
 .panel-title-bar {
-  display: flex;
-  align-items: center;
   justify-content: space-between;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-subtle);
-  user-select: none;
-  flex-shrink: 0;
 }
 .graph-toolbar {
   display: flex;

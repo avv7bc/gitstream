@@ -4,6 +4,7 @@ import { computed, ref } from "vue";
 import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import { matchSmart, SMART_FILTERS, type SmartFilter } from "@/utils/mailThreads";
+import SidebarChevron from "@/components/SidebarChevron.vue";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
 const { accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
@@ -31,50 +32,61 @@ const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flat
 </script>
 
 <template>
-  <div class="mail-panel mail-filters">
-    <div class="mail-head">
-      <span class="mail-head-title">{{ t.filters }}</span>
-      <button v-if="hasFilters" class="mail-btn ghost small" @click="resetFilters">{{ t.reset }}</button>
-      <span class="mail-grow" />
+  <div class="mail-panel mail-filters sidebar-tree">
+    <div class="panel-title-bar">
+      <span class="panel-title mail-grow">{{ t.filters }}</span>
+      <button v-if="hasFilters" class="toolbar-btn small" @click="resetFilters">{{ t.reset }}</button>
     </div>
-    <div class="mail-scroll">
-      <button class="mail-sec" :aria-expanded="!closed.has('fold')" @click="toggle('fold')"><MailIcon :name="closed.has('fold') ? 'right' : 'down'" :size="11" />{{ t.filterFolders }}</button>
-      <template v-if="!closed.has('fold')">
-        <button v-for="r in ROLES" :key="r" class="mail-row" :class="{ on: folder === r }" :aria-current="folder === r" @click="openFolder(r)">
-          <MailIcon :name="r" /><span class="mail-ell">{{ t.folders[r] }}</span><span v-if="count(r)" class="mail-count" :class="{ accent: r === 'inbox' }">{{ count(r) }}</span>
+    <div class="sections">
+      <div class="section">
+        <button class="section-header" :aria-expanded="!closed.has('fold')" @click="toggle('fold')">
+          <SidebarChevron :expanded="!closed.has('fold')" />{{ t.filterFolders }}
         </button>
-      </template>
-      <template v-if="accounts.length > 1">
-        <button class="mail-sec" :aria-expanded="!closed.has('acc')" @click="toggle('acc')"><MailIcon :name="closed.has('acc') ? 'right' : 'down'" :size="11" />{{ t.filterAccounts }}</button>
-        <template v-if="!closed.has('acc')">
+        <div v-if="!closed.has('fold')" class="section-items">
+          <button v-for="r in ROLES" :key="r" class="sidebar-item mail-row" :class="{ selected: folder === r }" :aria-current="folder === r" @click="openFolder(r)">
+            <MailIcon :name="r" /><span class="mail-ell">{{ t.folders[r] }}</span><span v-if="count(r)" class="section-count">{{ count(r) }}</span>
+          </button>
+        </div>
+      </div>
+      <div v-if="accounts.length > 1" class="section">
+        <button class="section-header" :aria-expanded="!closed.has('acc')" @click="toggle('acc')">
+          <SidebarChevron :expanded="!closed.has('acc')" />{{ t.filterAccounts }}
+        </button>
+        <div v-if="!closed.has('acc')" class="section-items">
           <div v-for="a in accounts" :key="a.id" class="mail-line">
-            <button class="mail-row mail-grow" role="checkbox" :aria-checked="accountOn(a.id)" :title="a.email" @click="toggleAccount(a.id)">
+            <button class="sidebar-item mail-row mail-grow" role="checkbox" :aria-checked="accountOn(a.id)" :title="a.email" @click="toggleAccount(a.id)">
               <span class="mail-cb" :class="{ on: accountOn(a.id) }"><MailIcon v-if="accountOn(a.id)" name="check" :size="10" /></span>
               <span class="mail-dot" :style="{ background: laneColor(a.id) }" /><span class="mail-ell">{{ a.name }}</span>
-              <span v-if="unreadBy.get(a.id)" class="mail-count">{{ unreadBy.get(a.id) }}</span>
+              <span v-if="unreadBy.get(a.id)" class="section-count">{{ unreadBy.get(a.id) }}</span>
             </button>
           </div>
-        </template>
-      </template>
-      <button class="mail-sec" :aria-expanded="!closed.has('smart')" @click="toggle('smart')"><MailIcon :name="closed.has('smart') ? 'right' : 'down'" :size="11" />{{ t.filterSmart }}</button>
-      <template v-if="!closed.has('smart')">
-        <button v-for="s in SMART_FILTERS" :key="s" class="mail-row" role="checkbox" :aria-checked="smart.has(s)" @click="toggleSmart(s)">
-          <span class="mail-cb" :class="{ on: smart.has(s) }"><MailIcon v-if="smart.has(s)" name="check" :size="10" /></span>
-          <MailIcon :name="SMART_ICON[s]" /><span class="mail-ell">{{ t.smart[s] }}</span><span class="mail-count">{{ smartCount[s] }}</span>
+        </div>
+      </div>
+      <div class="section">
+        <button class="section-header" :aria-expanded="!closed.has('smart')" @click="toggle('smart')">
+          <SidebarChevron :expanded="!closed.has('smart')" />{{ t.filterSmart }}
         </button>
-      </template>
-      <template v-if="custom.length">
-        <button class="mail-sec" :aria-expanded="!closed.has('custom')" @click="toggle('custom')"><MailIcon :name="closed.has('custom') ? 'right' : 'down'" :size="11" />{{ t.filterCustom }}</button>
-        <template v-if="!closed.has('custom')">
+        <div v-if="!closed.has('smart')" class="section-items">
+          <button v-for="s in SMART_FILTERS" :key="s" class="sidebar-item mail-row" role="checkbox" :aria-checked="smart.has(s)" @click="toggleSmart(s)">
+            <span class="mail-cb" :class="{ on: smart.has(s) }"><MailIcon v-if="smart.has(s)" name="check" :size="10" /></span>
+            <MailIcon :name="SMART_ICON[s]" /><span class="mail-ell">{{ t.smart[s] }}</span><span class="section-count">{{ smartCount[s] }}</span>
+          </button>
+        </div>
+      </div>
+      <div v-if="custom.length" class="section">
+        <button class="section-header" :aria-expanded="!closed.has('custom')" @click="toggle('custom')">
+          <SidebarChevron :expanded="!closed.has('custom')" />{{ t.filterCustom }}
+        </button>
+        <div v-if="!closed.has('custom')" class="section-items">
           <button
-            v-for="c in custom" :key="c.account + c.folder.path" class="mail-row"
-            :class="{ on: typeof folder !== 'string' && folder.account === c.account && folder.path === c.folder.path }"
+            v-for="c in custom" :key="c.account + c.folder.path" class="sidebar-item mail-row"
+            :class="{ selected: typeof folder !== 'string' && folder.account === c.account && folder.path === c.folder.path }"
             @click="openFolder({ account: c.account, path: c.folder.path })"
           >
             <span class="mail-dot" :style="{ background: laneColor(c.account) }" /><span class="mail-ell" :title="c.folder.name">{{ folderLabel(c.folder) }}</span>
           </button>
-        </template>
-      </template>
+        </div>
+      </div>
     </div>
   </div>
 </template>

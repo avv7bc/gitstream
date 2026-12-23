@@ -505,36 +505,6 @@ watch(locale, () => scheduleSave());
 .vs-setting-control {
   margin-top: 4px;
 }
-.vs-select {
-  width: 320px;
-  background-color: var(--bg-tertiary);
-  color: var(--text-primary);
-  border: 1px solid var(--border);
-  padding: 6px 28px 6px 10px;
-  font-size: var(--font-size-sm);
-  border-radius: var(--radius);
-  outline: none;
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M0 0l5 6 5-6z' fill='%23a8a8a8'/></svg>");
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  cursor: pointer;
-}
-:root[data-theme="smartgit"] .vs-select {
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6'><path d='M0 0l5 6 5-6z' fill='%23e0e0e0'/></svg>");
-}
-.vs-select:focus { border-color: var(--accent); }
-.vs-select option {
-  background-color: var(--bg-tertiary);
-  color: var(--text-primary);
-}
-
-.vs-select-narrow {
-  width: 120px;
-}
-
 /* ---- Skin picker ---- */
 .skin-picker {
   display: grid;

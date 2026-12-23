@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch, onMounted, nextTick } from "vue";
+import { useMenuPosition } from "@/composables/useMenuPosition";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
 import MailIcon from "./mail/MailIcon.vue";
 import { useMail, explain } from "@/composables/useMail";
@@ -305,13 +306,7 @@ function dropClass(node: TreeNode) {
 // --- Context menu ---
 const ctxMenu = ref<{ x: number; y: number; adding?: boolean } | null>(null);
 const ctxTargetId = ref<string | null>(null);
-const menuElement = ref<HTMLElement | null>(null);
-watch(ctxMenu, menu => {
-  const el = menuElement.value;
-  if (!menu || !el) return;
-  menu.x = Math.max(4, Math.min(menu.x, window.innerWidth - el.offsetWidth - 4));
-  menu.y = Math.max(4, Math.min(menu.y, window.innerHeight - el.offsetHeight - 4));
-}, { flush: "post" });
+const menuElement = useMenuPosition(ctxMenu);
 
 let nextId = Number(localStorage.getItem(TREE_NEXT_ID_KEY)) || 100;
 
@@ -725,7 +720,7 @@ defineExpose({
         <!-- Repo -->
         <div
           v-else-if="node.type === 'repo'"
-          class="tree-node repo-node"
+          class="tree-node repo-node source-node"
           :class="{ indented: depth > 0, selected: selectedId === node.id, active: isActiveRepo(node), dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true"
           @dragstart="onDragStart($event, node)"
@@ -787,7 +782,7 @@ defineExpose({
           <span v-if="node.hasChanges" class="changes-dot" />
         </div>
 
-        <div v-else class="tree-node mail-source"
+        <div v-else class="tree-node mail-source source-node"
           :class="{ indented: depth > 0, selected: isMailSelected(node.account, activeAccount === node.account),
             active: activeAccount === node.account, dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true" role="button" tabindex="0"
@@ -802,7 +797,8 @@ defineExpose({
           <span class="node-name">{{ node.name }}</span>
           <span v-if="syncing.has(node.account)" class="mail-spin" :title="i18n.mail.fetching" />
           <span v-else-if="syncErrors.has(node.account)" class="source-error" :title="explain(syncErrors.get(node.account)!)"><MailIcon name="alert" :size="13" /></span>
-          <span v-if="unreadBy.get(node.account)" class="mail-count">{{ unreadBy.get(node.account) }}</span>
+          <span v-if="unreadBy.get(node.account)" class="repo-incoming"
+            :title="i18n.mail.unreadCount.replace('{n}', String(unreadBy.get(node.account)))">{{ unreadBy.get(node.account) }}</span>
         </div>
       </template>
       <div v-if="loadError" class="mail-note bad">{{ loadError }}</div>
@@ -869,16 +865,6 @@ defineExpose({
   height: 100%;
 }
 
-.panel-title-bar {
-  display: flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-subtle);
-  user-select: none;
-  flex-shrink: 0;
-}
 .repos-tree {
   flex: 1;
   padding: 4px 0;
@@ -904,11 +890,11 @@ defineExpose({
 .tree-node.selected {
   background: var(--bg-surface);
 }
-/* Неактивные репозитории слегка приглушены */
-.repo-node .node-name {
+/* Неактивные источники слегка приглушены */
+.source-node .node-name {
   color: var(--text-secondary);
 }
-/* Открытый репозиторий: линия слева и жирное имя, фон не фиксируется */
+/* Открытый источник: линия слева и жирное имя, фон не фиксируется */
 .tree-node.active {
   box-shadow: inset 2px 0 0 var(--accent);
 }
@@ -926,7 +912,7 @@ defineExpose({
 .mail-source .node-name { margin-right: auto; }
 .mail-source .mi { flex-shrink: 0; }
 .source-error { color: var(--red); }
-.mail-source:focus-visible, .repo-node:focus-visible {
+.source-node:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
 }
@@ -980,10 +966,10 @@ defineExpose({
 .repo-icon.changes {
   color: var(--yellow);
 }
-.repo-node {
+.source-node {
   cursor: pointer;
 }
-.repo-node:active {
+.source-node:active {
   cursor: grabbing;
 }
 

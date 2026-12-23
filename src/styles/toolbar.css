@@ -1,0 +1,236 @@
+/* Общие кнопки и раскладка верхней панели Git и почты. */
+.toolbar-brand {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  user-select: none;
+}
+/* Опциональные элементы: скрыты, скины включают их сами. */
+.toolbar-brand-repo,
+.toolbar-count {
+  display: none;
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  height: var(--toolbar-height);
+  padding: 0 8px;
+  background: var(--bg-secondary);
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 2px;
+  user-select: none;
+  position: relative;
+}
+
+.toolbar-group-center {
+  position: absolute;
+  left: 50%;
+  transform: translateX(calc(-50% - 24px));
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.toolbar-btn-action[data-shortcut] {
+  position: relative;
+}
+.toolbar-btn-action[data-shortcut]::after {
+  content: attr(data-shortcut);
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--bg-tooltip, #1e1e2e);
+  color: var(--text-muted, var(--text-secondary));
+  font-size: 10px;
+  white-space: nowrap;
+  padding: 2px 6px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border-subtle);
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.15s;
+  z-index: 200;
+}
+.toolbar-btn-action[data-shortcut]:hover::after {
+  opacity: 1;
+}
+
+.toolbar-btn-action {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-width: 83px;
+  padding: 3px 10px;
+  border-radius: var(--radius);
+  border: 1px solid var(--border);
+  background: var(--bg-primary, var(--bg-secondary));
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+.toolbar-btn-action:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+  border-color: var(--border-hover, var(--border));
+}
+.toolbar-btn-action:active:not(:disabled) {
+  background: var(--bg-active);
+}
+.toolbar-btn-action:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Входящие и исходящие действия используют цвета Pull и Push.
+   Цвет приглушён подмешиванием базового текста, чтобы вписываться во все
+   темы; полная насыщенность проявляется только на hover. */
+.toolbar-btn-action.action-green {
+  color: color-mix(in srgb, var(--green) 50%, var(--text-secondary));
+  border-color: color-mix(in srgb, var(--green) 22%, var(--border));
+}
+.toolbar-btn-action.action-green:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--green) 75%, var(--text-primary));
+  background: color-mix(in srgb, var(--green) 9%, transparent);
+  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
+}
+.toolbar-btn-action.action-red {
+  color: color-mix(in srgb, var(--red) 50%, var(--text-secondary));
+  border-color: color-mix(in srgb, var(--red) 22%, var(--border));
+}
+.toolbar-btn-action.action-red:hover:not(:disabled) {
+  color: color-mix(in srgb, var(--red) 75%, var(--text-primary));
+  background: color-mix(in srgb, var(--red) 9%, transparent);
+  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
+}
+
+.toolbar-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.toolbar-btn {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 8px;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  font-size: var(--font-size-sm);
+  transition: background 0.15s, color 0.15s;
+}
+.toolbar-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text-primary);
+}
+.toolbar-btn:active:not(:disabled) {
+  background: var(--bg-active);
+}
+.toolbar-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+.toolbar-btn.icon-only {
+  padding: 6px;
+  color: var(--text-primary);
+  opacity: 0.7;
+}
+.toolbar-btn.icon-only:hover:not(:disabled) {
+  opacity: 1;
+}
+
+.toolbar :is(.toolbar-btn, .toolbar-btn-action, button.toolbar-brand):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.toolbar-separator {
+  width: 1px;
+  height: 20px;
+  background: var(--border-subtle);
+  margin: 0 4px;
+}
+
+.toolbar-spacer {
+  flex: 1;
+}
+
+/* Menu button wrapper and dropdown */
+.toolbar .menu-button-wrapper {
+  position: relative;
+}
+
+.toolbar .menu-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 99;
+}
+
+.toolbar .dropdown-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  min-width: 160px;
+  background: var(--bg-secondary);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+  padding: 4px 0;
+  z-index: 100;
+}
+
+.toolbar .dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 6px 12px;
+  text-align: left;
+  font-size: var(--font-size-sm);
+  color: var(--text-primary);
+  background: none;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+
+.toolbar .dropdown-shortcut {
+  margin-left: auto;
+  padding-left: 16px;
+  font-size: 11px;
+  color: var(--text-muted, var(--text-secondary));
+  opacity: 0.6;
+  white-space: nowrap;
+}
+
+.toolbar .dropdown-item:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.toolbar .dropdown-item:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.toolbar .dropdown-separator {
+  height: 1px;
+  background: var(--border-subtle);
+  margin: 4px 0;
+}
+
+@media (max-width: 1260px) {
+  .toolbar-group-center { position: static; transform: none; }
+}
+@media (max-width: 800px) {
+  :root[data-skin="default"] .toolbar .toolbar-btn:not(.icon-only) > span { display: none; }
+}
+@media (max-width: 620px) {
+  .toolbar-btn-action { min-width: 0; }
+  .toolbar-btn-action > span:not(.fetch-caret):not(.toolbar-count) { display: none; }
+}

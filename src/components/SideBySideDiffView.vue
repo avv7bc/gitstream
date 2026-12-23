@@ -539,15 +539,7 @@ function scrollToHunk() {
 }
 
 .panel-title-bar {
-  display: flex;
-  align-items: center;
   gap: 8px;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-subtle);
-  user-select: none;
-  flex-shrink: 0;
 }
 
 /* VSCode-подобная полоса вкладок нижней панели (Changes | Git output) */

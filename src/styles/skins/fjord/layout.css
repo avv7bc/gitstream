@@ -10,6 +10,7 @@
 /* Контейнеры раскладки — прозрачные, без собственных границ. */
 :root[data-skin="fjord"] .left-sidebar,
 :root[data-skin="fjord"] .main-area,
+:root[data-skin="fjord"] .mail-workspace,
 :root[data-skin="fjord"] .top-row,
 :root[data-skin="fjord"] .right-pane,
 :root[data-skin="fjord"] .bottom-row {
@@ -30,6 +31,7 @@
 :root[data-skin="fjord"] .repos-section,
 :root[data-skin="fjord"] .branches-section,
 :root[data-skin="fjord"] .graph-pane,
+:root[data-skin="fjord"] .mail-workspace > .mail-panel,
 :root[data-skin="fjord"] .details-pane,
 :root[data-skin="fjord"] .files-pane,
 :root[data-skin="fjord"] .diff-pane {
@@ -44,6 +46,7 @@
 :root[data-skin="fjord"] .repos-section::before,
 :root[data-skin="fjord"] .branches-section::before,
 :root[data-skin="fjord"] .graph-pane::before,
+:root[data-skin="fjord"] .mail-workspace > .mail-panel::before,
 :root[data-skin="fjord"] .details-pane::before,
 :root[data-skin="fjord"] .files-pane::before,
 :root[data-skin="fjord"] .diff-pane::before {
@@ -105,7 +108,7 @@
 
 /* ---------- тулбар: парящая полоса ---------- */
 :root[data-skin="fjord"] .toolbar {
-  z-index: 3;
+  z-index: 20; /* выпадающее меню выше разделителей панелей */
   flex-shrink: 0;
   height: var(--toolbar-height);
   margin: 12px var(--fj-pad-x) 0;
@@ -361,6 +364,11 @@
   :root[data-skin="fjord"] .toolbar .toolbar-btn-action > span:not(.fetch-caret) {
     display: none;
   }
+}
+
+/* У почты один переключатель ящика в левой части панели. */
+:root[data-skin="fjord"] .mail-toolbar {
+  --fj-tb-skew: 150px;
 }
 
 /* ---------- строка состояния: лежит прямо на тумане ---------- */

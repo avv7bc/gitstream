@@ -54,16 +54,16 @@ watch(() => JSON.stringify([repoPath.value, letter.value?.git ?? null]), async (
 
 <template>
   <div class="mail-panel mail-context">
-    <div class="mail-head"><span class="mail-head-title mail-grow">{{ t.context }}</span><button class="mail-btn ghost icon small" :title="t.hideContext" :aria-label="t.hideContext" @click="prefs.context = false"><MailIcon name="right" /></button></div>
+    <div class="panel-title-bar"><span class="panel-title mail-grow">{{ t.context }}</span><button class="toolbar-btn icon-only small" :title="t.hideContext" :aria-label="t.hideContext" @click="prefs.context = false"><MailIcon name="right" /></button></div>
     <div v-if="!person" class="mail-empty"><span>{{ t.contextEmpty }}</span></div>
     <div v-else class="mail-scroll mail-context-body">
-      <div class="mail-line mail-person"><MailAvatar :person="person" :size="36" /><div class="mail-item-main"><b class="mail-ell">{{ person.name || person.email }}</b><div v-if="person.name" class="mail-dim mail-ell" :title="person.email">{{ person.email }}</div></div></div>
+      <div class="mail-line mail-person"><MailAvatar :person="person" :size="28" /><div class="mail-item-main"><b class="mail-ell">{{ person.name || person.email }}</b><div v-if="person.name" class="mail-dim mail-ell" :title="person.email">{{ person.email }}</div></div></div>
       <template v-if="letter?.git">
         <h3>{{ t.repository }}</h3>
         <div class="mail-line"><MailIcon name="repo" /><b class="mail-ell" :title="letter.git.slug">{{ letter.git.slug }}</b><MailGitChip v-if="letter.git.pr || letter.git.issue || letter.git.tag || letter.git.sha" :git="letter.git" /></div>
         <template v-if="repoPath">
           <button v-for="c in commits" :key="c.oid" class="mail-commit" :class="{ on: c.oid === found?.oid }" @click="emit('repo', letter)"><i /><span class="mail-item-main"><span class="mail-ell">{{ c.message.split("\n", 1)[0] }}</span><span class="mail-dim mail-mono mail-ell">{{ c.short_oid }} {{ c.author }}</span></span></button>
-          <button class="mail-btn mail-wide" @click="emit('repo', letter)"><MailIcon name="branch" />{{ t.openInRepo }}</button>
+          <button class="btn btn-secondary mail-wide" @click="emit('repo', letter)"><MailIcon name="branch" />{{ t.openInRepo }}</button>
         </template>
         <div v-else class="mail-dim">{{ t.repoNotAdded }}</div>
       </template>

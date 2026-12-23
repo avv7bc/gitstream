@@ -66,8 +66,8 @@ defineExpose({
 
 <template>
   <div class="mail-panel mail-feed">
-    <div class="mail-head">
-      <span class="mail-head-title">{{ t.feed }}</span><span class="mail-dim mail-ell">{{ folderName }}</span><span class="mail-grow" />
+    <div class="panel-title-bar">
+      <span class="panel-title">{{ t.feed }}</span><span class="mail-dim mail-ell" :title="folderName">{{ folderName }}</span><span class="mail-grow" />
       <span class="mail-seg">
         <button :class="{ on: prefs.density === 'cozy' }" :aria-pressed="prefs.density === 'cozy'" @click="prefs.density = 'cozy'">{{ t.cozy }}</button>
         <button :class="{ on: prefs.density === 'compact' }" :aria-pressed="prefs.density === 'compact'" @click="prefs.density = 'compact'">{{ t.compact }}</button>
@@ -75,19 +75,19 @@ defineExpose({
     </div>
     <div class="mail-feed-tools">
       <label class="mail-search" :title="t.searchHint">
-        <MailIcon name="search" /><input ref="searchEl" v-model="query" class="mail-input" :placeholder="t.search" :aria-label="t.search" spellcheck="false" @keydown.esc.stop="query = ''; searchEl?.blur()">
-        <button v-if="query" class="mail-btn ghost icon small" :aria-label="t.clearSearch" @click="query = ''"><MailIcon name="x" :size="11" /></button>
+        <MailIcon name="search" /><input ref="searchEl" v-model="query" class="mail-search-input" :placeholder="t.search" :aria-label="t.search" spellcheck="false" @keydown.esc.stop="query = ''; searchEl?.blur()">
+        <button v-if="query" class="toolbar-btn icon-only small" :aria-label="t.clearSearch" @click="query = ''"><MailIcon name="x" :size="11" /></button>
       </label>
       <div v-if="accountFilter || smart.size" class="mail-active">
-        <button v-for="id in accountFilter ?? []" :key="id" :title="t.removeFilter" @click="toggleAccount(id)">{{ accountOf(id)?.name }}<MailIcon name="x" :size="10" /></button>
+        <button v-for="id in accountFilter ?? []" :key="id" :title="t.removeFilter" @click="toggleAccount(id)"><span class="mail-ell">{{ accountOf(id)?.name }}</span><MailIcon name="x" :size="10" /></button>
         <button v-for="s in smart" :key="s" :title="t.removeFilter" @click="toggleSmart(s)">{{ t.smart[s] }}<MailIcon name="x" :size="10" /></button>
       </div>
     </div>
     <div v-for="a in errors" :key="a.id" class="mail-warn" role="alert">
       <MailIcon name="alert" /><div class="mail-grow"><b>{{ a.name }}</b><div>{{ explain(syncErrors.get(a.id)!) }}</div></div>
       <button v-if="a.auth === 'google' && ['oauth', 'auth', 'googleConfig', 'googleAccount'].includes(syncErrors.get(a.id)!.kind)"
-        class="mail-btn small" :title="t.accountSettings" @click="settingsAccount = a.id">{{ t.google.login }}</button>
-      <button v-else class="mail-btn small" :title="syncErrors.get(a.id)!.message" @click="sync(a.id)">{{ t.retry }}</button>
+        class="btn btn-secondary small" :title="t.accountSettings" @click="settingsAccount = a.id">{{ t.google.login }}</button>
+      <button v-else class="btn btn-secondary small" :title="syncErrors.get(a.id)!.message" @click="sync(a.id)">{{ t.retry }}</button>
     </div>
     <div ref="listEl" class="mail-scroll" :class="prefs.density" @scroll.passive="onScroll">
       <template v-for="{ x, head } in rows" :key="x.key">
@@ -96,8 +96,8 @@ defineExpose({
           class="mail-item" :class="{ unread: x.unread, on: x.key === selectedThread?.key }" :aria-current="x.key === selectedThread?.key" role="button" tabindex="-1"
           @click="openThread(x)" @contextmenu.prevent.stop="emit('menu', $event, x)"
         >
-          <span class="mail-item-lane" :style="{ background: laneColor(x.account) }" :title="accountOf(x.account)?.name" />
-          <MailAvatar :person="other(x)" :size="prefs.density === 'compact' ? 22 : 32" />
+          <span v-if="(accountFilter?.size ?? accounts.length) > 1" class="mail-item-lane" :style="{ background: laneColor(x.account) }" :title="accountOf(x.account)?.name" />
+          <MailAvatar :person="other(x)" :size="prefs.density === 'compact' ? 21 : 26" />
           <div class="mail-item-main">
             <div class="mail-line"><span class="mail-who mail-ell">{{ names(x) }}</span><span v-if="x.messages.length > 1" class="mail-count">{{ x.messages.length }}</span><time class="mail-date">{{ shortDate(x.last.date, locale) }}</time></div>
             <div class="mail-subject mail-ell">{{ x.last.subject || t.noSubject }}</div>
@@ -107,16 +107,16 @@ defineExpose({
             </div>
           </div>
           <div class="mail-quick" @click.stop>
-            <button class="mail-btn ghost icon small" :title="x.starred ? t.unstar : t.star" :aria-label="x.starred ? t.unstar : t.star" @click="toggleStar(x)"><MailIcon name="star" :fill="x.starred" /></button>
-            <button class="mail-btn ghost icon small" :title="t.readUnread" :aria-label="t.readUnread" @click="toggleUnread(x)"><MailIcon :name="x.unread ? 'open' : 'mail'" /></button>
-            <button v-if="folder !== 'archive' && folder !== 'drafts'" class="mail-btn ghost icon small" :title="t.toArchive" :aria-label="t.toArchive" @click="archive(x)"><MailIcon name="archive" /></button>
-            <button v-if="folder !== 'trash'" class="mail-btn ghost icon small" :title="t.toTrash" :aria-label="t.toTrash" @click="trash(x)"><MailIcon name="trash" /></button>
+            <button class="toolbar-btn icon-only small" :title="x.starred ? t.unstar : t.star" :aria-label="x.starred ? t.unstar : t.star" @click="toggleStar(x)"><MailIcon name="star" :fill="x.starred" /></button>
+            <button class="toolbar-btn icon-only small" :title="t.readUnread" :aria-label="t.readUnread" @click="toggleUnread(x)"><MailIcon :name="x.unread ? 'open' : 'mail'" /></button>
+            <button v-if="folder !== 'archive' && folder !== 'drafts'" class="toolbar-btn icon-only small" :title="t.toArchive" :aria-label="t.toArchive" @click="archive(x)"><MailIcon name="archive" /></button>
+            <button v-if="folder !== 'trash'" class="toolbar-btn icon-only small" :title="t.toTrash" :aria-label="t.toTrash" @click="trash(x)"><MailIcon name="trash" /></button>
           </div>
         </div>
       </template>
       <div v-if="!rows.length" class="mail-empty">
         <template v-if="loading && !hasFilters"><span class="mail-spin" /><b>{{ t.loadingLetters }}</b><span>{{ t.loadingLettersText }}</span></template>
-        <template v-else-if="query || smart.size"><MailIcon name="search" :size="20" /><b>{{ t.nothingFound }}</b><span>{{ t.nothingFoundText }}</span><button class="mail-btn" @click="resetFilters">{{ t.reset }}</button></template>
+        <template v-else-if="query || smart.size"><MailIcon name="search" :size="20" /><b>{{ t.nothingFound }}</b><span>{{ t.nothingFoundText }}</span><button class="btn btn-secondary" @click="resetFilters">{{ t.reset }}</button></template>
         <template v-else-if="loading"><span class="mail-spin" /><b>{{ t.loadingLetters }}</b><span>{{ t.loadingLettersText }}</span></template>
         <template v-else><MailIcon name="inbox" :size="20" /><b>{{ t.emptyFolder }}</b><span>{{ t.emptyFolderText }}</span></template>
       </div>

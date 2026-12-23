@@ -55,18 +55,18 @@ function cloud() {
   <div class="google-signin">
     <div v-if="waiting" class="mail-line" role="status">
       <span class="mail-spin" /><span class="mail-grow">{{ t.wait }}</span>
-      <button type="button" class="mail-btn" @click="cancel">{{ i18n.mail.cancel }}</button>
+      <button type="button" class="btn btn-secondary" @click="cancel">{{ i18n.mail.cancel }}</button>
     </div>
     <template v-else-if="configure">
       <div class="mail-note">{{ t.config }}</div>
       <div class="mail-line">
-        <button type="button" class="mail-btn primary" :disabled="disabled" @click="login(true)">{{ t.import }}</button>
+        <button type="button" class="btn btn-primary" :disabled="disabled" @click="login(true)">{{ t.import }}</button>
         <button type="button" class="mail-link" @click="cloud">Google Cloud <MailIcon name="external" :size="12" /></button>
       </div>
     </template>
     <template v-else>
       <p v-if="!email" class="mail-dim">{{ t.hint }}</p>
-      <button type="button" data-autofocus class="mail-btn google-login" :disabled="disabled" @click="login()">
+      <button type="button" data-autofocus class="btn btn-secondary google-login" :disabled="disabled" @click="login()">
         <b>G</b>{{ t.login }}<MailIcon name="external" :size="13" />
       </button>
     </template>

@@ -15,6 +15,7 @@ import StashSaveDialog from "@/components/dialogs/StashSaveDialog.vue";
 import CreateBranchDialog from "@/components/dialogs/CreateBranchDialog.vue";
 import RemoteDialog from "@/components/dialogs/RemoteDialog.vue";
 import SetUpstreamDialog from "@/components/dialogs/SetUpstreamDialog.vue";
+import SidebarChevron from "@/components/SidebarChevron.vue";
 import RefIcon from "@/components/RefIcon.vue";
 import WorktreeBadge from "@/components/WorktreeBadge.vue";
 import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, StashPreviewMode, RemoteInfo, TagSyncState } from "@/types";
@@ -997,7 +998,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
 </script>
 
 <template>
-  <div class="branch-panel" @contextmenu.prevent>
+  <div class="branch-panel sidebar-tree" @contextmenu.prevent>
     <div class="panel-title-bar">
       <span class="panel-title">{{ i18n.branches.title }}</span>
       <input
@@ -1012,13 +1013,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
       <!-- Local Branches -->
       <div class="section">
         <div class="section-header" @click="toggleSection('local')">
-          <svg
-            class="chevron"
-            :class="{ expanded: expandedSections.local }"
-            width="12" height="12" viewBox="0 0 12 12"
-          >
-            <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-          </svg>
+          <SidebarChevron :expanded="expandedSections.local" />
           <span class="section-title">{{ i18n.branches.localBranches }}</span>
           <span class="section-count">{{ localBranches.length }}</span>
           <button
@@ -1031,7 +1026,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
           <div
             v-for="branch in localBranches"
             :key="branch.name"
-            class="branch-item"
+            class="sidebar-item branch-item"
             :class="{ current: branch.is_current, selected: selectedKeys.has(`local:${branch.name}`) }"
             v-tooltip="branchTooltip(branch)"
             @mousedown="selectItem(`local:${branch.name}`, $event)"
@@ -1060,15 +1055,12 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
       <div v-if="worktreeBranches.length" class="section worktrees-section">
         <button type="button" class="section-header worktrees-header" :aria-expanded="expandedSections.worktrees"
           @click="toggleSection('worktrees')">
-          <svg class="chevron" :class="{ expanded: expandedSections.worktrees }" width="12" height="12"
-            viewBox="0 0 12 12" aria-hidden="true">
-            <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5" />
-          </svg>
+          <SidebarChevron :expanded="expandedSections.worktrees" />
           <span class="section-title">{{ i18n.branches.worktrees }}</span>
           <span class="section-count">{{ worktreeBranches.length }}</span>
         </button>
         <div v-if="expandedSections.worktrees" class="section-items">
-          <button v-for="branch in worktreeBranches" :key="branch.name" type="button" class="branch-item worktree-row"
+          <button v-for="branch in worktreeBranches" :key="branch.name" type="button" class="sidebar-item branch-item worktree-row"
             :aria-current="branch.is_current ? 'true' : undefined"
             :disabled="branch.is_current || branch.worktree?.dirty === null || openingWorktree"
             :title="branch.worktree?.path" @click="openBranchWorktree(branch, false)">
@@ -1084,13 +1076,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
       <!-- Remote Branches -->
       <div class="section">
         <div class="section-header" @click="toggleSection('remote')">
-          <svg
-            class="chevron"
-            :class="{ expanded: expandedSections.remote }"
-            width="12" height="12" viewBox="0 0 12 12"
-          >
-            <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-          </svg>
+          <SidebarChevron :expanded="expandedSections.remote" />
           <span class="section-title">{{ i18n.branches.remoteBranches }}</span>
           <span class="section-count">{{ remoteBranches.length }}</span>
         </div>
@@ -1098,7 +1084,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
           <div
             v-for="branch in remoteBranches"
             :key="branch.name"
-            class="branch-item"
+            class="sidebar-item branch-item"
             :class="{ selected: selectedKeys.has(`remote:${branch.name}`) }"
             v-tooltip="branchTooltip(branch)"
             @mousedown="selectItem(`remote:${branch.name}`, $event)"
@@ -1114,13 +1100,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
       <!-- Remotes (управление) -->
       <div class="section">
         <div class="section-header" @click="toggleSection('remotes')">
-          <svg
-            class="chevron"
-            :class="{ expanded: expandedSections.remotes }"
-            width="12" height="12" viewBox="0 0 12 12"
-          >
-            <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-          </svg>
+          <SidebarChevron :expanded="expandedSections.remotes" />
           <span class="section-title">{{ i18n.branches.remotes }}</span>
           <span class="section-count">{{ filteredRemotes.length }}</span>
           <button
@@ -1144,7 +1124,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
           <div
             v-for="remote in filteredRemotes"
             :key="remote.name"
-            class="branch-item remote-mgmt-item"
+            class="sidebar-item branch-item remote-mgmt-item"
             v-tooltip="`${remote.name}\n${remote.url}`"
             @contextmenu="onRemoteMgmtContextMenu($event, remote)"
           >
@@ -1158,13 +1138,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
       <!-- Tags -->
       <div class="section">
         <div class="section-header" @click="toggleSection('tags')">
-          <svg
-            class="chevron"
-            :class="{ expanded: expandedSections.tags }"
-            width="12" height="12" viewBox="0 0 12 12"
-          >
-            <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-          </svg>
+          <SidebarChevron :expanded="expandedSections.tags" />
           <span class="section-title">{{ i18n.branches.tags }}</span>
           <span class="section-count">{{ filteredTags.length }}</span>
           <button
@@ -1189,7 +1163,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
           <div
             v-for="tag in filteredTags"
             :key="tag.name"
-            class="branch-item"
+            class="sidebar-item branch-item"
             :class="{ selected: selectedKeys.has(`tag:${tag.name}`) }"
             @mousedown="selectItem(`tag:${tag.name}`, $event)"
             @contextmenu="onTagContextMenu($event, tag)"
@@ -1209,13 +1183,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
       <!-- Stashes -->
       <div class="section">
         <div class="section-header" @click="toggleSection('stashes')">
-          <svg
-            class="chevron"
-            :class="{ expanded: expandedSections.stashes }"
-            width="12" height="12" viewBox="0 0 12 12"
-          >
-            <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
-          </svg>
+          <SidebarChevron :expanded="expandedSections.stashes" />
           <span class="section-title">{{ i18n.branches.stashes }}</span>
           <span class="section-count">{{ filteredStashes.length }}</span>
           <button
@@ -1228,7 +1196,7 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
           <div
             v-for="stash in filteredStashes"
             :key="stash.index"
-            class="branch-item stash-item"
+            class="sidebar-item branch-item stash-item"
             :class="{ selected: selectedKeys.has(`stash:${stash.index}`) }"
             @mousedown="selectItem(`stash:${stash.index}`, $event)"
             @click.exact="openStashPreview(stash)"
@@ -1615,16 +1583,6 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
 .worktree-delete-path {
   white-space: pre-wrap;
 }
-.panel-title-bar {
-  display: flex;
-  align-items: center;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--bg-tertiary);
-  border-bottom: 1px solid var(--border-subtle);
-  user-select: none;
-  flex-shrink: 0;
-}
 .branch-panel {
   display: flex;
   flex-direction: column;
@@ -1639,49 +1597,8 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
   border-color: var(--border);
 }
 
-.sections {
-  flex: 1;
-  overflow-y: auto;
-  padding: 4px 0;
-}
-
-.section {
-  margin-bottom: 2px;
-}
-
-.section-header {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  cursor: pointer;
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  user-select: none;
-}
-.section-header:hover {
-  background: var(--bg-hover);
-}
-
-.chevron {
-  transition: transform 0.15s;
-  flex-shrink: 0;
-}
-.chevron.expanded {
-  transform: rotate(90deg);
-}
-
 .section-title {
   flex: 1;
-}
-
-.section-count {
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 400;
 }
 
 .section-action {
@@ -1703,28 +1620,6 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
   color: var(--text-primary);
 }
 
-.section-items {
-  padding: 2px 0;
-}
-
-.branch-item {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 3px 8px 3px 24px;
-  cursor: pointer;
-  font-size: var(--font-size-sm);
-  color: var(--text-secondary);
-  user-select: none;
-}
-.branch-item:hover {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-.branch-item.selected {
-  background: var(--bg-surface);
-  color: var(--text-primary);
-}
 .branch-item.current {
   color: var(--accent);
   font-weight: 600;
@@ -1866,62 +1761,6 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
   color: var(--text-muted);
 }
 
-.ctx-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 999;
-}
-.ctx-menu {
-  position: fixed;
-  z-index: 1000;
-  min-width: 160px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  padding: 4px 0;
-}
-.ctx-item {
-  display: block;
-  width: 100%;
-  padding: 6px 12px;
-  text-align: left;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  background: none;
-  border: none;
-  cursor: pointer;
-}
-.ctx-item:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-.ctx-item:disabled {
-  color: var(--text-muted);
-  cursor: default;
-}
-.ctx-danger {
-  color: var(--red);
-}
-.ctx-danger:hover:not(:disabled) {
-  background: rgba(243, 139, 168, 0.1);
-}
-.ctx-separator {
-  height: 0;
-  border-top: 1px solid var(--border);
-  margin: 0;
-}
-.ctx-item--keyed {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-}
-.ctx-hotkey {
-  font-size: var(--font-size-xs, 11px);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-
 .section-add-btn {
   margin-left: auto;
   width: 16px;
@@ -1949,3 +1788,5 @@ const stashCtxHeader = computed(() => (ctxStash.value ? `stash@{${ctxStash.value
   margin-left: 0;
 }
 </style>
+
+<style scoped src="@/styles/context-menu.css"></style>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
+import ToolbarSettingsButton from "./ToolbarSettingsButton.vue";
+import ToolbarRefreshIcon from "./ToolbarRefreshIcon.vue";
 import { useFiles } from "@/composables/useFiles";
 import { useRepo } from "@/composables/useRepo";
 import { useBranches } from "@/composables/useBranches";
@@ -30,7 +32,7 @@ const { files, selectedFile, stageFiles, unstageFiles } = useFiles();
 const { repoInfo, repoPath } = useRepo();
 const { branches } = useBranches();
 
-// Бренд и счётчики на Pull/Push — опциональные элементы: в scoped-стилях
+// Бренд и счётчики на Pull/Push — опциональные элементы: в toolbar.css
 // скрыты, скины включают их сами (см. src/styles/skins/README.md).
 const repoName = computed(() => {
   const p = repoPath.value ?? repoInfo.value?.path ?? "";
@@ -130,7 +132,7 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 </script>
 
 <template>
-  <div class="toolbar">
+  <div class="toolbar git-toolbar">
     <!-- Бренд: скрыт в Default, скины включают и оформляют его.
          .toolbar-brand-repo (имя репозитория + текущая ветка) скрыт и внутри
          бренда — скин сам решает, что показать: «GitStream» или репозиторий. -->
@@ -301,10 +303,7 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
     <div class="toolbar-group-center">
       <div class="menu-button-wrapper" ref="fetchWrapper">
         <button class="toolbar-btn-action action-green fetch-split" @click="$emit('fetch')" :title="i18n.toolbar.fetch">
-          <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-            <path d="M13 8a5 5 0 1 1-1.46-3.54"/>
-            <path d="M13 2.5V5h-2.5"/>
-          </svg>
+          <ToolbarRefreshIcon />
           <span>{{ i18n.toolbar.fetch }}</span>
           <span class="fetch-caret" :class="{ open: showFetchMenu }" @click.stop="toggleFetchMenu">
             <svg width="10" height="10" viewBox="0 0 10 10" fill="currentColor" style="opacity:0.6">
@@ -352,58 +351,12 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
           <rect x="11" y="2" width="3" height="12" rx="0.5"/>
         </svg>
       </button>
-      <button class="toolbar-btn icon-only" @click="$emit('settings')" title="Settings">
-        <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
-          <line x1="2" y1="4" x2="7.5" y2="4"/>
-          <line x1="12.5" y1="4" x2="14" y2="4"/>
-          <circle cx="10" cy="4" r="2.5" fill="currentColor" stroke="none"/>
-          <line x1="2" y1="8" x2="3.5" y2="8"/>
-          <line x1="8.5" y1="8" x2="14" y2="8"/>
-          <circle cx="6" cy="8" r="2.5" fill="currentColor" stroke="none"/>
-          <line x1="2" y1="12" x2="7.5" y2="12"/>
-          <line x1="12.5" y1="12" x2="14" y2="12"/>
-          <circle cx="10" cy="12" r="2.5" fill="currentColor" stroke="none"/>
-        </svg>
-      </button>
+      <ToolbarSettingsButton @click="$emit('settings')" />
     </div>
   </div>
 </template>
 
 <style scoped>
-.toolbar-brand {
-  display: none;
-  align-items: center;
-  gap: 8px;
-  flex-shrink: 0;
-  user-select: none;
-}
-/* Опциональные элементы: скрыты, скины включают их сами. */
-.toolbar-brand-repo,
-.toolbar-count {
-  display: none;
-}
-
-.toolbar {
-  display: flex;
-  align-items: center;
-  height: var(--toolbar-height);
-  padding: 0 8px;
-  background: var(--bg-secondary);
-  border-bottom: 1px solid var(--border-subtle);
-  gap: 2px;
-  user-select: none;
-  position: relative;
-}
-
-.toolbar-group-center {
-  position: absolute;
-  left: 50%;
-  transform: translateX(calc(-50% - 24px));
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
 .toolbar-btn-action.fetch-split {
   position: relative;
   justify-content: flex-start;
@@ -421,200 +374,5 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 }
 .fetch-caret:hover {
   background: var(--bg-hover, rgba(255, 255, 255, 0.08));
-}
-
-.toolbar-btn-action[data-shortcut] {
-  position: relative;
-}
-.toolbar-btn-action[data-shortcut]::after {
-  content: attr(data-shortcut);
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--bg-tooltip, #1e1e2e);
-  color: var(--text-muted, var(--text-secondary));
-  font-size: 10px;
-  white-space: nowrap;
-  padding: 2px 6px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border-subtle);
-  pointer-events: none;
-  opacity: 0;
-  transition: opacity 0.15s;
-  z-index: 200;
-}
-.toolbar-btn-action[data-shortcut]:hover::after {
-  opacity: 1;
-}
-
-.toolbar-btn-action {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  min-width: 83px;
-  padding: 3px 10px;
-  border-radius: var(--radius);
-  border: 1px solid var(--border);
-  background: var(--bg-primary, var(--bg-secondary));
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s, border-color 0.15s;
-}
-.toolbar-btn-action:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-  border-color: var(--border-hover, var(--border));
-}
-.toolbar-btn-action:active:not(:disabled) {
-  background: var(--bg-active);
-}
-.toolbar-btn-action:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-/* Pull/Fetch — зеленоватые (входящие), Push — красноватый (исходящий).
-   Цвет приглушён подмешиванием базового текста, чтобы вписываться во все
-   темы; полная насыщенность проявляется только на hover. */
-.toolbar-btn-action.action-green {
-  color: color-mix(in srgb, var(--green) 50%, var(--text-secondary));
-  border-color: color-mix(in srgb, var(--green) 22%, var(--border));
-}
-.toolbar-btn-action.action-green:hover:not(:disabled) {
-  color: color-mix(in srgb, var(--green) 75%, var(--text-primary));
-  background: color-mix(in srgb, var(--green) 9%, transparent);
-  border-color: color-mix(in srgb, var(--green) 45%, var(--border));
-}
-.toolbar-btn-action.action-red {
-  color: color-mix(in srgb, var(--red) 50%, var(--text-secondary));
-  border-color: color-mix(in srgb, var(--red) 22%, var(--border));
-}
-.toolbar-btn-action.action-red:hover:not(:disabled) {
-  color: color-mix(in srgb, var(--red) 75%, var(--text-primary));
-  background: color-mix(in srgb, var(--red) 9%, transparent);
-  border-color: color-mix(in srgb, var(--red) 45%, var(--border));
-}
-
-.toolbar-group {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
-
-.toolbar-btn {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 8px;
-  border-radius: var(--radius);
-  color: var(--text-secondary);
-  font-size: var(--font-size-sm);
-  transition: background 0.15s, color 0.15s;
-}
-.toolbar-btn:hover:not(:disabled) {
-  background: var(--bg-hover);
-  color: var(--text-primary);
-}
-.toolbar-btn:active:not(:disabled) {
-  background: var(--bg-active);
-}
-.toolbar-btn:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-.toolbar-btn.icon-only {
-  padding: 6px;
-  color: var(--text-primary);
-  opacity: 0.7;
-}
-.toolbar-btn.icon-only:hover:not(:disabled) {
-  opacity: 1;
-}
-
-.toolbar-separator {
-  width: 1px;
-  height: 20px;
-  background: var(--border-subtle);
-  margin: 0 4px;
-}
-
-.toolbar-spacer {
-  flex: 1;
-}
-
-/* Menu button wrapper and dropdown */
-.menu-button-wrapper {
-  position: relative;
-}
-
-.menu-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 99;
-}
-
-.dropdown-menu {
-  position: absolute;
-  top: calc(100% + 4px);
-  left: 0;
-  min-width: 160px;
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-lg);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
-  padding: 4px 0;
-  z-index: 100;
-}
-
-.dropdown-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 6px 12px;
-  text-align: left;
-  font-size: var(--font-size-sm);
-  color: var(--text-primary);
-  background: none;
-  border: none;
-  cursor: pointer;
-  transition: background 0.15s;
-}
-
-.dropdown-shortcut {
-  margin-left: auto;
-  padding-left: 16px;
-  font-size: 11px;
-  color: var(--text-muted, var(--text-secondary));
-  opacity: 0.6;
-  white-space: nowrap;
-}
-
-.dropdown-item:hover:not(:disabled) {
-  background: var(--bg-hover);
-}
-
-.dropdown-item:disabled {
-  opacity: 0.35;
-  cursor: not-allowed;
-}
-
-.dropdown-separator {
-  height: 1px;
-  background: var(--border-subtle);
-  margin: 4px 0;
-}
-@media (max-width: 1260px) {
-  .toolbar-group-center { position: static; transform: none; }
-}
-@media (max-width: 800px) {
-  :root[data-skin="default"] .toolbar-btn:not(.icon-only) > span { display: none; }
-}
-@media (max-width: 620px) {
-  .toolbar-btn-action { min-width: 0; }
-  .toolbar-btn-action > span:not(.fetch-caret):not(.toolbar-count) { display: none; }
 }
 </style>

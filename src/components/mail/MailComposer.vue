@@ -202,22 +202,22 @@ onBeforeUnmount(() => {
     <div v-for="k in fields" :key="k" class="mail-field">
       <span class="mail-label">{{ label(k) }}</span>
       <div class="mail-chips" @click.self="inputs[k]?.focus()">
-        <span v-for="(p, i) in f[k]" :key="p.email + i" class="mail-pchip" :class="{ bad: !validEmail(p.email) }" :title="p.email">{{ p.name || p.email }}<button :aria-label="t.removePerson.replace('{name}', p.name || p.email)" @click="f[k].splice(i, 1); edited = true"><MailIcon name="x" :size="10" /></button></span>
+        <span v-for="(p, i) in f[k]" :key="p.email + i" class="mail-pchip" :class="{ bad: !validEmail(p.email) }" :title="p.email"><span class="mail-ell">{{ p.name || p.email }}</span><button :aria-label="t.removePerson.replace('{name}', p.name || p.email)" @click="f[k].splice(i, 1); edited = true"><MailIcon name="x" :size="10" /></button></span>
         <span class="mail-ac">
           <input :ref="(e) => setInput(k, e)" v-model="typed[k]" :aria-label="label(k)" :placeholder="f[k].length ? '' : t.personHint" spellcheck="false" autocomplete="off" @focus="active = k; pick = 0" @blur="onBlur(k)" @keydown="onKey($event, k)">
           <span v-if="active === k && hints.length" class="mail-hints" role="listbox"><button v-for="(p, i) in hints" :key="p.email" role="option" :aria-selected="i === pick" :class="{ on: i === pick }" @mousedown.prevent="add(k, [p])"><b class="mail-ell">{{ p.name || p.email }}</b><span class="mail-dim mail-ell">{{ p.email }}</span></button></span>
         </span>
       </div>
-      <button v-if="k === 'to' && !showCc" class="mail-btn ghost small" @click="showCc = true">{{ t.cc }}</button>
+      <button v-if="k === 'to' && !showCc" class="toolbar-btn small" @click="showCc = true">{{ t.cc }}</button>
     </div>
     <div class="mail-field"><span class="mail-label">{{ t.subject }}</span><input v-model="f.subject" class="mail-subject-input" :aria-label="t.subject" @input="edited = true"></div>
     <div class="mail-format">
-      <button class="mail-btn ghost icon small" :title="t.bold" :aria-label="t.bold" @mousedown.prevent @click="format('bold')"><b>B</b></button>
-      <button class="mail-btn ghost icon small" :title="t.italic" :aria-label="t.italic" @mousedown.prevent @click="format('italic')"><i>I</i></button>
-      <button class="mail-btn ghost icon small" :title="t.list" :aria-label="t.list" @mousedown.prevent @click="format('insertUnorderedList')"><MailIcon name="list" /></button>
+      <button class="toolbar-btn icon-only small" :title="t.bold" :aria-label="t.bold" @mousedown.prevent @click="format('bold')"><b>B</b></button>
+      <button class="toolbar-btn icon-only small" :title="t.italic" :aria-label="t.italic" @mousedown.prevent @click="format('italic')"><i>I</i></button>
+      <button class="toolbar-btn icon-only small" :title="t.list" :aria-label="t.list" @mousedown.prevent @click="format('insertUnorderedList')"><MailIcon name="list" /></button>
       <span class="mail-sep" />
       <span class="mail-attach">
-        <button class="mail-btn ghost small" :aria-expanded="attachMenu" @click="toggleAttach"><MailIcon name="clip" />{{ t.attach }}</button>
+        <button class="toolbar-btn small" :title="t.attach" :aria-label="t.attach" :aria-expanded="attachMenu" @click="toggleAttach"><MailIcon name="clip" /><span>{{ t.attach }}</span></button>
         <span v-if="attachMenu" class="mail-hints wide" @mouseleave="attachMenu = false">
           <button @click="attachFiles"><b>{{ t.attachFile }}</b></button>
           <template v-for="r in commits" :key="r.path"><span class="mail-hints-head">{{ t.attachCommit.replace("{name}", r.repo) }}</span><button v-for="c in r.list" :key="c.oid" @click="attachCommit(r.path, c)"><span class="mail-mono">{{ c.short_oid }}</span><span class="mail-ell">{{ c.message.split("\n", 1)[0] }}</span></button></template>
@@ -226,13 +226,13 @@ onBeforeUnmount(() => {
     </div>
     <div ref="textEl" class="mail-editor" contenteditable="true" role="textbox" aria-multiline="true" :aria-label="t.text" @input="edited = true" @paste="onPaste" />
     <details v-if="draft.quote" class="mail-quoted"><summary>{{ t.quoteOf }}</summary><MailHtml :html="draft.quote" paper /></details>
-    <div v-if="f.files.length" class="mail-files"><span v-for="(p, i) in f.files" :key="p" class="mail-pchip" :title="p"><MailIcon :name="/\.(patch|diff)$/.test(p) ? 'patch' : 'clip'" :size="12" />{{ base(p) }}<button :aria-label="t.removeFile" @click="f.files.splice(i, 1); edited = true"><MailIcon name="x" :size="10" /></button></span></div>
+    <div v-if="f.files.length" class="mail-files"><span v-for="(p, i) in f.files" :key="p" class="mail-pchip" :title="p"><MailIcon :name="/\.(patch|diff)$/.test(p) ? 'patch' : 'clip'" :size="12" /><span class="mail-ell">{{ base(p) }}</span><button :aria-label="t.removeFile" @click="f.files.splice(i, 1); edited = true"><MailIcon name="x" :size="10" /></button></span></div>
     <div v-if="error" class="mail-note bad" role="alert"><MailIcon name="alert" /><div class="mail-grow">{{ error }}<div v-if="detail" class="mail-dim">{{ detail }}</div></div></div>
-    <div class="mail-composer-foot">
-      <button class="mail-btn primary" :disabled="busy" title="Ctrl+Enter" @click="doSend"><span v-if="busy" class="mail-spin" /><MailIcon v-else name="sent" />{{ busy ? t.sending : t.send }}</button>
-      <button class="mail-btn ghost" :disabled="busy" :title="t.closeSaves" @click="leave">{{ t.saveDraft }}</button>
+    <div class="dialog-footer mail-composer-foot">
+      <button class="toolbar-btn icon-only" :disabled="busy" :title="t.discard" :aria-label="t.discard" @click="closed = true; discardCompose(draft)"><MailIcon name="trash" /></button>
       <span class="mail-grow mail-dim mail-mono mail-ell">{{ accountOf(f.account)?.smtp.host }}</span>
-      <button class="mail-btn ghost icon" :disabled="busy" :title="t.discard" :aria-label="t.discard" @click="closed = true; discardCompose(draft)"><MailIcon name="trash" /></button>
+      <button class="btn btn-secondary" :disabled="busy" :title="t.closeSaves" @click="leave">{{ t.saveDraft }}</button>
+      <button class="btn btn-primary" :disabled="busy" title="Ctrl+Enter" @click="doSend"><span v-if="busy" class="mail-spin" /><MailIcon v-else name="sent" />{{ busy ? t.sending : t.send }}</button>
     </div>
   </section>
 </template>

@@ -131,7 +131,12 @@
   background: var(--gr-solid);
   flex-shrink: 0;
 }
-:root[data-skin="graphite"] .toolbar .toolbar-brand-mark::after {
+:root[data-skin="graphite"] .toolbar .mail-brand .toolbar-brand-mark {
+  display: grid;
+  place-items: center;
+  color: var(--gr-on-solid);
+}
+:root[data-skin="graphite"] .git-toolbar .toolbar-brand-mark::after {
   content: "";
   position: absolute;
   inset: 4px;

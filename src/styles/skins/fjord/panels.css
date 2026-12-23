@@ -66,10 +66,10 @@
 :root[data-skin="fjord"] .repos-panel .tree-node.active .node-name {
   font-weight: 700;
 }
-:root[data-skin="fjord"] .repos-panel .repo-node .node-name {
+:root[data-skin="fjord"] .repos-panel .source-node .node-name {
   color: var(--text-secondary);
 }
-:root[data-skin="fjord"] .repos-panel .repo-node:hover .node-name,
+:root[data-skin="fjord"] .repos-panel .source-node:hover .node-name,
 :root[data-skin="fjord"] .repos-panel .tree-node.active .node-name {
   color: var(--text-primary);
 }
@@ -132,13 +132,13 @@
   width: auto;
   min-width: 64px;
 }
-:root[data-skin="fjord"] .branch-panel .sections {
+:root[data-skin="fjord"] .sidebar-tree .sections {
   padding: 0 8px 8px;
 }
-:root[data-skin="fjord"] .branch-panel .section {
+:root[data-skin="fjord"] .sidebar-tree .section {
   margin-bottom: 4px;
 }
-:root[data-skin="fjord"] .branch-panel .section-header {
+:root[data-skin="fjord"] .sidebar-tree .section-header {
   gap: 6px;
   height: 30px;
   padding: 0 8px;
@@ -148,11 +148,11 @@
   font-weight: 700;
   letter-spacing: 0.12em;
 }
-:root[data-skin="fjord"] .branch-panel .section-header:hover {
+:root[data-skin="fjord"] .sidebar-tree .section-header:hover {
   background: transparent;
   color: var(--text-secondary);
 }
-:root[data-skin="fjord"] .branch-panel .section-count {
+:root[data-skin="fjord"] .sidebar-tree .section-count {
   color: var(--text-muted);
   font-size: 11.5px;
   font-weight: 600;
@@ -184,10 +184,10 @@
 :root[data-skin="fjord"] .branch-panel .section-fetch-btn + .section-add-btn {
   margin-left: 4px;
 }
-:root[data-skin="fjord"] .branch-panel .section-items {
+:root[data-skin="fjord"] .sidebar-tree .section-items {
   padding: 0;
 }
-:root[data-skin="fjord"] .branch-panel .branch-item {
+:root[data-skin="fjord"] .sidebar-tree .sidebar-item {
   gap: 8px;
   min-height: 28px;
   padding: 4px 10px 4px 22px;
@@ -195,11 +195,11 @@
   color: var(--text-secondary);
   font-weight: 550;
 }
-:root[data-skin="fjord"] .branch-panel .branch-item:hover {
+:root[data-skin="fjord"] .sidebar-tree .sidebar-item:hover {
   background: var(--fj-glass-hi);
   color: var(--text-primary);
 }
-:root[data-skin="fjord"] .branch-panel .branch-item.selected {
+:root[data-skin="fjord"] .sidebar-tree .sidebar-item.selected {
   background: var(--fj-accent-2);
   color: var(--text-primary);
 }
