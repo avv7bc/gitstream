@@ -17,6 +17,9 @@ fn main() {
         return;
     }
 
+    #[cfg(target_os = "linux")]
+    desktop_entry::prepare_cinnamon_launcher();
+
     // Git-хуки (husky/lefthook → node) должны видеть тот же PATH, что и в
     // терминале, даже если приложение запущено из меню.
     shell_env::inherit_login_path();

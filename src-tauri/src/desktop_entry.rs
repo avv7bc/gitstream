@@ -13,6 +13,46 @@
 //! `Exec` указывает на текущий путь AppImage (`$APPIMAGE`), поэтому после
 //! переноса файла или скачивания новой версии ярлык обновляется.
 
+// Cinnamon 6.8 читает исходное окружение из /proc/<pid>/environ. Для
+// AppImage он пропускает даже точное совпадение StartupWMClass и предлагает
+// создать ярлык по имени бинарника внутри образа. Обычный unsetenv слишком
+// поздний, поэтому один раз запускаем тот же бинарник без APPIMAGE и сразу
+// возвращаем путь для Tauri, обновлений и запуска дочерних процессов.
+#[cfg(target_os = "linux")]
+pub fn prepare_cinnamon_launcher() {
+    use std::env;
+    use std::os::unix::process::CommandExt;
+
+    const SAVED_PATH: &str = "GITSTREAM_CINNAMON_APPIMAGE";
+    let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
+    if !desktop
+        .split(':')
+        .any(|d| d.eq_ignore_ascii_case("X-Cinnamon") || d.eq_ignore_ascii_case("Cinnamon"))
+    {
+        return;
+    }
+    let (Some(dir), Ok(exe)) = (env::var_os("APPDIR"), env::current_exe()) else {
+        return;
+    };
+    if dir.is_empty() || !exe.starts_with(&dir) {
+        return;
+    }
+    if let Some(path) = env::var_os("APPIMAGE").filter(|p| !p.is_empty()) {
+        let err = std::process::Command::new(exe)
+            .args(env::args_os().skip(1))
+            .env_remove("APPIMAGE")
+            .env(SAVED_PATH, path)
+            .exec();
+        eprintln!("Cinnamon desktop integration failed: {err}");
+    } else if let Some(path) = env::var_os(SAVED_PATH) {
+        // main() вызывает нас до создания потоков.
+        unsafe {
+            env::set_var("APPIMAGE", path);
+            env::remove_var(SAVED_PATH);
+        }
+    }
+}
+
 #[cfg(target_os = "linux")]
 pub fn integrate_appimage() {
     let Some(appimage) = std::env::var_os("APPIMAGE").filter(|p| !p.is_empty()) else {
