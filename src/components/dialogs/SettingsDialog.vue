@@ -77,7 +77,7 @@ const mailItems = computed(() => {
   const m = i18n.value.mail;
   const p = m.preferences;
   return [
-    { id: "mail-sync", label: p.sync, description: p.syncHint, keywords: [p.auto, p.interval, p.startup, p.background, p.days, m.notify] },
+    { id: "mail-sync", label: p.sync, description: p.syncHint, keywords: [p.auto, p.interval, p.startup, p.background, p.days, p.idle, p.cache, p.offline, p.attachments, p.full, m.notify] },
     { id: "mail-accounts", label: p.accounts, description: p.accountHint, keywords: [m.addAccount, "imap", "smtp"] },
     { id: "mail-reading", label: p.reading, description: "", keywords: [p.markRead, p.delay, p.threaded, p.format, p.plain, p.density, "html"] },
     { id: "mail-images", label: p.images, description: p.privacy, keywords: [m.showImages, p.exceptions] },

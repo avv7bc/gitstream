@@ -19,9 +19,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.resetModules();
   toast.mockReset();
-  invoke.mockReset().mockImplementation(async (cmd: string) => {
+  invoke.mockReset().mockImplementation(async (cmd: string, args) => {
     if (cmd === "mail_accounts") return [...accounts];
-    if (cmd === "mail_messages") return letters;
+    if (cmd === "mail_changes") return { revision: 1, updates: args.after === null ? letters : [], removed: [], synced: {} };
     if (cmd === "mail_sync") return [letters[0]];
   });
 });
@@ -125,4 +125,70 @@ it("limits manual refresh to the mailboxes included in a multi-account filter", 
   mail.toggleAccount("home");
   await mail.syncSelection();
   expect(calls("mail_sync")).toEqual(["work", "home"]);
+});
+
+it("applies only the changed physical copies and preserves the list on quiet checks", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  const first = mail.messages.value;
+  await mail.reload();
+  expect(mail.messages.value).toBe(first);
+  const sent = { ...letters[0], folder: "Sent", role: "sent", date: 3 };
+  invoke.mockResolvedValueOnce({ revision: 2, updates: [sent], removed: [], synced: { work: 42 } });
+  invoke.mockResolvedValueOnce({ revision: 3, updates: [{ ...letters[0], starred: true }], removed: [], synced: {} });
+  await Promise.all([mail.reload(), mail.reload()]);
+  expect(mail.messages.value).toHaveLength(3);
+  expect(mail.messages.value.map(m => m.starred)).toEqual([false, false, true]);
+  expect(mail.accountOf("work")?.synced_at).toBe(42);
+  invoke.mockResolvedValueOnce({ revision: 4, updates: [{ ...sent, uid: 30, folder: "Archive" }], removed: [["work", "Sent", 1]], synced: {} });
+  await mail.reload();
+  expect(mail.messages.value.map(m => m.uid)).toEqual([30, 2, 1]);
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === "mail_accounts")).toHaveLength(1);
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === "mail_changes").map(([, args]) => args.after)).toEqual([null, 1, 1, 2, 3]);
+});
+
+it("queues a targeted folder check during an inbox refresh and coalesces repeated opens", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.openAccount("work");
+  mail.prefs.value.intervals.work = { Projects: 15 };
+  const path = { account: "work", path: "Projects" };
+  const inbox = mail.sync("work");
+  mail.openFolder(path);
+  mail.openFolder(path);
+  await inbox;
+  await vi.advanceTimersByTimeAsync(0);
+  mail.openFolder(path);
+  const requests = invoke.mock.calls.filter(([cmd]) => cmd === "mail_sync").map(([, args]) => args);
+  expect(requests.map(r => r.folder)).toEqual([null, "Projects"]);
+  expect(requests[1].options).toMatchObject({ active: ["Projects"], full: false, intervals: { Projects: 15 } });
+  await mail.sync("work", "Projects", "full");
+  expect([...invoke.mock.calls].reverse().find(([cmd]) => cmd === "mail_sync")?.[1].options.full).toBe(true);
+});
+
+it("pauses IDLE for manual accounts and while Git background checks are disabled", async () => {
+  const { listen } = await import("@tauri-apps/api/event");
+  vi.mocked(listen).mockClear();
+  vi.stubGlobal("localStorage", {
+    getItem: () => JSON.stringify({ startup: false, background: false, idle: true, schedules: { home: { minutes: 0 } } }),
+    setItem: vi.fn(),
+  });
+  const mail = (await import("./useMail")).useMail();
+  await mail.start();
+  expect(calls("mail_idle")).toEqual([]);
+  mail.mailActive.value = true;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls("mail_idle")).toEqual(["work"]);
+  const receive = vi.mocked(listen).mock.calls.find(([event]) => event === "mail_idle")![1];
+  for (let i = 0; i < 3; i++) receive({ event: "mail_idle", payload: "work", id: 1 });
+  await vi.advanceTimersByTimeAsync(600);
+  expect(calls("mail_sync")).toEqual(["work"]);
+  mail.mailActive.value = false;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === "mail_idle").map(([, args]) => args.enabled)).toEqual([true, false]);
+  mail.prefs.value.background = true;
+  await vi.advanceTimersByTimeAsync(0);
+  mail.prefs.value.auto = false;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls("mail_idle")).toEqual(["work", "work", "work", "work"]);
 });

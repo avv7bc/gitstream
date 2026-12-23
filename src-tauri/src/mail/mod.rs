@@ -195,6 +195,57 @@ pub async fn mail_remove_account(state: State<'_, MailState>, id: String) -> Res
     Ok(())
 }
 
+// Плановый таймер работает независимо от IDLE, в том числе при разрывах.
+#[tauri::command]
+pub async fn mail_idle(app: AppHandle, state: State<'_, MailState>, account: String, enabled: bool) -> Res<()> {
+    let e = state.get()?;
+    if !enabled {
+        e.set_watcher(&account, None);
+        return Ok(());
+    }
+    e.account(&account)?;
+    let id = account.clone();
+    let task = tokio::spawn(async move {
+        let state = app.state::<MailState>();
+        let Ok(engine) = state.get() else { return };
+        let mut delay = 5;
+        let mut reconnecting = false;
+        loop {
+            if engine.account(&id).is_err() {
+                break;
+            }
+            let changed = || {
+                let _ = app.emit("mail_idle", &id);
+            };
+            let result = async {
+                unlock(engine, &id).await?;
+                engine
+                    .watch_inbox(
+                        &id,
+                        || {
+                            delay = 5;
+                            if reconnecting {
+                                changed();
+                            }
+                        },
+                        changed,
+                    )
+                    .await
+            }
+            .await;
+            // Нет IDLE в CAPABILITY — остаёмся на опросе.
+            if result.is_ok() {
+                break;
+            }
+            reconnecting = true;
+            tokio::time::sleep(std::time::Duration::from_secs(delay)).await;
+            delay = (delay * 2).min(300);
+        }
+    });
+    e.set_watcher(&account, Some(task));
+    Ok(())
+}
+
 #[derive(Serialize, Clone)]
 struct SyncProgress {
     account: String,
@@ -203,23 +254,29 @@ struct SyncProgress {
 }
 
 #[tauri::command]
-pub async fn mail_sync(app: AppHandle, state: State<'_, MailState>, account: String, folder: Option<String>) -> Res<Vec<Message>> {
+pub async fn mail_sync(app: AppHandle, state: State<'_, MailState>, account: String, folder: Option<String>, options: Option<SyncOptions>) -> Res<Vec<Message>> {
     let e = state.get()?;
     unlock(e, &account).await?;
-    e.sync(&account, folder.as_deref(), |done, total| {
+    e.sync_with(&account, folder.as_deref(), &options.unwrap_or_default(), |done, total| {
         let _ = app.emit("mail_sync", SyncProgress { account: account.clone(), done, total });
     })
     .await
 }
 
 #[tauri::command]
-pub async fn mail_messages(state: State<'_, MailState>) -> Res<Vec<Message>> {
-    state.get()?.messages()
+pub async fn mail_cache_limit(state: State<'_, MailState>, mb: u32) -> Res<()> {
+    state.get()?.set_cache_limit(mb)
+}
+
+#[tauri::command]
+pub async fn mail_changes(state: State<'_, MailState>, after: Option<i64>, revisit: Option<Vec<(String, String, u32)>>) -> Res<Changes> {
+    state.get()?.changes(after, revisit.as_deref().unwrap_or_default())
 }
 
 async fn raw(state: &MailState, account: &str, folder: &str, uid: u32) -> Res<Vec<u8>> {
     let e = state.get()?;
     // Кэшированные письма читаются и без пароля (нет сети, заблокировано хранилище).
+    if let Some(raw) = e.cached_raw(account, folder, uid)? { return Ok(raw); }
     let locked = unlock(e, account).await;
     e.raw(account, folder, uid).await.map_err(|x| locked.err().unwrap_or(x))
 }

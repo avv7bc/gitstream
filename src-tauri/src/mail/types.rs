@@ -253,3 +253,28 @@ mod tests {
         assert_eq!((e.kind, e.message.as_str()), ("server", "[AUTHENTICATIONFAILED] Bad login"));
     }
 }
+
+/// Параметры запроса. Интервалы папок задаются в минутах, 0 — только при открытии.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct SyncOptions {
+    pub full: bool,
+    pub scheduled: bool,
+    pub startup: bool,
+    pub minutes: u32,
+    pub active: Vec<String>,
+    pub intervals: std::collections::HashMap<String, u32>,
+    pub full_hours: u32,
+    pub offline: bool,
+    pub attachments: bool,
+}
+
+#[derive(Serialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Changes {
+    pub revision: i64,
+    pub updates: Vec<Message>,
+    pub removed: Vec<(String, String, u32)>,
+    pub folders_changed: bool,
+    pub synced: std::collections::HashMap<String, i64>,
+}

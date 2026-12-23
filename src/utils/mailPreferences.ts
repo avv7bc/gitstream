@@ -1,5 +1,7 @@
 export const mailIntervals = [1, 2, 5, 10, 15, 30, 60];
 export const readDelays = [0, 1, 2, 3, 5, 10, 30];
+export const fullSyncHours = [6, 12, 24, 48, 168];
+export const cacheSizes = [64, 128, 256, 512, 1024, 2048, 4096, 8192];
 export const syncWindows = [30, 90, 365] as const;
 
 export interface MailSchedule {
@@ -24,6 +26,12 @@ export interface MailPreferences {
   images: "ask" | "always";
   trusted: string[];
   schedules: Record<string, MailSchedule>;
+  idle: boolean;
+  fullHours: number;
+  cacheMb: number;
+  offline: boolean;
+  attachments: boolean;
+  intervals: Record<string, Record<string, number>>;
 }
 
 export function parseMailPreferences(raw: string | null): MailPreferences {
@@ -38,7 +46,17 @@ export function parseMailPreferences(raw: string | null): MailPreferences {
       background: typeof s.background === "boolean" ? s.background : undefined,
     };
   }
+  const intervals = Object.fromEntries(Object.entries(p.intervals ?? {}).filter(([, value]) =>
+    value && typeof value === "object").map(([id, value]) => [id, Object.fromEntries(
+      Object.entries(value).filter(([, minutes]) => minutes === 0 || mailIntervals.includes(minutes)),
+    )]));
   return {
+    intervals,
+    idle: p.idle === true,
+    fullHours: fullSyncHours.find(n => n === p.fullHours) ?? 24,
+    cacheMb: cacheSizes.find(n => n === p.cacheMb) ?? 512,
+    offline: p.offline === true,
+    attachments: p.attachments === true,
     density: p.density === "compact" ? "compact" : "cozy",
     context: p.context !== false,
     auto: p.auto !== false,

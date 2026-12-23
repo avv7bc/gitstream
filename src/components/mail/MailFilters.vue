@@ -1,6 +1,8 @@
 <script setup lang="ts">
 // Ящики, папки и фильтры ленты.
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
+import { useMenuPosition } from "@/composables/useMenuPosition";
+import { mailIntervals } from "@/utils/mailPreferences";
 import { useRepo } from "@/composables/useRepo";
 import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
@@ -9,7 +11,7 @@ import SidebarChevron from "@/components/SidebarChevron.vue";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
 const { repoPath } = useRepo();
-const { mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
+const { prefs, accountOf, foldersFor, sync, mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -31,6 +33,39 @@ const smartCount = computed(() => {
   return Object.fromEntries(SMART_FILTERS.map((s) => [s, list.filter((x) => matchSmart(x, s, myEmails.value)).length])) as Record<SmartFilter, number>;
 });
 const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flatMap((a) => a.folders.filter((f) => f.role === "custom").map((f) => ({ account: a.id, folder: f }))));
+
+const labels = computed(() => t.value.preferences);
+const menu = ref<{ x: number; y: number; target: typeof folder.value; settings: boolean } | null>(null);
+const menuElement = useMenuPosition(menu);
+const targets = computed(() => menu.value ? foldersFor(menu.value.target) : []);
+type Target = typeof targets.value[number];
+function defaultInterval(x: Target) {
+  const role = accountOf(x.account)?.folders.find(f => f.path === x.path)?.role;
+  if (role === "inbox") return prefs.value.schedules[x.account]?.minutes ?? prefs.value.minutes;
+  return role === "sent" ? 30 : role === "drafts" ? 15 : 0;
+}
+const minutes = (x: Target) => prefs.value.intervals[x.account]?.[x.path] ?? defaultInterval(x);
+const allBackground = computed(() => targets.value.every(x => minutes(x) > 0));
+function setIntervalFor(x: Target, n: number) {
+  const paths = { ...prefs.value.intervals[x.account] };
+  if (n < 0) delete paths[x.path];
+  prefs.value.intervals[x.account] = n < 0 ? paths : { ...paths, [x.path]: n };
+}
+function toggleBackground() {
+  const enable = !allBackground.value;
+  for (const x of targets.value) setIntervalFor(x, enable ? minutes(x) || defaultInterval(x) || 30 : 0);
+  menu.value = null;
+}
+function showMenu(e: MouseEvent, target: typeof folder.value) {
+  if (!foldersFor(target).length) return;
+  menu.value = { x: e.clientX, y: e.clientY, target, settings: false };
+}
+function refresh(full = false) {
+  for (const x of targets.value) void sync(x.account, x.path, full ? "full" : "manual");
+  menu.value = null;
+}
+watch(menu, value => { if (value) menuElement.value?.focus(); }, { flush: "post" });
+watch([accountFilter, mailActive, folder], () => { menu.value = null; });
 </script>
 
 <template>
@@ -48,7 +83,7 @@ const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flat
           <SidebarChevron :expanded="!closed.has('fold')" />{{ t.filterFolders }}
         </button>
         <div v-if="!closed.has('fold')" class="section-items">
-          <button v-for="r in ROLES" :key="r" class="sidebar-item mail-row" :class="{ selected: folder === r }" :aria-current="folder === r" @click="openFolder(r)">
+          <button v-for="r in ROLES" :key="r" class="sidebar-item mail-row" :class="{ selected: folder === r }" :aria-current="folder === r" @click="openFolder(r)" @contextmenu.prevent.stop="showMenu($event, r)">
             <MailIcon :name="r" /><span class="mail-ell">{{ t.folders[r] }}</span><span v-if="count(r)" class="section-count">{{ count(r) }}</span>
           </button>
         </div>
@@ -86,6 +121,7 @@ const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flat
           <button
             v-for="c in custom" :key="c.account + c.folder.path" class="sidebar-item mail-row"
             :class="{ selected: typeof folder !== 'string' && folder.account === c.account && folder.path === c.folder.path }"
+            @contextmenu.prevent.stop="showMenu($event, { account: c.account, path: c.folder.path })"
             @click="openFolder({ account: c.account, path: c.folder.path })"
           >
             <span class="mail-dot" :style="{ background: laneColor(c.account) }" /><span class="mail-ell" :title="c.folder.name">{{ folderLabel(c.folder) }}</span>
@@ -94,4 +130,41 @@ const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flat
       </div>
     </div>
   </div>
+  <Teleport to="body">
+    <template v-if="menu">
+      <div class="ctx-backdrop" @mousedown="menu = null" @contextmenu.prevent="menu = null" />
+      <div ref="menuElement" class="ctx-menu mail-menu" :class="{ 'folder-settings': menu.settings }" role="menu" tabindex="-1"
+        :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @keydown.esc.stop="menu = null">
+        <template v-if="menu.settings">
+          <button class="ctx-item" @click="menu = { ...menu, settings: false }"><MailIcon name="back" /> {{ labels.folderSettings }}</button>
+          <label v-for="x in targets" :key="x.account + x.path">
+            <span class="mail-ell">{{ accountOf(x.account)?.name }}</span>
+            <select class="vs-select" :value="prefs.intervals[x.account]?.[x.path] ?? -1" @change="setIntervalFor(x, Number(($event.target as HTMLSelectElement).value))">
+              <option :value="-1">{{ labels.defaultInterval }} ({{ defaultInterval(x) ? defaultInterval(x) + ' ' + i18n.settings.minutes : labels.onOpen }})</option>
+              <option :value="0">{{ labels.onOpen }}</option>
+              <option v-for="n in mailIntervals" :key="n" :value="n">{{ n }} {{ i18n.settings.minutes }}</option>
+            </select>
+          </label>
+          <div class="mail-dim">{{ prefs.auto ? labels.activeHint : labels.paused }}</div>
+        </template>
+        <template v-else>
+          <button class="ctx-item" role="menuitem" @click="refresh()">{{ labels.refresh }}</button>
+          <button class="ctx-item ctx-item--keyed" role="menuitemcheckbox" :aria-checked="allBackground" @click="toggleBackground">
+            {{ labels.folderBackground }}<MailIcon v-if="allBackground" name="check" />
+          </button>
+          <button class="ctx-item ctx-item--keyed" role="menuitem" @click="menu = { ...menu, settings: true }">{{ labels.folderSettings }}<span>›</span></button>
+          <div class="ctx-separator" role="separator" />
+          <button class="ctx-item" role="menuitem" @click="refresh(true)">{{ labels.resync }}</button>
+        </template>
+      </div>
+    </template>
+  </Teleport>
 </template>
+
+<style scoped src="@/styles/context-menu.css"></style>
+<style scoped>
+.folder-settings { width: min(390px, calc(100vw - 8px)); max-height: calc(100vh - 8px); overflow: auto; font-size: var(--font-size-sm); }
+.folder-settings label { display: flex; padding: 5px 12px; align-items: center; gap: 8px; }
+.folder-settings select { width: min(68%, 235px); flex-shrink: 0; margin-left: auto; }
+.folder-settings .mail-dim { padding: 6px 12px; white-space: normal; }
+</style>

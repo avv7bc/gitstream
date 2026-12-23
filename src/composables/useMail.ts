@@ -116,30 +116,86 @@ function fail(title: string, e: unknown) {
 }
 
 // --- загрузка и синхронизация ---------------------------------------------
-// Пока идёт большой запрос кэша, более свежий список ящиков может уже
-// примениться. Старый ответ не должен удалять или возвращать узлы дерева.
-let reloadNumber = 0;
-let lastApplied = 0;
-async function reload() {
-  const request = ++reloadNumber;
-  try {
-    const [a, m] = await Promise.all([invoke<MailAccountView[]>("mail_accounts"), invoke<MailMessage[]>("mail_messages")]);
-    if (request < lastApplied) return;
-    lastApplied = request;
-    accounts.value = a;
-    accountsReady.value = true;
-    messages.value = m;
-    loadError.value = null;
-  } catch (e) {
-    if (request >= lastApplied) loadError.value = mailError(e).message;
+// Один потребитель журнала SQLite. Следующий запрос подтверждает применение
+// предыдущей порции, даже если прогресс пришёл сразу от нескольких ящиков.
+type Changes = {
+  revision: number;
+  updates: MailMessage[];
+  removed: [string, string, number][];
+  foldersChanged: boolean;
+  synced: Record<string, number>;
+};
+let revision: number | null = null;
+let loading = Promise.resolve();
+const rowKey = (account: string, path: string, uid: number) => JSON.stringify([account, path, uid]);
+const physicalKey = (m: MailMessage) => rowKey(m.account, m.folder, m.uid);
+
+function applyChanges(data: Changes, initial: boolean) {
+  if (initial) {
+    messages.value = data.updates;
+    bodies.value.clear();
+  } else if (data.updates.length || data.removed.length) {
+    const keys = new Set(data.removed.map(k => rowKey(...k)));
+    for (const m of data.updates) keys.add(physicalKey(m));
+    for (const key of keys) {
+      bodies.value.delete(key + "\ntrue");
+      bodies.value.delete(key + "\nfalse");
+    }
+    const next = messages.value.filter(m => !keys.has(physicalKey(m)));
+    messages.value = next.concat(data.updates).sort((a, b) => b.date - a.date || b.uid - a.uid);
   }
+  for (const [id, time] of Object.entries(data.synced)) {
+    const a = accountOf(id);
+    if (a) a.synced_at = time;
+  }
+  revision = data.revision;
 }
 
-async function sync(id: string, path?: string): Promise<void> {
-  if (syncing.value.has(id)) return;
+function reload(refreshAccounts = false, retry: MailMessage[] = []) {
+  loading = loading.then(async () => {
+    const after = revision;
+    const revisit = retry.map(m => [m.account, m.folder, m.uid]);
+    const [list, changes] = await Promise.all([
+      refreshAccounts || after === null ? invoke<MailAccountView[]>("mail_accounts") : null,
+      invoke<Changes>("mail_changes", { after, revisit }),
+    ]);
+    if (changes.foldersChanged && after !== null) accounts.value = await invoke<MailAccountView[]>("mail_accounts");
+    else if (list) accounts.value = list;
+    applyChanges(changes, after === null);
+    accountsReady.value = true;
+    loadError.value = null;
+  }).catch(e => { loadError.value = mailError(e).message; });
+  return loading;
+}
+
+type SyncKind = "manual" | "startup" | "scheduled" | "full" | "idle";
+const queues = new Map<string, Promise<void>>();
+const pending = new Map<string, Promise<void>>();
+const lastCheck = new Map<string, number>();
+
+function activePaths(id: string) {
+  return mailActive.value ? foldersFor(folder.value).filter(x => x.account === id).map(x => x.path) : [];
+}
+async function runSync(id: string, path: string | undefined, kind: SyncKind) {
+  if (!accountOf(id)) return;
+  const p = prefs.value;
+  const schedule = scheduleFor(p, id);
+  if (kind === "idle" && !watching.has(id)) return;
+  if (kind === "scheduled" && (!schedule.minutes || (!mailActive.value && !schedule.background))) return;
+  const active = activePaths(id);
+  const options = {
+    minutes: schedule.minutes, active, intervals: p.intervals[id] ?? {},
+    full: kind === "full", startup: kind === "startup", scheduled: kind === "scheduled", fullHours: p.fullHours,
+    offline: p.offline, attachments: p.attachments,
+  };
   syncing.value.set(id, { done: 0, total: 0 });
   try {
-    const fresh = await invoke<MailMessage[]>("mail_sync", { account: id, folder: path ?? null });
+    const fresh = await invoke<MailMessage[]>("mail_sync", { account: id, folder: path ?? null, options });
+    if (kind !== "scheduled") {
+      const inbox = accountOf(id)?.folders?.find(f => f.role === "inbox");
+      const paths = path ? [path] : inbox ? [...active, inbox.path] : active;
+      for (const f of paths) lastCheck.set(rowKey(id, f, 0), Date.now());
+    }
     syncErrors.value.delete(id);
     await reload();
     announce(id, fresh);
@@ -149,6 +205,26 @@ async function sync(id: string, path?: string): Promise<void> {
   } finally {
     syncing.value.delete(id);
   }
+}
+
+function sync(id: string, path?: string, kind: SyncKind = "manual"): Promise<void> {
+  const key = JSON.stringify([id, path, kind]);
+  const duplicate = pending.get(key);
+  if (duplicate) return duplicate;
+  const previous = queues.get(id);
+  const run = () => {
+    // Во время IDLE-проверки может прийти ещё одно письмо. Оставляем
+    // максимум одну следующую проверку, не пропуская последнее событие.
+    if (kind === "idle") pending.delete(key);
+    return runSync(id, path, kind);
+  };
+  const task = (previous ? previous.then(run) : run()).finally(() => {
+    if (pending.get(key) === task) pending.delete(key);
+    if (queues.get(id) === task) queues.delete(id);
+  });
+  if (kind !== "idle" || previous) pending.set(key, task);
+  queues.set(id, task);
+  return task;
 }
 
 async function syncSelection() {
@@ -168,10 +244,43 @@ function announce(id: string, fresh: MailMessage[]) {
   }
 }
 
-// Не перезапускаем таймеры при обновлении кэша или синхронизации другого ящика.
+// Таймер будит планировщик, а срок проверки каждой папки хранится в SQLite.
 const timers = new Map<string, { minutes: number; timer: ReturnType<typeof setInterval> }>();
+const watching = new Set<string>();
+const idleTimers = new Map<string, ReturnType<typeof setTimeout>>();
+function setIdle(id: string, enabled: boolean) {
+  if (enabled) watching.add(id);
+  else {
+    watching.delete(id);
+    clearTimeout(idleTimers.get(id));
+    idleTimers.delete(id);
+  }
+  void invoke("mail_idle", { account: id, enabled }).catch(() => watching.delete(id));
+}
+
+function gcd(a: number, b: number): number {
+  return b ? gcd(b, a % b) : a;
+}
+
 function updateTimers() {
-  const wanted = new Map(accounts.value.map(({ id }) => [id, scheduleFor(prefs.value, id).minutes]));
+  const p = prefs.value;
+  const wanted = new Map<string, number>();
+  const idle = new Set<string>();
+  for (const { id, folders } of accounts.value) {
+    const schedule = scheduleFor(p, id);
+    if (!schedule.minutes) continue;
+    const intervals = p.intervals[id] ?? {};
+    const inbox = folders?.find(f => f.role === "inbox");
+    if (p.idle && (schedule.background || mailActive.value) && (!inbox || intervals[inbox.path] !== 0)) idle.add(id);
+    const periods = [schedule.minutes, ...(folders ?? []).map(f => intervals[f.path]).filter(n => n > 0)];
+    if (folders?.some(f => f.role === "drafts")) periods.push(15);
+    if (folders?.some(f => f.role === "sent")) periods.push(30);
+    if (activePaths(id).length) periods.push(5);
+    // Например, для 10 минут и 15 минут нужен общий шаг 5 минут.
+    wanted.set(id, periods.reduce(gcd));
+  }
+  for (const id of watching) if (!idle.has(id)) setIdle(id, false);
+  for (const id of idle) if (!watching.has(id)) setIdle(id, true);
   for (const [id, running] of timers) {
     if (wanted.get(id) !== running.minutes) {
       clearInterval(running.timer);
@@ -179,9 +288,9 @@ function updateTimers() {
     }
   }
   for (const [id, minutes] of wanted) {
-    if (!minutes || timers.has(id)) continue;
+    if (timers.has(id)) continue;
     const timer = setInterval(() => {
-      if (mailActive.value || scheduleFor(prefs.value, id).background) void sync(id);
+      if (mailActive.value || scheduleFor(prefs.value, id).background) void sync(id, undefined, "scheduled");
     }, minutes * 60_000);
     timers.set(id, { minutes, timer });
   }
@@ -192,17 +301,26 @@ let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 async function start() {
   if (started) return;
   started = true;
+  watch(() => prefs.value.cacheMb, mb => {
+    void invoke("mail_cache_limit", { mb }).catch(e => fail(i18n.value.mail.failed.save, e));
+  }, { immediate: true });
   await listen<{ account: string; done: number; total: number }>("mail_sync", ({ payload }) => {
     if (syncing.value.has(payload.account)) syncing.value.set(payload.account, { done: payload.done, total: payload.total });
-    // Лента наполняется по ходу загрузки, но не чаще раза в полсекунды.
     reloadTimer ??= setTimeout(() => { reloadTimer = null; void reload(); }, 500);
   });
+  await listen<string>("mail_idle", ({ payload: id }) => {
+    if (!watching.has(id) || idleTimers.has(id)) return;
+    idleTimers.set(id, setTimeout(() => {
+      idleTimers.delete(id);
+      const inbox = accountOf(id)?.folders?.find(f => f.role === "inbox");
+      if (watching.has(id)) void sync(id, inbox?.path, "idle");
+    }, 500));
+  });
   await reload();
-  watch([accounts, () => prefs.value.auto, () => prefs.value.minutes, () => prefs.value.schedules],
-    updateTimers, { deep: true, immediate: true });
+  watch([accounts, prefs, mailActive, folder, accountFilter], updateTimers, { deep: true, immediate: true });
   for (const { id } of accounts.value) {
     const schedule = scheduleFor(prefs.value, id);
-    if (schedule.minutes && schedule.startup) void sync(id);
+    if (schedule.minutes && schedule.startup) void sync(id, undefined, "startup");
   }
 }
 
@@ -243,13 +361,15 @@ function foldersFor(f: typeof folder.value): { account: string; path: string }[]
   if (typeof f !== "string") return [f];
   return accounts.value
     .filter((a) => !accountFilter.value || accountFilter.value.has(a.id))
-    .flatMap((a) => a.folders.filter((x) => x.role === f).map((x) => ({ account: a.id, path: x.path })));
+    .flatMap((a) => (a.folders ?? []).filter((x) => x.role === f).map((x) => ({ account: a.id, path: x.path })));
 }
 function openFolder(f: typeof folder.value) {
   folder.value = f;
   selectedKey.value = null;
-  // Архив, спам, корзину и свои папки скачиваем, только когда их открыли.
-  if (typeof f !== "string" || !["inbox", "sent", "drafts"].includes(f)) for (const x of foldersFor(f)) void sync(x.account, x.path);
+  for (const x of foldersFor(f)) {
+    const last = lastCheck.get(rowKey(x.account, x.path, 0)) ?? 0;
+    if (Date.now() - last > 30_000) void sync(x.account, x.path);
+  }
 }
 
 let readTimer: ReturnType<typeof setTimeout> | undefined;
@@ -284,7 +404,7 @@ function openMessage(m: MailMessage) {
 }
 
 // --- письма ----------------------------------------------------------------
-const bodyKey = (m: MailMessage, images: boolean) => `${messageKey(m)}\n${images}`;
+const bodyKey = (m: MailMessage, images: boolean) => `${physicalKey(m)}\n${images}`;
 async function loadBody(m: MailMessage, images = false): Promise<MailBody> {
   const k = bodyKey(m, images);
   const hit = bodies.value.get(k);
@@ -317,11 +437,10 @@ async function setFlags(list: MailMessage[], change: { unread?: boolean; starred
     for (const g of byFolder(list)) {
       await invoke("mail_set_flags", { ...g, seen: change.unread === undefined ? null : !change.unread, flagged: change.starred ?? null });
     }
-    // Фоновая загрузка могла перечитать кэш до того, как пометка в него попала.
-    if (syncing.value.size) await reload();
+    await reload();
   } catch (e) {
     fail(i18n.value.mail.failed.flags, e);
-    await reload();
+    await reload(false, list);
   }
 }
 function toggleStar(t: MailThread) {
@@ -360,7 +479,7 @@ async function moveThread(t: MailThread, target: string, title: string) {
     showMailToast({ title, text: t.last.subject, timeout: 7000, action: { label: i18n.value.mail.undo, run: () => void undoMove(moved) } });
   } catch (e) {
     fail(i18n.value.mail.failed.move, e);
-    await reload();
+    await reload(false, list);
   }
 }
 async function undoMove(moved: { account: string; from: string; to: string; keys: Set<string> }[]) {
@@ -398,15 +517,16 @@ function checkKeyring(saved: boolean) {
 async function reconnectGoogle(id: string, flow: string) {
   const saved = await invoke<boolean>("mail_google_reconnect", { id, flow });
   checkKeyring(saved);
-  await reload();
+  await reload(true);
   syncErrors.value.delete(id);
+  if (watching.has(id)) setIdle(id, true);
   void sync(id);
 }
 async function addAccount(account: MailAccount, password: string, flow: string | null): Promise<string> {
   const r = await invoke<{ account: MailAccount; password_saved: boolean }>("mail_add_account", { account, password, flow });
   if (wizardFolder) newMailbox.value = { account: r.account.id, folder: wizardFolder };
   wizardFolder = null;
-  await reload();
+  await reload(true);
   openAccount(r.account.id);
   checkKeyring(r.password_saved);
   void sync(r.account.id);
@@ -424,7 +544,7 @@ async function setDefaultDays(days: number) {
   try {
     await invoke("mail_set_default_days", { days });
     prefs.value.days = period;
-    await reload();
+    await reload(true);
   } catch (e) {
     fail(i18n.value.mail.failed.save, e);
   } finally {
@@ -433,11 +553,12 @@ async function setDefaultDays(days: number) {
 }
 async function updateAccount(a: MailAccountView) {
   await invoke("mail_update_account", { account: plainAccount(a) });
-  await reload();
+  await reload(true);
 }
 async function setPassword(id: string, password: string) {
   checkKeyring(await invoke<boolean>("mail_set_password", { id, password }));
   syncErrors.value.delete(id);
+  if (watching.has(id)) setIdle(id, true);
   void sync(id);
 }
 async function removeAccount(id: string) {
@@ -449,9 +570,10 @@ async function removeAccount(id: string) {
   }
   syncErrors.value.delete(id);
   delete prefs.value.schedules[id];
+  delete prefs.value.intervals[id];
   if (accountFilter.value?.has(id)) accountFilter.value = null;
   if (typeof folder.value !== "string" && folder.value.account === id) folder.value = "inbox";
-  await reload();
+  await reload(true);
 }
 
 // --- редактор --------------------------------------------------------------
@@ -576,7 +698,7 @@ export function useMail() {
     accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, cameFrom, prefs,
     myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
     selectedAccounts, syncingSelection, syncSelection,
-    accountOf, isMine, laneColor, folderLabel, start, reload, sync, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
+    accountOf, isMine, laneColor, folderLabel, foldersFor, start, reload, sync, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
     addAccount, savingDays, setDefaultDays, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
   };

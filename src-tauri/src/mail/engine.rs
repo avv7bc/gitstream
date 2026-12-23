@@ -16,7 +16,12 @@ const CHUNK: usize = 50;
 const MAX_CACHED: usize = 8 * 1024 * 1024;
 const IDLE_CHECK: Duration = Duration::from_secs(5);
 
+#[path = "sync.rs"]
+mod sync;
+
 struct Conn {
+    condstore: bool,
+    qresync: bool,
     session: Session,
     selected: Option<String>,
     used: Instant,
@@ -30,6 +35,7 @@ pub struct Engine {
     store: Mutex<Store>,
     conns: Mutex<HashMap<String, Slot>>,
     passwords: Mutex<HashMap<String, String>>,
+    watchers: Mutex<HashMap<String, tokio::task::JoinHandle<()>>>,
 }
 
 pub fn now() -> i64 {
@@ -57,6 +63,7 @@ impl Engine {
             store: Mutex::new(Store::open(&data_dir.join("mail.sqlite"))?),
             conns: Mutex::default(),
             passwords: Mutex::default(),
+            watchers: Mutex::default(),
         })
     }
 
@@ -131,6 +138,7 @@ impl Engine {
         self.save(&next)?;
         *list = next;
         lock(&self.conns).remove(id);
+        self.set_watcher(id, None);
         self.google.forget(id);
         lock(&self.passwords).remove(id);
         lock(&self.store).remove_account(id)
@@ -145,6 +153,19 @@ impl Engine {
         lock(&self.passwords).get(id).cloned()
     }
 
+    pub fn set_cache_limit(&self, mb: u32) -> Res<()> {
+        let mut st = lock(&self.store);
+        st.cache_limit = i64::from(mb.clamp(64, 8192)) * 1024 * 1024;
+        st.trim_cache()
+    }
+
+    pub fn changes(&self, after: Option<i64>, revisit: &[(String, String, u32)]) -> Res<Changes> {
+        let st = lock(&self.store);
+        st.revisit(revisit)?;
+        st.changes(after)
+    }
+
+    #[cfg(test)]
     pub fn messages(&self) -> Res<Vec<Message>> {
         lock(&self.store).messages()
     }
@@ -168,8 +189,11 @@ impl Engine {
 
     async fn dial(&self, a: &Account) -> Res<Conn> {
         let secret = self.secret(a).await?;
-        let session = net::login(net::connect(&a.imap).await?, a, &secret).await?;
-        Ok(Conn { session, selected: None, used: Instant::now() })
+        let mut session = net::login(net::connect(&a.imap).await?, a, &secret).await?;
+        let caps = timed(OP_TIMEOUT, session.capabilities()).await?;
+        let qresync = caps.has_str("QRESYNC") && wire::enable_qresync(&mut session).await?;
+        let condstore = qresync || caps.has_str("CONDSTORE");
+        Ok(Conn { condstore, qresync, session, selected: None, used: Instant::now() })
     }
 
     async fn ready<'a>(&self, a: &Account, slot: &'a mut Option<Conn>) -> Res<&'a mut Conn> {
@@ -187,7 +211,8 @@ impl Engine {
     }
 
     async fn select(&self, account: &str, c: &mut Conn, folder: &str) -> Res<()> {
-        let mb = timed(OP_TIMEOUT, c.session.select(folder)).await?;
+        c.selected = None;
+        let mb = wire::select(&mut c.session, folder, false).await?;
         c.selected = Some(folder.into());
         if let Some(v) = mb.uid_validity {
             lock(&self.store).check_validity(account, folder, v)?;
@@ -198,6 +223,53 @@ impl Engine {
     /// Папка уже выбрана — повторный SELECT не нужен (для пометок и чтения).
     async fn ensure_selected(&self, account: &str, c: &mut Conn, folder: &str) -> Res<()> {
         if c.selected.as_deref() == Some(folder) { Ok(()) } else { self.select(account, c, folder).await }
+    }
+
+    pub fn set_watcher(&self, id: &str, task: Option<tokio::task::JoinHandle<()>>) {
+        let mut watchers = lock(&self.watchers);
+        if let Some(old) = watchers.remove(id) {
+            old.abort();
+        }
+        if let Some(handle) = task {
+            watchers.insert(id.to_string(), handle);
+        }
+    }
+
+    /// Отдельное соединение: ожидание IDLE не занимает очередь чтения и отправки.
+    pub async fn watch_inbox(&self, id: &str, ready: impl FnOnce(), changed: impl Fn()) -> Res<()> {
+        use async_imap::extensions::idle::IdleResponse;
+        use imap_proto::{MailboxDatum, Response};
+        let a = self.account(id)?;
+        let secret = self.secret(&a).await?;
+        let mut session = net::login(net::connect(&a.imap).await?, &a, &secret).await?;
+        if !timed(OP_TIMEOUT, session.capabilities()).await?.has_str("IDLE") {
+            return Ok(());
+        }
+        timed(OP_TIMEOUT, session.select("INBOX")).await?;
+        let mut on_ready = Some(ready);
+        loop {
+            let mut idle = session.idle();
+            timed(OP_TIMEOUT, idle.init()).await?;
+            if let Some(callback) = on_ready.take() {
+                callback();
+            }
+            let (wait, stop) = idle.wait();
+            // Даже с серверными keepalive перевыставляем IDLE до 29 минут.
+            let event = tokio::time::timeout(Duration::from_secs(25 * 60), wait).await.unwrap_or(Ok(IdleResponse::Timeout))?;
+            drop(stop);
+            let notify = match event {
+                IdleResponse::ManualInterrupt => return Err(MailError::new("network", "IDLE disconnected")),
+                IdleResponse::NewData(r) => matches!(
+                    r.parsed(),
+                    Response::MailboxData(MailboxDatum::Exists(_)) | Response::Fetch(..) | Response::Expunge(_) | Response::Vanished { .. }
+                ),
+                IdleResponse::Timeout => false,
+            };
+            session = timed(OP_TIMEOUT, idle.done()).await?;
+            if notify {
+                changed();
+            }
+        }
     }
 
     // ---------------------------------------------------------------- проверка перед добавлением
@@ -215,98 +287,19 @@ impl Engine {
     }
 
     // ---------------------------------------------------------------- синхронизация
-    /// Получает почту. `folder` — только эту папку, иначе основные. Возвращает
-    /// новые непрочитанные письма входящих (при первой загрузке — пусто).
-    pub async fn sync(&self, id: &str, folder: Option<&str>, progress: impl Fn(usize, usize)) -> Res<Vec<Message>> {
-        let a = self.account(id)?;
-        let slot = self.slot(id);
-        let mut guard = slot.lock().await;
-        let reused = guard.is_some();
-        let mut r = self.sync_inner(&a, &mut guard, folder, &progress).await;
-        // Сервер мог закрыть старое соединение; новое пробуем один раз.
-        if reused && r.as_ref().is_err_and(|e| e.kind == "network") {
-            *guard = None;
-            r = self.sync_inner(&a, &mut guard, folder, &progress).await;
-        }
-        if r.as_ref().is_err_and(MailError::breaks_connection) {
-            *guard = None;
-        }
-        r
-    }
-
-    async fn sync_inner(&self, a: &Account, slot: &mut Option<Conn>, folder: Option<&str>, progress: &impl Fn(usize, usize)) -> Res<Vec<Message>> {
-        let c = self.ready(a, slot).await?;
-        let list = net::folders(&mut c.session).await?;
-        lock(&self.store).set_folders(&a.id, &list)?;
-        let targets: Vec<&Folder> = list
-            .iter()
-            .filter(|f| match folder {
-                Some(p) => f.path == p,
-                None => ["inbox", "sent", "drafts"].contains(&f.role.as_str()) || lock(&self.store).folder_synced(&a.id, &f.path).unwrap_or(false),
-            })
-            .collect();
-        // Папки, которые не открывали, при обычной проверке не трогаем.
-        let mut fresh = Vec::new();
-        for f in targets {
-            let first = !lock(&self.store).folder_synced(&a.id, &f.path)?;
-            let added = self.sync_folder(a, c, &f.path, progress).await?;
-            if f.role == "inbox" && !first {
-                fresh.extend(added);
-            }
-        }
-        let fresh: HashSet<u32> = fresh.into_iter().collect();
-        Ok(self.messages()?.into_iter().filter(|m| m.account == a.id && m.role == "inbox" && m.unread && fresh.contains(&m.uid)).collect())
-    }
-
-    async fn sync_folder(&self, a: &Account, c: &mut Conn, folder: &str, progress: &impl Fn(usize, usize)) -> Res<Vec<u32>> {
-        self.select(&a.id, c, folder).await?;
-        let since = imap_date(now() - i64::from(a.days) * 86_400);
-        let on_server = wire::search(&mut c.session, &format!("SINCE {since} UNDELETED")).await?;
-        let local: HashSet<u32> = lock(&self.store).uids(&a.id, folder)?.into_iter().collect();
-
-        let gone: Vec<u32> = local.difference(&on_server).copied().collect();
-        if !gone.is_empty() {
-            lock(&self.store).remove(&a.id, folder, &gone)?;
-        }
-
-        // Пометки могли измениться в другой программе.
-        let known: Vec<u32> = local.intersection(&on_server).copied().collect();
-        if !known.is_empty() {
-            let flags = wire::fetch(&mut c.session, &uid_set(&known), "(UID FLAGS)").await?;
-            let st = lock(&self.store);
-            for f in &flags {
-                st.set_flags(&a.id, folder, f.uid, Some(f.unread), Some(f.starred))?;
-            }
-        }
-
-        // Новые — сначала свежие, частями: лента наполняется сразу.
-        let mut new: Vec<u32> = on_server.difference(&local).copied().collect();
-        new.sort_unstable_by(|x, y| y.cmp(x));
-        let query = format!("(UID FLAGS INTERNALDATE RFC822.SIZE BODY.PEEK[]<0.{HEAD_BYTES}>)");
-        for (i, part) in new.chunks(CHUNK).enumerate() {
-            match wire::fetch(&mut c.session, &uid_set(part), &query).await {
-                Ok(got) => self.keep(a, folder, &got)?,
-                // Ответ не разобрался: одно странное письмо не должно остановить всю папку.
-                Err(e) if e.kind == "parse" => self.one_by_one(a, c, folder, part).await?,
-                Err(e) => return Err(e),
-            }
-            progress(((i + 1) * CHUNK).min(new.len()), new.len());
-        }
-        lock(&self.store).mark_synced(&a.id, folder, now())?;
-        Ok(new)
-    }
-
     fn keep(&self, a: &Account, folder: &str, got: &[wire::Item]) -> Res<()> {
         let st = lock(&self.store);
-        for f in got {
-            let Some(raw) = &f.body else { continue };
-            let whole = f.size.is_some_and(|s| s as usize <= raw.len());
-            let mut m = parse::meta(raw);
-            // Дата из будущего или 1970 года ломает порядок ленты — берём время получения.
-            m.date = m.date.filter(|d| (946_684_800..=now() + 86_400).contains(d));
-            st.insert(&a.id, folder, f.uid, &m, f.received.unwrap_or_else(now), f.unread, f.starred, whole.then_some(raw))?;
-        }
-        Ok(())
+        st.atomic(|st| {
+            for f in got.iter().filter(|f| !f.deleted) {
+                let Some(raw) = &f.body else { continue };
+                let whole = raw.len() <= MAX_CACHED && f.size.is_some_and(|s| s as usize <= raw.len());
+                let mut m = parse::meta(raw);
+                // Дата из будущего или 1970 года ломает порядок ленты — берём время получения.
+                m.date = m.date.filter(|d| (946_684_800..=now() + 86_400).contains(d));
+                st.insert(&a.id, folder, f.uid, &m, f.received.unwrap_or_else(now), f.unread, f.starred, whole.then_some(raw), f.size)?;
+            }
+            st.trim_cache()
+        })
     }
 
     /// Письма по одному и целиком; нечитаемое сохраняется пустой строкой, чтобы не спотыкаться о него снова.
@@ -322,7 +315,7 @@ impl Engine {
                 Ok(got) => self.keep(a, folder, &got)?,
                 Err(e) if e.kind == "parse" => {
                     broken = true;
-                    lock(&self.store).insert(&a.id, folder, *uid, &parse::Meta::default(), now(), false, false, None)?;
+                    lock(&self.store).insert(&a.id, folder, *uid, &parse::Meta::default(), now(), false, false, None, None)?;
                 }
                 Err(e) => return Err(e),
             }
@@ -335,8 +328,12 @@ impl Engine {
     }
 
     // ---------------------------------------------------------------- чтение
+    pub fn cached_raw(&self, id: &str, folder: &str, uid: u32) -> Res<Option<Vec<u8>>> {
+        lock(&self.store).raw(id, folder, uid)
+    }
+
     pub async fn raw(&self, id: &str, folder: &str, uid: u32) -> Res<Vec<u8>> {
-        if let Some(r) = lock(&self.store).raw(id, folder, uid)? {
+        if let Some(r) = self.cached_raw(id, folder, uid)? {
             return Ok(r);
         }
         let a = self.account(id)?;
@@ -352,7 +349,11 @@ impl Engine {
         match r {
             Ok(raw) => {
                 if raw.len() <= MAX_CACHED {
-                    lock(&self.store).set_raw(id, folder, uid, &raw, !parse::body(&raw, false).attachments.is_empty())?;
+                    let attachments = !parse::body(&raw, false).attachments.is_empty();
+                    lock(&self.store).atomic(|st| {
+                        st.set_raw(id, folder, uid, &raw, attachments)?;
+                        st.trim_cache()
+                    })?;
                 }
                 Ok(raw)
             }
@@ -434,7 +435,7 @@ impl Engine {
         if dest == folder || uids.is_empty() {
             return Ok(dest);
         }
-        let ids: Vec<(u32, String)> = self.messages()?.into_iter().filter(|m| m.account == a.id && m.folder == folder && uids.contains(&m.uid)).map(|m| (m.uid, m.message_id)).collect();
+        let ids: Vec<(u32, String)> = lock(&self.store).by_uids(&a.id, folder, uids)?.into_iter().map(|m| (m.uid, m.message_id)).collect();
         self.select(&a.id, c, folder).await?;
         let set = uid_set(uids);
         if timed(OP_TIMEOUT, c.session.capabilities()).await?.has_str("MOVE") {
@@ -493,7 +494,7 @@ impl Engine {
         let r = async {
             let c = self.ready(a, &mut guard).await?;
             timed(OP_TIMEOUT, c.session.append(&dest, Some(flags), None, raw)).await?;
-            self.sync_folder(a, c, &dest, &|_, _| {}).await.map(|_| ())
+            self.sync_folder(a, c, &dest, &SyncOptions::default(), &|_, _| {}).await.map(|_| ())
         }
         .await;
         if r.as_ref().is_err_and(MailError::breaks_connection) {
@@ -513,7 +514,7 @@ impl Engine {
         let copy = if a.provider == "gmail" {
             let sent = lock(&self.store).folders(&a.id)?.into_iter().find(|f| f.role == "sent");
             match sent {
-                Some(f) => self.sync(&a.id, Some(&f.path), |_, _| {}).await.map(|_| ()),
+                Some(f) => self.sync_with(&a.id, Some(&f.path), &SyncOptions::default(), |_, _| {}).await.map(|_| ()),
                 None => Ok(()),
             }
         } else {

@@ -2,7 +2,7 @@
 import { computed } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useMail } from "@/composables/useMail";
-import { mailIntervals, readDelays, syncWindows } from "@/utils/mailPreferences";
+import { cacheSizes, fullSyncHours, mailIntervals, readDelays, syncWindows } from "@/utils/mailPreferences";
 import MailIcon from "./MailIcon.vue";
 
 defineProps<{ section: string }>();
@@ -16,6 +16,7 @@ const { prefs, accounts, settingsAccount, showWizard, laneColor, savingDays, set
   <div class="mail-preferences">
     <template v-if="section === 'mail-sync'">
       <label><input v-model="prefs.auto" type="checkbox">{{ labels.auto }}</label>
+      <label><input v-model="prefs.idle" :disabled="!prefs.auto" type="checkbox">{{ labels.idle }}</label>
       <label>{{ labels.interval }}
         <select v-model.number="prefs.minutes" class="vs-select" :disabled="!prefs.auto">
           <option v-for="n in mailIntervals" :key="n" :value="n">{{ n }} {{ i18n.settings.minutes }}</option>
@@ -28,6 +29,19 @@ const { prefs, accounts, settingsAccount, showWizard, laneColor, savingDays, set
           <option v-for="n in syncWindows" :key="n" :value="n">{{ t[`days${n}`] }}</option>
         </select>
       </label>
+      <label>{{ labels.full }}
+        <select v-model.number="prefs.fullHours" class="vs-select">
+          <option v-for="n in fullSyncHours" :key="n" :value="n">{{ n }} {{ labels.hours }}</option>
+        </select>
+      </label>
+      <label>{{ labels.cache }}
+        <select v-model.number="prefs.cacheMb" class="vs-select">
+          <option v-for="n in cacheSizes" :key="n" :value="n">{{ n }} {{ labels.mb }}</option>
+        </select>
+      </label>
+      <label><input v-model="prefs.offline" type="checkbox">{{ labels.offline }}</label>
+      <label><input v-model="prefs.attachments" :disabled="!prefs.offline" type="checkbox">{{ labels.attachments }}</label>
+      <div class="mail-dim">{{ labels.cacheHint }}</div>
       <label><input v-model="prefs.notify" type="checkbox">{{ t.notify }}</label>
     </template>
     <template v-else-if="section === 'mail-reading'">

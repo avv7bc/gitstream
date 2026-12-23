@@ -66,10 +66,30 @@ export function installMockMail(params: URLSearchParams) {
 }
 
 /** undefined — команда не почтовая. */
+let revision = 0;
+let snapshot = new Map<string, string>();
+let folderList = "";
 export async function handleMail(cmd: string, a: Args, emit: Emit): Promise<unknown> {
   switch (cmd) {
     case "mail_accounts": return db.accounts.map((x) => ({ ...x, folders: db.folders.get(x.id) ?? [], synced_at: db.synced.get(x.id) ?? null }));
-    case "mail_messages": return [...db.mail].sort((x, y) => y.date - x.date).map(strip);
+    case "mail_cache_limit": return null;
+    case "mail_idle": return null;
+    case "mail_changes": {
+      const current = new Map<string, string>();
+      const revisit = new Set(((a.revisit ?? []) as unknown[]).map(k => JSON.stringify(k)));
+      const updates = [...db.mail].sort((x, y) => y.date - x.date).map(strip).filter(m => {
+        const key = JSON.stringify([m.account, m.folder, m.uid]);
+        const data = JSON.stringify(m);
+        current.set(key, data);
+        return a.after == null || revisit.has(key) || snapshot.get(key) !== data;
+      });
+      const removed = [...snapshot.keys()].filter(k => !current.has(k)).map(k => JSON.parse(k));
+      snapshot = current;
+      const next = JSON.stringify([...db.folders]);
+      const foldersChanged = folderList !== next;
+      folderList = next;
+      return { updates, removed, revision: ++revision, synced: Object.fromEntries(db.synced), foldersChanged };
+    }
     case "mail_google_login":
       await sleep(350);
       if (location.search.includes("mockGoogle=config") && !a.importClient) throw fail("googleConfig", "Missing client");

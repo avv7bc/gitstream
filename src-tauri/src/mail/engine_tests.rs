@@ -86,6 +86,8 @@ async fn dovecot_full_cycle() {
     let (e, a, d) = live("dove", port("GS_TEST_IMAP"), &user, "pass").await;
     let id = a.id.as_str();
     e.sync(id, None, |_, _| {}).await.unwrap();
+    assert!(e.slot(id).lock().await.as_ref().unwrap().qresync);
+    assert!(lock(&e.store).checkpoint(id, "INBOX").unwrap().modseq.is_some());
     let folders = e.views().unwrap()[0].folders.clone();
     assert_eq!(folders[0].role, "inbox");
 
@@ -103,6 +105,7 @@ async fn dovecot_full_cycle() {
     let fresh = e.sync(id, None, |a, b| steps.lock().unwrap().push((a, b))).await.unwrap();
     assert_eq!((fresh.len(), steps.into_inner().unwrap()), (120, vec![(50, 120), (100, 120), (120, 120)]));
     assert!(e.sync(id, None, |_, _| {}).await.unwrap().is_empty(), "second sync finds nothing new");
+    e.sync_with(id, None, &SyncOptions { full: true, ..Default::default() }, |_, _| {}).await.unwrap();
     let custom = e.views().unwrap()[0].folders.iter().find(|f| f.name == "Проекты & дела").cloned().expect("decoded folder name");
 
     // пометки доходят до сервера: читаем их вторым клиентом
@@ -216,4 +219,176 @@ async fn greenmail_send_and_receive() {
     let raw = e.raw(&a.id, "INBOX", got[0].uid).await.unwrap();
     assert_eq!(parse::body(&raw, false).attachments[0].name, "0001-fix.patch");
     std::fs::remove_dir_all(d).unwrap();
+}
+
+#[tokio::test]
+async fn quiet_checks_do_not_list_search_or_fetch_even_after_restart() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (e, a, dir) = live("quiet", listener.local_addr().unwrap().port(), "quiet@acme.io", "pass").await;
+    let server = tokio::spawn(async move {
+        let mut commands = Vec::new();
+        for _ in 0..2 {
+            let (socket, _) = listener.accept().await.unwrap();
+            let (reader, mut writer) = socket.into_split();
+            let mut reader = BufReader::new(reader).lines();
+            writer.write_all(b"* OK IMAP ready\r\n").await.unwrap();
+            while let Some(line) = reader.next_line().await.unwrap() {
+                let (tag, command) = line.split_once(' ').unwrap();
+                let reply = match command.split_whitespace().next().unwrap() {
+                    "LOGIN" => "",
+                    "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n",
+                    "LIST" => "* LIST () \"/\" INBOX\r\n* LIST () \"/\" Archive\r\n",
+                    "SELECT" => "* 0 EXISTS\r\n* OK [UIDNEXT 1] Next\r\n* OK [UIDVALIDITY 5] Valid\r\n",
+                    "UID" if command.starts_with("UID SEARCH") => "* SEARCH\r\n",
+                    _ => panic!("unexpected command: {command}"),
+                };
+                commands.push(command.to_string());
+                writer.write_all(format!("{reply}{tag} OK done\r\n").as_bytes()).await.unwrap();
+            }
+        }
+        commands
+    });
+    e.sync(&a.id, None, |_, _| {}).await.unwrap();
+    e.sync(&a.id, Some("Archive"), |_, _| {}).await.unwrap();
+    let base = e.changes(None, &[]).unwrap().revision;
+    e.sync(&a.id, None, |_, _| panic!()).await.unwrap();
+    let delta = e.changes(Some(base), &[]).unwrap();
+    assert!(delta.updates.is_empty() && delta.removed.is_empty() && !delta.folders_changed);
+    drop(e);
+    let e = Engine::open(&dir, &dir).unwrap();
+    e.set_password(&a.id, "pass");
+    e.sync_with(&a.id, None, &SyncOptions { scheduled: true, ..Default::default() }, |_, _| panic!()).await.unwrap();
+    assert!(lock(&e.conns).values().all(|s| s.try_lock().unwrap().is_none()));
+    e.sync(&a.id, None, |_, _| panic!()).await.unwrap();
+    drop(e);
+    let cmds = server.await.unwrap();
+    let times = |prefix: &str| cmds.iter().filter(|cmd| cmd.starts_with(prefix)).count();
+    assert_eq!((times("LIST"), times("UID SEARCH"), times("UID FETCH")), (1, 2, 0));
+    assert_eq!((times("SELECT \"INBOX\""), times("SELECT \"Archive\"")), (3, 1));
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+#[ignore = "needs a mail server"]
+async fn dovecot_idle_flags_vanished_and_offline() {
+    let user = format!("idle{}@acme.io", now());
+    let (e, a, dir) = live("watch", port("GS_TEST_IMAP"), &user, "pass").await;
+    let id = a.id.as_str();
+    let (ready, wait) = tokio::sync::oneshot::channel();
+    let (changed, mut events) = tokio::sync::mpsc::unbounded_channel();
+    let observer = e.watch_inbox(
+        id,
+        || {
+            let _ = ready.send(());
+        },
+        || {
+            let _ = changed.send(());
+        },
+    );
+    let scenario = async {
+        wait.await.unwrap();
+        let mut other = e.dial(&a).await.unwrap();
+        let add = |n| [raw_letter(n, ""), b"plain text\r\n".repeat(4_000)].concat();
+        other.session.append("INBOX", None, None, &add(1)).await.unwrap();
+        events.recv().await.unwrap();
+        e.sync(id, None, |_, _| {}).await.unwrap();
+        let uid = e.messages().unwrap()[0].uid;
+        assert!(e.cached_raw(id, "INBOX", uid).unwrap().is_none());
+        let opts = SyncOptions { offline: true, ..Default::default() };
+        e.sync_with(id, Some("INBOX"), &opts, |_, _| {}).await.unwrap();
+        assert_eq!(e.cached_raw(id, "INBOX", uid).unwrap().unwrap(), add(1));
+        other.session.select("INBOX").await.unwrap();
+        wire::command(&mut other.session, &format!("UID STORE {uid} +FLAGS.SILENT (\\Seen \\Flagged)")).await.unwrap();
+        let base = e.changes(None, &[]).unwrap().revision;
+        e.sync_with(id, Some("INBOX"), &opts, |_, _| panic!()).await.unwrap();
+        let flags = e.changes(Some(base), &[]).unwrap();
+        assert_eq!(flags.updates.len(), 1);
+        assert!(flags.updates[0].starred && !flags.updates[0].unread);
+        expunge(&mut other, &uid.to_string()).await.unwrap();
+        other.session.append("INBOX", None, None, &add(2)).await.unwrap();
+        e.sync_with(id, Some("INBOX"), &opts, |_, _| {}).await.unwrap();
+        let delta = e.changes(Some(flags.revision), &[]).unwrap();
+        assert_eq!(delta.removed, [(id.to_string(), "INBOX".into(), uid)]);
+        assert_eq!(delta.updates.len(), 1);
+        assert_eq!(delta.updates[0].message_id, "n2@acme.io");
+        // Вложение начинается за пределами превью. Для режима «без вложений»
+        // нужно проверить BODYSTRUCTURE, одного фрагмента MIME недостаточно.
+        let mixed = format!("Message-ID: <file@acme.io>\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n--b\r\nContent-Type: text/plain\r\n\r\n{}\r\n--b\r\nContent-Type: application/octet-stream\r\nContent-Disposition: attachment; filename=test.bin\r\n\r\n123\r\n--b--\r\n", "a line of text\r\n".repeat(3000));
+        other.session.append("INBOX", None, None, mixed.as_bytes()).await.unwrap();
+        e.sync_with(id, Some("INBOX"), &opts, |_, _| {}).await.unwrap();
+        let file = e.messages().unwrap().into_iter().find(|m| m.message_id == "file@acme.io").unwrap();
+        assert!(e.cached_raw(id, "INBOX", file.uid).unwrap().is_none());
+        let opts = SyncOptions { attachments: true, ..opts };
+        e.sync_with(id, Some("INBOX"), &opts, |_, _| {}).await.unwrap();
+        assert_eq!(e.cached_raw(id, "INBOX", file.uid).unwrap().unwrap().len(), mixed.len());
+        assert!(e.slot(id).lock().await.as_ref().unwrap().qresync);
+    };
+    tokio::select! {
+        result = observer => panic!("IDLE ended too early: {result:?}"),
+        result = tokio::time::timeout(Duration::from_secs(20), scenario) => result.unwrap(),
+    }
+    std::fs::remove_dir_all(dir).unwrap();
+}
+
+#[tokio::test]
+async fn fallback_retries_the_same_uid_range_after_rejection() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (e, a, dir) = live("retry", listener.local_addr().unwrap().port(), "retry@acme.io", "pass").await;
+    let server = tokio::spawn(async move {
+        let (socket, _) = listener.accept().await.unwrap();
+        let (reader, mut writer) = socket.into_split();
+        let mut reader = BufReader::new(reader).lines();
+        writer.write_all(b"* OK IMAP ready\r\n").await.unwrap();
+        let mut attempt = 0;
+        while let Some(line) = reader.next_line().await.unwrap() {
+            let (tag, command) = line.split_once(' ').unwrap();
+            let reply = match command {
+                s if s.starts_with("LOGIN ") => "",
+                "CAPABILITY" => "* CAPABILITY IMAP4rev1\r\n",
+                s if s.starts_with("LIST ") => "* LIST () \"/\" INBOX\r\n",
+                "SELECT \"INBOX\"" => "* 1 EXISTS\r\n* OK [UIDNEXT 13] Next\r\n* OK [UIDVALIDITY 7] Valid\r\n",
+                s if s.starts_with("UID SEARCH UID 10:12 SINCE ") => {
+                    attempt += 1;
+                    if attempt == 1 {
+                        writer.write_all(format!("{tag} NO try later\r\n").as_bytes()).await.unwrap();
+                        continue;
+                    }
+                    "* SEARCH 12\r\n"
+                }
+                s if s.starts_with("UID FETCH 12 ") => "* 1 FETCH (UID 12 FLAGS () RFC822.SIZE 4 BODY[]<0> {4}\r\ntest)\r\n",
+                _ => panic!("unexpected command: {command}"),
+            };
+            writer.write_all(format!("{reply}{tag} OK done\r\n").as_bytes()).await.unwrap();
+        }
+        attempt
+    });
+    let id = a.id.as_str();
+    {
+        let mut st = lock(&e.store);
+        st.set_folders(id, &[Folder { path: "INBOX".into(), name: "Inbox".into(), role: "inbox".into() }]).unwrap();
+        st.check_validity(id, "INBOX", 7).unwrap();
+        st.mark_synced(
+            id,
+            "INBOX",
+            &crate::mail::store::Checkpoint {
+                next: Some(10),
+                count: Some(0),
+                days: Some(a.days),
+                checked: Some(now()),
+                full: Some(now()),
+                flags: Some(now()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+    }
+    assert_eq!(e.sync(id, None, |_, _| {}).await.unwrap_err().kind, "server");
+    assert_eq!(lock(&e.store).checkpoint(id, "INBOX").unwrap().next, Some(10));
+    assert_eq!(e.sync(id, None, |_, _| {}).await.unwrap()[0].uid, 12);
+    assert_eq!(lock(&e.store).checkpoint(id, "INBOX").unwrap().next, Some(13));
+    drop(e);
+    assert_eq!(server.await.unwrap(), 2);
+    std::fs::remove_dir_all(dir).unwrap();
 }

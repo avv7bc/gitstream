@@ -39,10 +39,80 @@ pub async fn search(s: &mut Session, query: &str) -> Res<std::collections::HashS
         _ => None,
     })
     .await?;
+    if v.is_empty() {
+        return Err(MailError::new("server", "Missing SEARCH response"));
+    }
     Ok(v.into_iter().flatten().collect())
 }
 
+/// SELECT, как и SEARCH, должен завершиться tagged OK. На оборванном потоке
+/// потоковый парсер может вернуть частично заполненный Mailbox.
+pub async fn select(s: &mut Session, folder: &str, condstore: bool) -> Res<async_imap::types::Mailbox> {
+    use imap_proto::ResponseCode;
+    if folder.contains(['\r', '\n', '\0']) {
+        return Err(MailError::new("input", "Invalid IMAP folder"));
+    }
+    let quoted = folder.replace('\\', "\\\\").replace('"', "\\\"");
+    let suffix = if condstore { " (CONDSTORE)" } else { "" };
+    let mut mb = async_imap::types::Mailbox::default();
+    let mut exists = None;
+    run(s, &format!("SELECT \"{quoted}\"{suffix}"), |r| {
+        match r {
+            Response::MailboxData(MailboxDatum::Exists(count)) => exists = Some(*count),
+            Response::Data { status: Status::Ok, outcome } => match outcome.code.as_ref() {
+                Some(ResponseCode::UidValidity(n)) => mb.uid_validity = Some(*n),
+                Some(ResponseCode::UidNext(n)) => mb.uid_next = Some(*n),
+                Some(ResponseCode::HighestModSeq(n)) => mb.highest_modseq = Some(*n),
+                _ => {}
+            },
+            _ => {}
+        }
+        None::<()>
+    })
+    .await?;
+    mb.exists = exists.ok_or_else(|| MailError::new("server", "Missing EXISTS"))?;
+    if mb.uid_validity.is_none() {
+        return Err(MailError::new("server", "Missing UIDVALIDITY"));
+    }
+    Ok(mb)
+}
+
+pub async fn enable_qresync(s: &mut Session) -> Res<bool> {
+    let enabled = run(s, "ENABLE QRESYNC", |r| match r {
+        Response::Capabilities(caps) if caps.iter().any(|c| matches!(c, imap_proto::Capability::Atom(a) if a.eq_ignore_ascii_case("QRESYNC"))) => Some(()),
+        _ => None,
+    })
+    .await;
+    match enabled {
+        Ok(v) => Ok(!v.is_empty()),
+        Err(e) if e.kind == "server" => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+
+fn has_attachments(body: &imap_proto::BodyStructure<'_>) -> bool {
+    use imap_proto::BodyStructure::*;
+    let common = match body {
+        Basic { .. } | Message { .. } => return true,
+        Multipart { common, bodies, .. } => {
+            if bodies.iter().any(has_attachments) {
+                return true;
+            }
+            common
+        }
+        Text { common, .. } => common,
+    };
+    common
+        .disposition
+        .as_ref()
+        .is_some_and(|d| d.ty.eq_ignore_ascii_case("attachment") || d.params.iter().flatten().any(|(k, _)| k.eq_ignore_ascii_case("filename")))
+        || common.ty.params.iter().flatten().any(|(k, _)| k.eq_ignore_ascii_case("name"))
+}
+
+#[derive(Default)]
 pub struct Item {
+    pub deleted: bool,
+    pub attachments: Option<bool>,
     pub uid: u32,
     pub unread: bool,
     pub starred: bool,
@@ -51,27 +121,43 @@ pub struct Item {
     pub body: Option<Vec<u8>>,
 }
 
-pub async fn fetch(s: &mut Session, set: &str, query: &str) -> Res<Vec<Item>> {
-    run(s, &format!("UID FETCH {set} {query}"), |r| {
-        let Response::Fetch(_, attrs) = r else { return None };
-        let mut i = Item { uid: 0, unread: true, starred: false, received: None, size: None, body: None };
-        for a in attrs {
-            match a {
-                AttributeValue::Uid(u) => i.uid = *u,
-                AttributeValue::Flags(f) => {
-                    i.unread = !f.iter().any(|x| x.eq_ignore_ascii_case("\\Seen"));
-                    i.starred = f.iter().any(|x| x.eq_ignore_ascii_case("\\Flagged"));
-                }
-                AttributeValue::InternalDate(d) => i.received = parse_date(d),
-                AttributeValue::Rfc822Size(n) => i.size = Some(*n),
-                AttributeValue::BodySection { section: None, data: Some(d), .. } => i.body = Some(d.to_vec()),
-                _ => {}
+fn item(r: &Response<'_>) -> Option<Item> {
+    let Response::Fetch(_, attrs) = r else { return None };
+    let mut i = Item { unread: true, ..Default::default() };
+    for a in attrs {
+        match a {
+            AttributeValue::Uid(u) => i.uid = *u,
+            AttributeValue::Flags(f) => {
+                i.deleted = f.iter().any(|x| x.eq_ignore_ascii_case("\\Deleted"));
+                i.unread = !f.iter().any(|x| x.eq_ignore_ascii_case("\\Seen"));
+                i.starred = f.iter().any(|x| x.eq_ignore_ascii_case("\\Flagged"));
             }
+            AttributeValue::BodyStructure(body) => i.attachments = Some(has_attachments(body)),
+            AttributeValue::InternalDate(d) => i.received = parse_date(d),
+            AttributeValue::Rfc822Size(n) => i.size = Some(*n),
+            AttributeValue::BodySection { section: None, data: Some(d), .. } => i.body = Some(d.to_vec()),
+            _ => {}
         }
-        // Без UID — это непрошеное уведомление о пометках, а не ответ на запрос.
-        (i.uid != 0).then_some(i)
+    }
+    // Без UID — это непрошеное уведомление о пометках, а не ответ на запрос.
+    (i.uid != 0).then_some(i)
+}
+
+pub async fn fetch(s: &mut Session, set: &str, query: &str) -> Res<Vec<Item>> {
+    run(s, &format!("UID FETCH {set} {query}"), item).await
+}
+
+pub async fn changes(s: &mut Session, since: u64, qresync: bool) -> Res<(Vec<Item>, Vec<std::ops::RangeInclusive<u32>>)> {
+    let vanished = if qresync { " VANISHED" } else { "" };
+    let mut gone = Vec::new();
+    let items = run(s, &format!("UID FETCH 1:* (UID FLAGS) (CHANGEDSINCE {since}{vanished})"), |r| {
+        if let Response::Vanished { uids, .. } = r {
+            gone.extend_from_slice(uids);
+        }
+        item(r)
     })
-    .await
+    .await?;
+    Ok((items, gone))
 }
 
 /// Команда, у которой важен только успех (STORE, EXPUNGE).
@@ -171,6 +257,14 @@ mod tests {
         }
         let r = list(&mut against("* LIST () \"/\" INBOX\r\n").await).await;
         assert_eq!(r.err().unwrap().kind, "network");
+    }
+
+    #[tokio::test]
+    async fn partial_select_cannot_advance_a_checkpoint() {
+        let reply = "* 0 EXISTS\r\n* OK [UIDNEXT 1] Next\r\n* OK [UIDVALIDITY 999] Valid\r\n";
+        let e = select(&mut against(reply).await, "INBOX", false).await.unwrap_err();
+        assert_eq!(e.kind, "network");
+        assert!(search(&mut against("{tag} OK done\r\n").await, "ALL").await.is_err());
     }
 
     #[tokio::test]
