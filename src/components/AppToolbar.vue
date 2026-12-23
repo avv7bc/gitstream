@@ -3,6 +3,7 @@ import { ref, computed, watch, onUnmounted } from "vue";
 import ToolbarSettingsButton from "./ToolbarSettingsButton.vue";
 import ToolbarRefreshIcon from "./ToolbarRefreshIcon.vue";
 import { useFiles } from "@/composables/useFiles";
+import { useMail } from "@/composables/useMail";
 import { useRepo } from "@/composables/useRepo";
 import { useBranches } from "@/composables/useBranches";
 import { logError } from "@/composables/useProgress";
@@ -29,6 +30,7 @@ defineEmits<{
 }>();
 
 const { files, selectedFile, stageFiles, unstageFiles } = useFiles();
+const { mailActive } = useMail();
 const { repoInfo, repoPath } = useRepo();
 const { branches } = useBranches();
 
@@ -82,6 +84,7 @@ const showFetchMenu = ref(false);
 const fetchWrapper = ref<HTMLElement | null>(null);
 
 function toggleFetchMenu() {
+  if (mailActive.value) return;
   showFetchMenu.value = !showFetchMenu.value;
 }
 
@@ -89,9 +92,6 @@ function closeFetchMenu() {
   showFetchMenu.value = false;
 }
 
-// Дропдаун Fetch лежит внутри toolbar-group-center с transform, из-за чего
-// fixed-backdrop схлопывается в бокс группы и не ловит клики снаружи. Поэтому
-// закрытие по клику вне и по Esc вешаем на document, пока меню открыто.
 function onFetchDocClick(e: MouseEvent) {
   if (fetchWrapper.value && !fetchWrapper.value.contains(e.target as Node)) {
     closeFetchMenu();
@@ -115,6 +115,8 @@ function closeMenus() {
   showRepoMenu.value = showLocalMenu.value = showBranchMenu.value = false;
   closeFetchMenu();
 }
+watch(mailActive, closeMenus);
+
 function toggleMenu(menu: typeof showRepoMenu) {
   const next = !menu.value;
   closeMenus();
@@ -132,11 +134,11 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 </script>
 
 <template>
-  <div class="toolbar git-toolbar">
+  <div class="toolbar">
     <!-- Бренд: скрыт в Default, скины включают и оформляют его.
          .toolbar-brand-repo (имя репозитория + текущая ветка) скрыт и внутри
          бренда — скин сам решает, что показать: «GitStream» или репозиторий. -->
-    <div class="toolbar-brand" :class="{ 'has-repo': !!(repoInfo && repoName) }" aria-hidden="true">
+    <div class="toolbar-brand" :class="{ 'has-repo': !!(repoInfo && repoName), inactive: mailActive }" aria-hidden="true">
       <span class="toolbar-brand-mark" />
       <span class="toolbar-brand-name">GitStream</span>
       <span v-if="repoInfo && repoName" class="toolbar-brand-repo">
@@ -144,9 +146,9 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
         <span class="toolbar-brand-branch">{{ repoInfo.current_branch }}</span>
       </span>
     </div>
-    <div class="toolbar-group">
+    <div class="toolbar-group git-menus">
       <div class="menu-button-wrapper">
-        <button class="toolbar-btn" :class="{ open: showRepoMenu }" :aria-expanded="showRepoMenu" aria-haspopup="menu" @click="toggleRepoMenu" :title="i18n.toolbar.menu">
+        <button class="toolbar-btn" :disabled="mailActive" :class="{ open: showRepoMenu }" :aria-expanded="showRepoMenu" aria-haspopup="menu" @click="toggleRepoMenu" :title="i18n.toolbar.menu">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
             <path d="M3 5h10l-1.5-1H3V5zm0 3h10V7H3v1zm0 3h10v-1H3v1z" fill="none" stroke="currentColor" stroke-width="1.5"/>
           </svg>
@@ -181,11 +183,9 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 
         <div v-if="showRepoMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
       </div>
-    </div>
 
-    <div class="toolbar-group">
       <div class="menu-button-wrapper">
-        <button class="toolbar-btn" :class="{ open: showLocalMenu }" :aria-expanded="showLocalMenu" aria-haspopup="menu" @click="toggleLocalMenu" :title="i18n.toolbar.local">
+        <button class="toolbar-btn" :disabled="mailActive" :class="{ open: showLocalMenu }" :aria-expanded="showLocalMenu" aria-haspopup="menu" @click="toggleLocalMenu" :title="i18n.toolbar.local">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
             <circle cx="4" cy="4" r="1.5" fill="currentColor" stroke="none"/>
             <circle cx="4" cy="12" r="1.5" fill="currentColor" stroke="none"/>
@@ -244,11 +244,9 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 
         <div v-if="showLocalMenu" class="menu-backdrop" @click="closeMenus" @contextmenu.prevent="closeMenus" />
       </div>
-    </div>
 
-    <div class="toolbar-group">
       <div class="menu-button-wrapper">
-        <button class="toolbar-btn" :class="{ open: showBranchMenu }" :aria-expanded="showBranchMenu" aria-haspopup="menu" @click="toggleBranchMenu" :title="i18n.toolbar.branch">
+        <button class="toolbar-btn" :disabled="mailActive" :class="{ open: showBranchMenu }" :aria-expanded="showBranchMenu" aria-haspopup="menu" @click="toggleBranchMenu" :title="i18n.toolbar.branch">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
             <circle cx="4" cy="3" r="1.5" fill="currentColor" stroke="none"/>
             <circle cx="4" cy="13" r="1.5" fill="currentColor" stroke="none"/>
@@ -298,11 +296,11 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
       </div>
     </div>
 
-    <div class="toolbar-spacer" />
+    <div class="toolbar-spacer toolbar-search" />
 
-    <div class="toolbar-group-center">
+    <div class="toolbar-group git-actions">
       <div class="menu-button-wrapper" ref="fetchWrapper">
-        <button class="toolbar-btn-action action-green fetch-split" @click="$emit('fetch')" :title="i18n.toolbar.fetch">
+        <button class="toolbar-btn-action action-green fetch-split" :disabled="mailActive" @click="$emit('fetch')" :title="i18n.toolbar.fetch">
           <ToolbarRefreshIcon />
           <span>{{ i18n.toolbar.fetch }}</span>
           <span class="fetch-caret" :class="{ open: showFetchMenu }" @click.stop="toggleFetchMenu">
@@ -325,34 +323,33 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
         </div>
       </div>
 
-      <button class="toolbar-btn-action action-green" @click="$emit('pull')" data-shortcut="Alt+PageDown">
+      <button class="toolbar-btn-action action-green" :disabled="mailActive" :title="i18n.toolbar.pull" :aria-label="i18n.toolbar.pull" @click="$emit('pull')" data-shortcut="Alt+PageDown">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
           <path d="M8 12l-4-4h2.5V3h3v5H12L8 12z"/>
         </svg>
         <span>{{ i18n.toolbar.pull }}</span>
         <span v-if="behind > 0" class="toolbar-count toolbar-count-behind" :title="i18n.statusBar.behind.replace('{n}', String(behind))">↓{{ behind }}</span>
       </button>
-      <button class="toolbar-btn-action action-red" @click="$emit('push')" data-shortcut="Alt+PageUp">
+      <button class="toolbar-btn-action action-red" :disabled="mailActive" :title="i18n.toolbar.push" :aria-label="i18n.toolbar.push" @click="$emit('push')" data-shortcut="Alt+PageUp">
         <svg width="15" height="15" viewBox="0 0 16 16" fill="currentColor">
           <path d="M8 3l4 4H9.5v5h-3V7H4L8 3z"/>
         </svg>
         <span>{{ i18n.toolbar.push }}</span>
         <span v-if="ahead > 0" class="toolbar-count toolbar-count-ahead" :title="i18n.statusBar.ahead.replace('{n}', String(ahead))">↑{{ ahead }}</span>
       </button>
-    </div>
-
-    <div class="toolbar-spacer" />
-
-    <div class="toolbar-group">
-      <button class="toolbar-btn icon-only" @click="$emit('stats')" title="Repository Statistics">
+      <button class="toolbar-btn icon-only" :disabled="mailActive" @click="$emit('stats')" title="Repository Statistics">
         <svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor">
           <rect x="2" y="10" width="3" height="4" rx="0.5"/>
           <rect x="6.5" y="6" width="3" height="8" rx="0.5"/>
           <rect x="11" y="2" width="3" height="12" rx="0.5"/>
         </svg>
       </button>
-      <ToolbarSettingsButton @click="$emit('settings')" />
     </div>
+
+    <div class="toolbar-separator" />
+    <slot />
+    <div class="toolbar-spacer" />
+    <ToolbarSettingsButton @click="$emit('settings')" />
   </div>
 </template>
 
@@ -361,6 +358,7 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
   position: relative;
   justify-content: flex-start;
   padding-left: 6px;
+  padding-right: 22px;
 }
 .fetch-caret {
   position: absolute;
@@ -372,6 +370,7 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
   padding: 2px;
   border-radius: var(--radius);
 }
+.fetch-split:disabled .fetch-caret { pointer-events: none; }
 .fetch-caret:hover {
   background: var(--bg-hover, rgba(255, 255, 255, 0.08));
 }

@@ -65,7 +65,7 @@ function startResize(e: MouseEvent, key: Parameters<typeof sizes.start>[1], el?:
 // --- Навигатор ------------------------------------------------------------
 
 const { mailActive } = useMail();
-const drawerOpen = computed(() => mailActive.value || sizes.values.drawerOpen !== 0);
+const drawerOpen = computed(() => sizes.values.drawerOpen !== 0);
 const activeSection = ref<RailSection | null>(drawerOpen.value ? "repos" : null);
 
 function setDrawer(open: boolean) {
@@ -134,6 +134,10 @@ async function revealSection(sec: RailSection) {
 }
 
 function onRailSelect(sec: RailSection) {
+  if (mailActive.value) {
+    if (sec === "repos") toggleDrawer();
+    return;
+  }
   if (!drawerOpen.value) {
     setDrawer(true);
     activeSection.value = sec;
@@ -215,7 +219,7 @@ function isModalOpen(): boolean {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (mailActive.value) return;
+  if (e.defaultPrevented || (e.target instanceof HTMLElement && e.target.isContentEditable)) return;
   // Ctrl+B — показать/скрыть навигатор.
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.code === "KeyB") {
     if (isModalOpen()) return;
@@ -244,9 +248,9 @@ const paletteOpen = ref(false);
 <template>
   <div class="app-body layout-focus" :class="{ 'fx-resizing': resizing }">
     <FocusRail
-      v-if="!mailActive"
+      :mail-active="mailActive"
       :open="drawerOpen"
-      :active="activeSection"
+      :active="mailActive ? 'repos' : activeSection"
       @select="onRailSelect"
       @palette="openPalette"
       @settings="emit('action', 'settings')"
@@ -362,17 +366,20 @@ const paletteOpen = ref(false);
       @file-selected="onPaletteFile"
     />
 
-    <!-- Свои кнопки скина в тулбаре (AppToolbar не меняем): порядок задаёт CSS order -->
-    <Teleport defer to=".git-toolbar">
-      <button type="button" class="fx-cmdk" :aria-label="t.cmdk" aria-haspopup="dialog" aria-keyshortcuts="Control+P" @click="openPalette">
+    <Teleport defer to=".toolbar-search">
+      <button type="button" class="fx-cmdk" :title="t.cmdk" :disabled="mailActive" :aria-label="t.cmdk" aria-haspopup="dialog" aria-keyshortcuts="Control+P" @click="openPalette">
         <FxIcon name="search" :size="15" />
         <span class="fx-cmdk-txt">{{ t.cmdk }}</span>
         <span class="fx-kbds"><kbd>Ctrl</kbd><kbd>P</kbd></span>
       </button>
+    </Teleport>
+    <Teleport defer to=".git-actions">
       <button
         type="button"
         class="fx-commit-btn"
-        :disabled="!repoPath"
+        :aria-label="t.commit"
+        :title="t.commit"
+        :disabled="mailActive || !repoPath"
         aria-keyshortcuts="Control+K"
         @click="emit('action', 'commit')"
       >
@@ -400,6 +407,9 @@ const paletteOpen = ref(false);
   background: var(--bg-secondary);
   border-right: 1px solid var(--border-subtle);
   transition: width 0.24s var(--fx-ease), border-color 0.24s;
+}
+.fx-drawer, .fx-drawer-in {
+  max-width: max(190px, 45vw);
 }
 .fx-drawer.closed {
   border-right-color: transparent;
@@ -587,10 +597,9 @@ const paletteOpen = ref(false);
   transition: none;
 }
 
-/* --- Кнопки скина в тулбаре (teleport в .git-toolbar) --- */
+/* --- Кнопки скина в общей панели --- */
 .fx-cmdk {
-  order: 2;
-  flex: 1 1 280px;
+  flex: 1;
   min-width: 160px;
   max-width: 480px;
   display: flex;
@@ -607,7 +616,7 @@ const paletteOpen = ref(false);
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s, background 0.15s;
 }
-.fx-cmdk:hover {
+.fx-cmdk:hover:not(:disabled) {
   border-color: var(--fx-accent-line);
   color: var(--text-secondary);
 }
@@ -639,7 +648,6 @@ const paletteOpen = ref(false);
 }
 
 .fx-commit-btn {
-  order: 6;
   flex: none;
   display: inline-flex;
   align-items: center;
@@ -663,10 +671,6 @@ const paletteOpen = ref(false);
 .fx-commit-btn:active:not(:disabled) {
   transform: translateY(1px);
 }
-.fx-commit-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
 .fx-commit-btn .fx-kbds kbd {
   background: transparent;
   color: inherit;
@@ -674,12 +678,17 @@ const paletteOpen = ref(false);
   opacity: 0.85;
 }
 
-@media (max-width: 1180px) {
-  .fx-cmdk { min-width: 40px; margin: 0 4px; }
-  .fx-cmdk .fx-kbds,
-  .fx-commit-btn .fx-kbds {
-    display: none;
-  }
+@container toolbar (max-width: calc(1120px + 30em)) {
+  .fx-cmdk { min-width: 30px; margin: 0 4px; }
+  .fx-cmdk .fx-kbds, .fx-commit-btn .fx-kbds { display: none; }
+}
+@container toolbar (max-width: calc(960px + 30em)) {
+  .fx-cmdk { justify-content: center; padding: 0; max-width: 30px; margin: 0; }
+  .fx-cmdk-txt { display: none; }
+}
+@container toolbar (max-width: calc(750px + 20em)) {
+  .fx-commit-btn { justify-content: center; padding: 0; width: 30px; margin: 0; }
+  .fx-commit-btn span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fx-drawer,

@@ -49,7 +49,13 @@ defineExpose({ replyTo });
     <div v-else-if="!selectedThread" class="mail-empty"><MailIcon name="open" :size="22" /><b>{{ t.pickLetter }}</b><span>{{ t.pickLetterText }}</span></div>
     <template v-else>
       <div class="mail-reader-head">
-        <div class="panel-title-bar"><h1 class="mail-grow mail-ell" :title="letters[0].subject || t.noSubject">{{ letters[0].subject || t.noSubject }}</h1><button class="toolbar-btn icon-only small" :title="selectedThread.starred ? t.unstar : t.star" :aria-label="selectedThread.starred ? t.unstar : t.star" @click="toggleStar(selectedThread)"><MailIcon name="star" :class="{ 'mail-starred': selectedThread.starred }" :fill="selectedThread.starred" :size="16" /></button></div>
+        <div class="panel-title-bar">
+          <button class="toolbar-btn icon-only small mail-to-feed" :title="t.feed" :aria-label="t.feed" @click="selectedKey = null">
+            <MailIcon name="back" :size="16" />
+          </button>
+          <h1 class="mail-grow mail-ell" :title="letters[0].subject || t.noSubject">{{ letters[0].subject || t.noSubject }}</h1>
+          <button class="toolbar-btn icon-only small" :title="selectedThread.starred ? t.unstar : t.star" :aria-label="selectedThread.starred ? t.unstar : t.star" @click="toggleStar(selectedThread)"><MailIcon name="star" :class="{ 'mail-starred': selectedThread.starred }" :fill="selectedThread.starred" :size="16" /></button>
+        </div>
         <div class="mail-actions">
           <button class="toolbar-btn" :title="`${t.reply} (R)`" @click="reply(replyTo, 'reply')"><MailIcon name="reply" />{{ t.reply }}</button>
           <button class="toolbar-btn icon-only" :title="`${t.replyAll} (A)`" :aria-label="t.replyAll" @click="reply(replyTo, 'all')"><MailIcon name="replyAll" /></button>

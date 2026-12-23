@@ -643,16 +643,7 @@ function onLayoutAction(action: LayoutAction) {
 <template>
   <div class="app-layout">
     <!-- Toolbar -->
-    <MailToolbar
-      v-if="mailActive"
-      ref="mailToolbar"
-      :inert="mailDialogOpen"
-      :single="!!mailWorkspace?.single"
-      :can-show-context="!!mailWorkspace?.hasContextRoom"
-      @settings="showSettingsDialog = true"
-    />
     <AppToolbar
-      v-show="!mailActive"
       :inert="mailDialogOpen"
       @commit="showCommitDialog = true"
       @push="handlePushRequest('origin', false)"
@@ -668,7 +659,9 @@ function onLayoutAction(action: LayoutAction) {
       @discard="showDiscardDialog = true"
       @stash="showStashSaveDialog = true"
       @recovery="showRecoveryDialog = !!repoPath"
-    />
+    >
+      <MailToolbar ref="mailToolbar" :can-show-context="!!mailWorkspace?.hasContextRoom" />
+    </AppToolbar>
 
     <!-- Main body: раскладка панелей задаётся скином (src/layouts) -->
     <component

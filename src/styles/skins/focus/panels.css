@@ -17,37 +17,17 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 
-/* Порядок детей: меню | (палитра) | Fetch/Pull/Push | stats/settings | (Commit).
-   .fx-cmdk и .fx-commit-btn телепортирует раскладка Focus. */
-:root[data-skin="focus"] .toolbar > .toolbar-group {
-  order: 0;
+:root[data-skin="focus"] .toolbar .toolbar-search { min-width: 38px; }
+:root[data-skin="focus"] .toolbar .git-actions,
+:root[data-skin="focus"] .toolbar .mail-toolbar {
   gap: 2px;
 }
-:root[data-skin="focus"] .toolbar > .toolbar-group + .toolbar-spacer {
-  order: 1;
-}
-:root[data-skin="focus"] .toolbar > .toolbar-group-center + .toolbar-spacer {
-  order: 3;
-}
-:root[data-skin="focus"] .toolbar > .toolbar-group-center {
-  position: static;
-  transform: none;
-  order: 4;
-  gap: 2px;
-}
-:root[data-skin="focus"] .toolbar > .toolbar-group-center ~ .toolbar-group {
-  order: 5;
-  margin-left: 4px;
-  padding-left: 8px;
-  border-left: 1px solid var(--border-subtle);
-}
-
-/* Repository / Local / Branch и палитра делят строку с кнопками Git. */
-@media (max-width: 975px) {
-  :root[data-skin="focus"] .toolbar .toolbar-btn:not(.icon-only) > span { display: none; }
-}
-@media (max-width: 760px) {
-  :root[data-skin="focus"] .toolbar .toolbar-btn-action > span:not(.fetch-caret) { display: none; }
+:root[data-skin="focus"] .toolbar .mail-toolbar + .toolbar-spacer {
+  flex: none;
+  width: 1px;
+  height: 20px;
+  margin: 0 4px;
+  background: var(--border-subtle);
 }
 :root[data-skin="focus"] .toolbar .toolbar-btn {
   height: 28px;

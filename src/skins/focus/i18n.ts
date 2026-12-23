@@ -6,7 +6,7 @@ import { useI18n } from "@/composables/useI18n";
 const ru = {
   rail: {
     nav: "Навигация",
-    repos: "Репозитории",
+    repos: "Источники",
     branches: "Ветки",
     tags: "Теги",
     stashes: "Stashes",
@@ -80,7 +80,7 @@ type FocusTexts = typeof ru;
 const en: FocusTexts = {
   rail: {
     nav: "Navigation",
-    repos: "Repositories",
+    repos: "Sources",
     branches: "Branches",
     tags: "Tags",
     stashes: "Stashes",

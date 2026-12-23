@@ -106,7 +106,7 @@ function closeTop() {
   else if (patch.value) { if (!patchBusy.value) patch.value = null; }
   else if (compose.value) closeComposer();
 }
-defineExpose({ closeTop, blocking, hasOverlay, single, hasContextRoom });
+defineExpose({ closeTop, blocking, hasOverlay, hasContextRoom });
 
 // --- клавиши: по коду, чтобы работали и в русской раскладке
 function step(d: number) {

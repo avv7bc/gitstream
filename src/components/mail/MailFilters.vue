@@ -1,13 +1,15 @@
 <script setup lang="ts">
 // Ящики, папки и фильтры ленты.
 import { computed, ref } from "vue";
+import { useRepo } from "@/composables/useRepo";
 import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import { matchSmart, SMART_FILTERS, type SmartFilter } from "@/utils/mailThreads";
 import SidebarChevron from "@/components/SidebarChevron.vue";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
-const { accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
+const { repoPath } = useRepo();
+const { mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -34,6 +36,9 @@ const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flat
 <template>
   <div class="mail-panel mail-filters sidebar-tree">
     <div class="panel-title-bar">
+      <button v-if="!repoPath" class="toolbar-btn small" title="Git" @click="mailActive = false">
+        <MailIcon name="back" />Git
+      </button>
       <span class="panel-title mail-grow">{{ t.filters }}</span>
       <button v-if="hasFilters" class="toolbar-btn small" @click="resetFilters">{{ t.reset }}</button>
     </div>

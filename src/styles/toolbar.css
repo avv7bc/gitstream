@@ -13,6 +13,8 @@
 }
 
 .toolbar {
+  container: toolbar / inline-size;
+  font-size: var(--font-size-sm);
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -23,15 +25,7 @@
   gap: 2px;
   user-select: none;
   position: relative;
-}
-
-.toolbar-group-center {
-  position: absolute;
-  left: 50%;
-  transform: translateX(calc(-50% - 24px));
-  display: flex;
-  align-items: center;
-  gap: 4px;
+  z-index: 20;
 }
 
 .toolbar-btn-action[data-shortcut] {
@@ -55,7 +49,7 @@
   transition: opacity 0.15s;
   z-index: 200;
 }
-.toolbar-btn-action[data-shortcut]:hover::after {
+.toolbar-btn-action[data-shortcut]:hover:not(:disabled)::after {
   opacity: 1;
 }
 
@@ -64,6 +58,7 @@
   align-items: center;
   justify-content: center;
   gap: 5px;
+  white-space: nowrap;
   min-width: 83px;
   padding: 3px 10px;
   border-radius: var(--radius);
@@ -153,12 +148,30 @@
 .toolbar-separator {
   width: 1px;
   height: 20px;
-  background: var(--border-subtle);
-  margin: 0 4px;
+  flex: none;
+  background: var(--border);
+  margin: 0 8px;
 }
 
 .toolbar-spacer {
   flex: 1;
+}
+.toolbar-search {
+  display: flex;
+  min-width: 0;
+  justify-content: center;
+}
+.toolbar > button, .toolbar .toolbar-group {
+  flex: none;
+}
+.toolbar .git-actions, .toolbar .mail-toolbar {
+  gap: 4px;
+}
+
+/* Кнопка сохраняет размеры и выбывает из обхода по Tab через disabled. */
+:root[data-skin] .toolbar button:disabled:not(.dropdown-item) {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 /* Menu button wrapper and dropdown */
@@ -183,6 +196,11 @@
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   padding: 4px 0;
   z-index: 100;
+}
+
+.toolbar .mail-toolbar .dropdown-menu {
+  left: auto;
+  right: 0;
 }
 
 .toolbar .dropdown-item {
@@ -224,13 +242,33 @@
   margin: 4px 0;
 }
 
-@media (max-width: 1260px) {
-  .toolbar-group-center { position: static; transform: none; }
+/* Ширина панели и размер её шрифта определяют режим для обеих групп. */
+@container toolbar (max-width: calc(840px + 30em)) {
+  .toolbar .toolbar-btn:not(.icon-only) > span { display: none; }
+  .toolbar .mail-toolbar .mail-brand { width: auto; }
+  .toolbar .git-menus { --menu-icon-display: block; }
 }
-@media (max-width: 800px) {
-  :root[data-skin="default"] .toolbar .toolbar-btn:not(.icon-only) > span { display: none; }
-}
-@media (max-width: 620px) {
+@container toolbar (max-width: calc(750px + 20em)) {
   .toolbar-btn-action { min-width: 0; }
   .toolbar-btn-action > span:not(.fetch-caret):not(.toolbar-count) { display: none; }
+}
+@media (max-width: 1360px) {
+  :root[data-skin] .app-layout .toolbar :is(.toolbar-btn, .toolbar-btn-action):not(.icon-only, .fetch-split) {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+}
+@media (max-width: 720px) {
+  :root[data-skin] .app-layout .toolbar {
+    flex-wrap: wrap;
+    height: auto;
+    row-gap: 2px;
+    padding-block: 4px;
+  }
+  .toolbar .git-actions .dropdown-menu { left: 50%; transform: translateX(-50%); }
+  .toolbar .mail-toolbar .dropdown-menu { left: 0; right: auto; }
+  .toolbar .toolbar-separator { flex-basis: 100%; height: 1px; margin: 0; }
+  .toolbar .toolbar-group { gap: 2px; }
+  .toolbar .mail-toolbar { flex: 1; }
+  .toolbar .mail-toolbar + .toolbar-spacer { flex: none; }
 }

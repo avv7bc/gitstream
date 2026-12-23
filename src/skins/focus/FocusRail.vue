@@ -12,6 +12,7 @@ import { useFocusI18n } from "./i18n";
 const props = defineProps<{
   /** Открыт ли навигатор. */
   open: boolean;
+  mailActive: boolean;
   /** Активный раздел (подсвечивается, пока навигатор открыт). */
   active: RailSection | null;
 }>();
@@ -56,6 +57,7 @@ const isOn = (id: RailSection) => props.open && props.active === id;
       :key="it.id"
       type="button"
       class="rb"
+      :disabled="mailActive && it.id !== 'repos'"
       :class="{ on: isOn(it.id) }"
       :data-tip="it.label"
       :aria-label="it.label"
@@ -71,6 +73,7 @@ const isOn = (id: RailSection) => props.open && props.active === id;
     <button
       type="button"
       class="rb rb-pal"
+      :disabled="mailActive"
       :data-tip="`${t.rail.palette} · Ctrl P`"
       :aria-label="t.rail.palette"
       aria-keyshortcuts="Control+P"
@@ -123,11 +126,15 @@ const isOn = (id: RailSection) => props.open && props.active === id;
   cursor: pointer;
   transition: background 0.12s, color 0.12s;
 }
-.rb:hover {
+.rb:disabled, .rb-pal:disabled + .pal-hint {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.rb:hover:not(:disabled) {
   color: var(--text-primary);
   background: var(--bg-hover);
 }
-.rb:active {
+.rb:active:not(:disabled) {
   transform: translateY(1px);
 }
 .rb.on {
@@ -179,7 +186,7 @@ const isOn = (id: RailSection) => props.open && props.active === id;
   z-index: 50;
   transition: opacity 0.12s, transform 0.12s var(--fx-ease);
 }
-.rb:hover::after,
+.rb:hover:not(:disabled)::after,
 .rb:focus-visible::after {
   opacity: 1;
   transform: translate(0, -50%);

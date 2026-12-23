@@ -186,6 +186,7 @@
 @media (max-width: 840px) {
   .mail-keys { display: none; }
 }
+.mail-workspace:not(.single) .mail-to-feed { display: none; }
 .mail-workspace.single .mail-feed { flex: 1; max-width: none; }
 .mail-workspace.single > .resize-handle-v, .mail-workspace.single.reading .mail-feed, .mail-workspace.single:not(.reading) .mail-reader { display: none; }
 .modal-dialog.mail-sheet { width: min(720px, 94vw); height: min(650px, 90vh); max-height: 94vh; font-size: var(--font-size-sm); color: var(--text-primary); }

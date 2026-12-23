@@ -76,6 +76,7 @@
   z-index: 20;
   flex-shrink: 0;
   height: var(--toolbar-height);
+  font-size: 12.5px;
   padding: 0 8px;
   gap: 4px;
   background: var(--gr-panel);
@@ -88,6 +89,7 @@
    «GitStream». Иконка значка — маска на ::after, цвет --gr-on-solid. */
 :root[data-skin="graphite"] .toolbar .toolbar-brand {
   display: flex;
+  flex-shrink: 1;
   gap: 8px;
   height: 32px;
   min-width: 0;
@@ -131,12 +133,8 @@
   background: var(--gr-solid);
   flex-shrink: 0;
 }
-:root[data-skin="graphite"] .toolbar .mail-brand .toolbar-brand-mark {
-  display: grid;
-  place-items: center;
-  color: var(--gr-on-solid);
-}
-:root[data-skin="graphite"] .git-toolbar .toolbar-brand-mark::after {
+:root[data-skin="graphite"] .toolbar .toolbar-brand.inactive { opacity: 0.4; }
+:root[data-skin="graphite"] .toolbar .toolbar-brand-mark::after {
   content: "";
   position: absolute;
   inset: 4px;
@@ -167,8 +165,8 @@
   white-space: nowrap;
   transition: background 0.12s, color 0.12s;
 }
-:root[data-skin="graphite"] .toolbar .toolbar-btn:not(.icon-only) > svg:first-child {
-  display: none;
+:root[data-skin="graphite"] .toolbar .git-menus .toolbar-btn > svg:first-child {
+  display: var(--menu-icon-display, none);
 }
 :root[data-skin="graphite"] .toolbar .toolbar-btn > svg:last-child:not(:first-child) {
   color: var(--text-secondary);
@@ -357,42 +355,22 @@
   background: var(--gr-line-2);
 }
 
-/* ---------- раскладка тулбара ----------
-   В общем стиле Fetch/Pull/Push центрируются абсолютно и на узком окне
-   наезжают на Branch▾. Здесь, как в макете, группа стоит в потоке сразу
-   после меню, а первая распорка становится вертикальным разделителем (.sep
-   макета). Свободное место уходит во вторую распорку — перед иконками
-   справа, поэтому ничего ни на что не наезжает. */
-:root[data-skin="graphite"] .toolbar .toolbar-group-center {
-  position: static;
-  transform: none;
-  flex-shrink: 0;
-  gap: 4px;
-}
-:root[data-skin="graphite"] .toolbar .toolbar-spacer {
-  flex: 1 1 0;
-  min-width: 8px;
-}
-:root[data-skin="graphite"] .toolbar .toolbar-group + .toolbar-spacer {
-  flex: 0 0 1px;
-  min-width: 1px;
+/* Разделитель между меню и командами Git. */
+:root[data-skin="graphite"] .toolbar .toolbar-search {
+  flex: none;
+  width: 1px;
   height: 20px;
   margin: 0 6px;
   background: var(--border);
 }
-:root[data-skin="graphite"] .toolbar .toolbar-group {
-  flex-shrink: 0;
-}
 
-/* Узко: сначала текст бренда сжимается, потом уходит (остаётся значок), потом
-   подписи — остаются иконки (подписи есть в title у меню и Fetch; у Pull/Push —
-   подсказка клавиши). Счётчики ↓/↑ остаются всегда. */
-@media (max-width: 1100px) {
+/* При нехватке места сокращаем имя репозитория, затем оставляем значок. */
+@media (max-width: 1360px) {
   :root[data-skin="graphite"] .toolbar .toolbar-brand-repo {
-    max-width: 120px;
+    max-width: 96px;
   }
 }
-@media (max-width: 860px) {
+@media (max-width: 1100px) {
   :root[data-skin="graphite"] .toolbar .toolbar-brand-name,
   :root[data-skin="graphite"] .toolbar .toolbar-brand-repo {
     display: none;
@@ -405,19 +383,7 @@
     background: transparent;
   }
 }
-@media (max-width: 760px) {
-  :root[data-skin="graphite"] .toolbar .toolbar-btn:not(.icon-only) > svg:first-child {
-    display: block;
-  }
-  :root[data-skin="graphite"] .toolbar .toolbar-btn > span,
-  :root[data-skin="graphite"] .toolbar .toolbar-btn-action > span:not(.fetch-caret):not(.toolbar-count) {
-    display: none;
-  }
-  :root[data-skin="graphite"] .toolbar .toolbar-btn-action,
-  :root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-green,
-  :root[data-skin="graphite"] .toolbar .toolbar-btn-action.action-red {
-    padding: 0 7px;
-  }
+@media (max-width: 900px) {
   :root[data-skin="graphite"] .toolbar .toolbar-btn-action.fetch-split {
     padding-left: 7px;
     padding-right: 26px;

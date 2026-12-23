@@ -111,6 +111,7 @@
   z-index: 20; /* выпадающее меню выше разделителей панелей */
   flex-shrink: 0;
   height: var(--toolbar-height);
+  font-size: 12.5px;
   margin: 12px var(--fj-pad-x) 0;
   padding: 0 7px 0 14px;
   gap: 4px;
@@ -287,41 +288,14 @@
   background: var(--fj-edge);
 }
 
-/* ---------- адаптивный тулбар ----------
-   В общем стиле группа Fetch/Pull/Push центрируется абсолютно и на узком окне
-   наезжает на Branch▾. Здесь она стоит в потоке между распорками, поэтому
-   никогда не перекрывает соседей. Центровка — несимметричной базой правой
-   распорки: --fj-tb-skew ≈ (ширина левой части тулбара) − (правой) + сдвиг
-   на 24px влево, как в общем стиле. Хватает места — группа ровно по центру;
-   не хватает — правая распорка сжимается, и группа уходит вправо, но не
-   ближе ~20px к Branch▾. Ступени: имя бренда, отступы, затем подписи. */
-:root[data-skin="fjord"] .toolbar {
-  --fj-tb-skew: 438px;
-}
-:root[data-skin="fjord"] .toolbar .toolbar-group-center {
-  position: static;
-  transform: none;
-  flex-shrink: 0;
-}
-:root[data-skin="fjord"] .toolbar .toolbar-spacer {
-  flex: 1 1 0;
-  min-width: 16px;
-}
-:root[data-skin="fjord"] .toolbar .toolbar-group-center + .toolbar-spacer {
-  flex: 1 1 var(--fj-tb-skew);
-  min-width: 12px;
-}
-@media (max-width: 1180px) {
-  :root[data-skin="fjord"] .toolbar {
-    --fj-tb-skew: 360px;
-  }
+/* ---------- адаптивный тулбар ---------- */
+@media (max-width: 1380px) {
   :root[data-skin="fjord"] .toolbar .toolbar-brand-name {
     display: none;
   }
 }
-@media (max-width: 1100px) {
+@media (max-width: 1300px) {
   :root[data-skin="fjord"] .toolbar {
-    --fj-tb-skew: 329px;
     margin-top: 10px;
     padding: 0 5px 0 10px;
     gap: 3px;
@@ -354,21 +328,8 @@
     margin-top: 8px;
   }
 }
-/* Совсем узко: бренд уходит, у кнопок остаются только иконки (подпись —
-   в title у меню и Fetch; Pull/Push узнаются по стрелкам и подсказке). */
 @media (max-width: 900px) {
-  :root[data-skin="fjord"] .toolbar .toolbar-brand {
-    display: none;
-  }
-  :root[data-skin="fjord"] .toolbar .toolbar-btn > span,
-  :root[data-skin="fjord"] .toolbar .toolbar-btn-action > span:not(.fetch-caret) {
-    display: none;
-  }
-}
-
-/* У почты один переключатель ящика в левой части панели. */
-:root[data-skin="fjord"] .mail-toolbar {
-  --fj-tb-skew: 150px;
+  :root[data-skin="fjord"] .toolbar .toolbar-brand { display: none; }
 }
 
 /* ---------- строка состояния: лежит прямо на тумане ---------- */
