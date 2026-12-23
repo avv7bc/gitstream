@@ -25,6 +25,7 @@ a { color: var(--accent); text-underline-offset: .2em; }
 h1, h2 { line-height: 1.2; }
 h1 { margin-top: 0; font-size: clamp(2.1rem, 5vw, 3.2rem); }
 h2 { margin-top: 2rem; font-size: 1.3rem; }
+.app-logo { display: block; margin-bottom: 1.5rem; }
 .lead { font-size: 1.3rem; }
 .actions { margin-top: 2rem; }
 .button { background: #244bc9; color: white; padding: .6rem 1rem; border-radius: .4rem; text-decoration: none; }
