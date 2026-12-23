@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitStream, почта: вариант D</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/core.css">
+<style>
+/* Вариант D: переписка нарисована тем же графом, что и коммиты */
+.gsvg circle.ring { fill: var(--pn); stroke-width: 2.5; r: 5; } .gsvg circle.dash { stroke-dasharray: 2.5 2; }
+.grow26 { height: 26px; display: flex; align-items: center; gap: 8px; padding-right: 10px; font-size: 12.5px; cursor: default; } .grow26:hover { background: var(--hv); } .grow26.sel { background: var(--sl); box-shadow: inset 2px 0 0 var(--ac); }
+.grow26.un .sj, .grow26.un .who { font-weight: 600; } .grow26 .who { width: 132px; flex: none; } .grow26.off { color: var(--t2); } .grow26 .sj { flex: 1; } .grow26 .cd { text-align: right; color: var(--mu); font-size: 11.5px; } .grow26 .mine { color: var(--t2); }
+.legend { display: flex; align-items: center; gap: 12px; color: var(--mu); font-size: 11.5px; } .legend i { width: 9px; height: 9px; border-radius: 50%; border: 2px solid var(--l1); display: inline-block; margin-right: 5px; vertical-align: -1px; } .legend .f { background: var(--l1); } .legend .d { border-style: dotted; }
+.nl { display: grid; grid-template-columns: 22px 1fr; max-width: 84ch; } .nl > i { font: 500 13px/1.6 var(--mono); text-align: center; font-style: normal; color: var(--gr); background: color-mix(in srgb, var(--gr) 13%, transparent); } .nl > div { padding: 3px 12px; background: color-mix(in srgb, var(--gr) 7%, transparent); } .nl.old > i, .nl.old > div { background: none; color: var(--mu); } .nl > div > :last-child { margin-bottom: 0; } .nl blockquote { margin: 0; color: var(--mu); }
+.cdlg .slot { height: 440px; display: flex; } [data-r=modal] { position: static; } .cdlg .dlg { width: 720px; }
+</style>
+</head>
+<body>
+<script src="shared/mock.js"></script>
+<script src="shared/common.js"></script>
+<script src="shared/core.js"></script>
+<script src="shared/classic.js"></script>
+<script>
+"use strict";
+const C = GSCore, { S, M, R, ACT } = C, K = GSClassic, { icon, esc, avatar, fmtDate } = GS;
+let mode = "graph", who = null;
+K.views = [["text", "Письмо"], ["new", "Что нового"], ["source", "Исходник"]];
+// «Что нового»: свежий текст зелёным, цитата серым — тот же язык, что у diff
+K.view = (m) => { if (S.view !== "new") return ""; const d = document.createElement("div"); d.innerHTML = m.body; return `<div class="mail-body">${[...d.children].map((e) => { const old = e.tagName === "BLOCKQUOTE"; return `<div class="nl ${old ? "old" : ""}"><i>${old ? "" : "+"}</i><div>${e.outerHTML}</div></div>`; }).join("")}</div>`; };
+ACT.gmode = (m) => { mode = m; }; ACT.person = (e) => { who = who === e ? null : e; }; ACT.cmpClose = () => C.leaveComposer("main");
+/** Строки графа: все письма переписок из текущей папки, вместе с вашими ответами */
+function rows() {
+  const seen = new Set(), out = [];
+  for (const t of C.threadList()) { if (who && !t.participants.some((p) => p.email === who)) continue; for (const m of t.messages) if (!seen.has(m.id) && (m.folder !== "trash" || S.folder === "trash")) { seen.add(m.id); out.push(m); } }
+  return out.sort((a, b) => (a.date < b.date ? 1 : -1));
+}
+R.dLog = () => {
+  const l = rows(), curM = S.thread && C.curMsg();
+  let body;
+  if (!l.length) body = `<div class="scroll">${C.emptyList()}</div>`;
+  else if (mode === "list") body = `<div class="scroll" data-scroll="list">${C.listHtml(C.rowDense)}</div>`;
+  else {
+    const g = C.graphSvg(l.map((m) => ({ id: m.id, parents: m.parents || [], m })), (r) => (r.m.draft ? "dash" : C.isMine(r.m) ? "fill" : r.m.unread ? "ring" : ""), (r) => S.thread && r.m.thread !== S.thread), w = Math.max(g.w, 52);
+    body = `<div class="gh" style="--g:${w}px"><span class="gc">Граф</span><span style="width:132px">Автор</span><span class="grow">Тема</span><span>Дата</span></div><div class="scroll" data-scroll="graph"><div class="gwrap" style="--g:${w}px">${g.svg}${l.map((m) => { const on = m === curM, mine = C.isMine(m); return `<div class="grow26 ${m.unread ? "un" : ""} ${on ? "sel" : ""}" ${C.curAttr(on)} data-act="msgRow" data-arg="${m.id}" data-ctx="msg|${m.id}"><span class="gc"></span><span class="who trunc ${mine ? "mine" : ""}">${m.draft ? "Черновик" : mine ? "Вы" : esc(m.from.name)}</span>${m.git ? C.gitChip(m.git) : ""}${C.labelsHtml(m)}<span class="sj trunc">${m.parents ? esc(m.snippet) : `${esc(m.subject)} <span class="sn">${esc(m.snippet)}</span>`}</span>${m.attachments ? icon("clip", "s12 muted") : ""}${m.starred ? icon("star", "s12 fill am") : ""}<span class="cd mono">${fmtDate(m.date)}</span></div>`; }).join("")}</div></div>`;
+  }
+  return `<div class="ph"><span class="pt">Письма</span><span class="seg"><button class="${mode === "graph" ? "on" : ""}" data-act="gmode" data-arg="graph">Граф</button><button class="${mode === "list" ? "on" : ""}" data-act="gmode" data-arg="list">Список</button></span>${mode === "graph" ? '<span class="legend"><span><i></i>входящее</span><span><i class="f"></i>ваше</span><span><i class="d"></i>черновик</span></span>' : ""}<span class="grow"></span>${C.filterBtns(true)}<div style="width:190px">${C.searchBox()}</div></div>${body}`;
+};
+R.dLeft = () => {
+  const cnt = new Map(); M.messages.filter((m) => (S.acc === "*" || m.account === S.acc) && !m.from.bot && !C.isMine(m) && m.folder !== "spam").forEach((m) => { const e = cnt.get(m.from.email) || { p: m.from, n: 0 }; e.n++; cnt.set(m.from.email, e); });
+  return `<div class="ph"><span class="pt grow">Папки и люди</span></div><div class="scroll" data-scroll="fold" style="padding:4px 0">${C.foldersHtml()}<div class="sh" style="margin-top:6px">${icon("chev-d", "s12")}Участники <span class="cn">${cnt.size}</span></div>${[...cnt.values()].sort((a, b) => b.n - a.n).map(({ p, n }) => `<div class="tr ${who === p.email ? "sel" : ""}" style="padding-left:24px" data-act="person" data-arg="${esc(p.email)}" title="Показать переписку с этим человеком">${avatar(p, "s20")}<span class="trunc grow">${esc(p.name)}</span><span class="cn">${n}</span></div>`).join("")}</div>`;
+};
+R.modal = () => (S.main ? `<div class="ovl cdlg"><div class="dlg" role="dialog" aria-label="Новое письмо"><div class="dlg-h">${icon("pen", "s16")}Новое письмо<span class="grow"></span><button class="btn g ib sm" data-act="cmpClose" title="Закрыть, черновик сохранится (Esc)" aria-label="Закрыть">${icon("x")}</button></div><div class="slot" data-slot="main"></div></div></div>` : "");
+C.start({
+  id: "d", startThread: "t-release", wizard: "console", inline: true, composeKey: "Ctrl+K", keys: [["Ctrl+K", "Новое письмо, как окно коммита"]],
+  layout: () => K.shell((S.mode === "repo" ? K.repoCols() : K.frame("dLeft", "dLog", "mailDetails", "mailFiles", "mailBottom")) + '<div data-r="modal"></div>'),
+  onNav: () => { who = null; },
+  onKey: (e) => { if (e.ctrlKey && e.code === "KeyK" && S.mode === "mail" && !S.wiz) { if (!S.main) ACT.compose(); return true; } },
+  stepRow: (d) => { if (mode === "list") { const l = C.threadList(), n = l[Math.max(0, Math.min(l.length - 1, l.findIndex((t) => t.thread === S.thread) + d))]; if (n) C.openThread(n.thread); return; } const l = rows().filter((m) => !m.draft), i = l.indexOf(C.curMsg()), n = l[Math.max(0, Math.min(l.length - 1, i + d))]; if (n) C.openThread(n.thread, n.id); },
+});
+</script>
+</body>
+</html>

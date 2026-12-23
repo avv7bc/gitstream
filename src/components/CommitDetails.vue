@@ -4,6 +4,7 @@ import { useLog } from "@/composables/useLog";
 import { useI18n } from "@/composables/useI18n";
 import { useFiles } from "@/composables/useFiles";
 import { useBranches } from "@/composables/useBranches";
+import CommitLetters from "@/components/mail/CommitLetters.vue";
 
 const { commits, selectedCommit } = useLog();
 const { i18n, locale } = useI18n();
@@ -116,6 +117,7 @@ const formattedDate = computed(() => {
       </div>
 
       <p class="commit-msg"><span class="commit-subject">{{ subject }}</span><template v-if="bodyParts.text"><span class="commit-body-sep">{{ bodyParts.sep }}</span><span class="commit-body commit-body-text">{{ bodyParts.text }}</span></template></p>
+      <CommitLetters :commit="commit" />
     </div>
 
     <div v-else-if="isWorkingTree" class="details-body wt-summary">

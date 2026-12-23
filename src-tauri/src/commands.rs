@@ -1133,8 +1133,9 @@ fn open_in_browser(url: &str) -> std::io::Result<()> {
     #[cfg(target_os = "macos")]
     crate::shell_env::command("open").arg(url).spawn()?;
     #[cfg(target_os = "windows")]
-    crate::shell_env::command("cmd")
-        .args(["/c", "start", "", url])
+    // В URL OAuth есть & и проценты. Передаём его браузеру без разбора cmd.exe.
+    crate::shell_env::command("rundll32.exe")
+        .args(["url.dll,FileProtocolHandler", url])
         .spawn()?;
     Ok(())
 }

@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitStream, почта: вариант E</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/core.css">
+<style>
+/* Вариант E: рейка источников и вкладки */
+.rail { width: 48px; flex: 1; background: var(--pn); border-right: 1px solid var(--bd); display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
+.rb { position: relative; width: 36px; height: 36px; border: 0; border-radius: 6px; background: none; color: var(--t2); display: flex; align-items: center; justify-content: center; } .rb:hover { background: var(--hv); color: var(--tx); } .rb.on { background: var(--sl); color: var(--ac); } .rb.on::before { content: ""; position: absolute; left: -6px; top: 8px; bottom: 8px; width: 2px; background: var(--ac); }
+.rb .cn { position: absolute; right: -2px; top: -2px; min-width: 15px; height: 15px; padding: 0 4px; font-size: 9.5px; box-shadow: 0 0 0 2px var(--pn); }
+.tabs { flex: none; height: 34px; display: flex; align-items: flex-end; padding: 0 8px; background: var(--bg); border-bottom: 1px solid var(--bd); overflow-x: auto; overflow-y: hidden; } [data-r=tabs] { flex: none; }
+.wt { height: 30px; max-width: 220px; display: flex; align-items: center; gap: 7px; padding: 0 4px 0 10px; border: 1px solid transparent; border-bottom: 0; border-radius: 5px 5px 0 0; color: var(--t2); font-size: 12.5px; cursor: default; flex: none; } .wt:hover { background: var(--pn); } .wt.on { background: var(--pn); border-color: var(--bd); color: var(--tx); height: 31px; margin-bottom: -1px; }
+.wt .x { width: 18px; height: 18px; border: 0; border-radius: 3px; background: none; color: var(--mu); display: flex; align-items: center; justify-content: center; padding: 0; } .wt .x:hover { background: var(--hv); color: var(--tx); }
+.palf { width: 340px; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 6px 0 9px; border: 1px solid var(--bd); border-radius: 4px; background: var(--bg); color: var(--mu); } .palf:hover { border-color: var(--ck); }
+.pal { position: fixed; left: 50%; top: 84px; transform: translateX(-50%); width: 640px; max-width: calc(100vw - 32px); max-height: 460px; z-index: 700; display: flex; flex-direction: column; background: var(--rs); border: 1px solid var(--bd); border-radius: 8px; box-shadow: var(--sh-dlg); overflow: hidden; } .pal > input { height: 42px; border: 0; border-bottom: 1px solid var(--bd); background: none; outline: 0; padding: 0 14px; font-size: 14px; flex: none; }
+.pr { height: 30px; display: flex; align-items: center; gap: 9px; padding: 0 14px; cursor: default; } .pr:hover { background: var(--hv); } .pr.on { background: var(--sl); box-shadow: inset 2px 0 0 var(--ac); } .psh { padding: 9px 14px 3px; font-size: 11.5px; font-weight: 600; color: var(--mu); } .palbg { position: fixed; inset: 32px 0 0; z-index: 690; } [data-r=pal] { position: static; }
+.fcol .tr { height: 26px; } .acch { display: flex; align-items: center; gap: 9px; padding: 10px 10px 8px; } .acch .col { min-width: 0; line-height: 1.3; } .quota { padding: 0 10px 8px; font-size: 11px; color: var(--mu); } .quota .bar { margin-bottom: 4px; }
+.newtab { flex: 1; min-height: 0; display: flex; justify-content: center; background: var(--bg); } .newtab .slot { width: 860px; max-width: 100%; display: flex; background: var(--pn); border: 1px solid var(--bd); border-width: 0 1px; } .newtab .cmp-l { min-height: 36px; } .newtab .cmp-t { padding: 16px 20px; }
+</style>
+</head>
+<body>
+<script src="shared/mock.js"></script>
+<script src="shared/common.js"></script>
+<script src="shared/core.js"></script>
+<script src="shared/classic.js"></script>
+<script>
+"use strict";
+const C = GSCore, { S, M, R, ACT } = C, K = GSClassic, { icon, esc, menu } = GS;
+let tabs = [{ t: "repo", id: "gitstream" }, { t: "mail", acc: "work", folder: "inbox" }, { t: "repo", id: "northwind-api" }], act = 1, only = false, pal = null;
+const same = (a, b) => a.t === b.t && a.id === b.id && a.acc === b.acc && a.folder === b.folder;
+const kindNow = () => (tabs[act]?.t === "repo" ? "repo" : "mail");
+const save = () => { const t = tabs[act]; if (t && t.t === "mail" && S.mode === "mail") { t.thread = S.thread; } };
+function show(i) { save(); act = Math.max(0, Math.min(tabs.length - 1, i)); const t = tabs[act]; if (!t) return; if (t.t === "repo") C.goRepo(t.id); else if (t.t === "mail") { C.goMail(t.acc, t.folder, t.thread); } else S.mode = "new"; }
+function closeTab(i) { const t = tabs[i]; if (t.t === "new") { C.leaveComposer("main"); return; } if (tabs.length === 1) return; tabs.splice(i, 1); if (i === act) { act = -1; show(Math.min(i, tabs.length - 1)); } else if (i < act) act--; }
+const jump = (kind) => { const i = tabs.findIndex((t) => t.t === kind); if (i >= 0) show(i); else kind === "repo" ? C.goRepo("gitstream") : M.accounts[0] && C.goMail(M.accounts[0].id); };
+Object.assign(ACT, {
+  tab: (i) => show(+i), tabClose: (i) => closeTab(+i), src: (k) => jump(k), only: (v) => { only = v === "1"; },
+  palOpen: () => { pal = { q: "", i: 0 }; setTimeout(() => document.querySelector(".pal input")?.focus(), 20); }, palClose: () => { pal = null; }, palGo: (i) => { const it = found()[+i]; pal = null; it && it.go(); },
+  newTab: (_, el) => { const r = el.getBoundingClientRect(); menu(r.left, r.bottom + 4, [{ label: "Новое письмо", icon: "pen", kbd: "C", onClick: () => { ACT.compose(); C.render(); } }, { header: "Открыть" }, ...M.accounts.map((a) => ({ label: a.name + ", входящие", icon: "mail", onClick: () => C.goMail(a.id) })), ...Object.values(M.repos).map((x) => ({ label: x.name, icon: "repo", onClick: () => C.goRepo(x.id) }))]); },
+  accGear: (id) => ACT.accSettings(id),
+});
+R.rail = () => { const k = kindNow(), ch = Object.values(M.repos).filter((r) => r.changes).length, u = C.unread("*"); return `<nav class="rail" aria-label="Источники"><button class="rb ${k === "repo" ? "on" : ""}" data-act="src" data-arg="repo" title="Репозитории, с изменениями: ${ch}" aria-label="Репозитории">${icon("branch", "s18")}<span class="cn">${ch}</span></button><button class="rb ${k === "mail" ? "on" : ""}" data-act="src" data-arg="mail" title="Почта, непрочитанных: ${u}" aria-label="Почта">${icon("mail", "s18")}${u ? `<span class="cn ac">${u}</span>` : ""}</button><button class="rb" data-act="addMenu" title="Добавить источник" aria-label="Добавить источник">${icon("plus", "s18")}</button><span class="grow"></span><button class="rb" data-act="keys" title="Горячие клавиши" aria-label="Горячие клавиши">${icon("keyboard", "s18")}</button></nav>`; };
+const tabInfo = (t) => (t.t === "repo" ? ["repo", M.repos[t.id].name] : t.t === "new" ? ["pen", S.main?.subject || "Новое письмо"] : ["mail", t.acc === "*" ? "Все входящие" : `${M.acc(t.acc)?.name}, ${C.folderName(M.acc(t.acc) || {}, t.folder).toLowerCase()}`]);
+R.tabs = () => `<div class="tabs" role="tablist">${tabs.map((t, i) => { const [ic, n] = tabInfo(t), u = t.t === "mail" && t.folder === "inbox" ? C.unread(t.acc) : 0; return `<div class="wt ${i === act ? "on" : ""}" role="tab" aria-selected="${i === act}" data-act="tab" data-arg="${i}" title="${esc(n)}"><span style="display:flex;color:${t.t === "mail" ? M.acc(t.acc)?.color || "inherit" : "inherit"}">${icon(ic)}</span><span class="trunc">${esc(n)}</span>${u ? `<span class="cn ac">${u}</span>` : ""}<button class="x" data-act="tabClose" data-arg="${i}" aria-label="Закрыть вкладку">${icon("x", "s12")}</button></div>`; }).join("")}<button class="btn g ib sm" style="margin:0 0 4px 4px" data-act="newTab" title="Новая вкладка" aria-label="Новая вкладка">${icon("plus")}</button></div>`;
+R.eTool = () => `${S.mode === "repo" ? R.repoTool() : R.mailTool()}<span class="grow"></span><button class="palf" data-act="palOpen">${icon("search")}<span class="grow trunc" style="text-align:left">Репозитории, ветки, письма, люди</span><span class="kbd">Ctrl+P</span></button>`;
+R.treePane = () => `<div class="ph"><span class="seg" role="group" aria-label="Что показать в дереве"><button class="${only ? "" : "on"}" data-act="only" data-arg="0">Всё вместе</button><button class="${only ? "on" : ""}" data-act="only" data-arg="1">${kindNow() === "repo" ? "Только git" : "Только почта"}</button></span><span class="grow"></span><button class="btn g ib sm" data-act="addMenu" title="Добавить репозиторий или почту" aria-label="Добавить репозиторий или почту">${icon("plus")}</button></div>${C.treeHtml({ all: true })}`;
+R.eFold = () => { const a = C.cur(), q = a.quota; return `<div class="scroll fcol" data-scroll="fold"><div class="acch"><span class="av s32 sq" style="background:${a.color}">${a.id === "*" ? icon("layers") : esc(GS.initials(a.name))}</span><span class="col grow"><b class="trunc">${esc(a.name)}</b><span class="muted trunc" style="font-size:11px">${esc(a.email)}</span></span>${a.id === "*" ? "" : `<button class="btn g ib sm" data-act="accGear" data-arg="${a.id}" title="Настройки учётки" aria-label="Настройки учётки">${icon("settings")}</button>`}</div>${q ? `<div class="quota"><div class="bar"><i style="width:${(q.used / q.total) * 100}%"></i></div>Занято ${String(q.used).replace(".", ",")} из ${q.total} ГБ</div>` : ""}${C.foldersHtml({ plain: true })}</div>`; };
+R.eList = () => `<div class="ph"><div class="grow">${C.searchBox()}</div>${C.filterBtns(true)}</div><div class="scroll" data-scroll="list:${S.acc}${S.folder}">${C.listHtml(C.rowCard, true)}</div>`;
+R.eRead = () => C.readerCards();
+function found() {
+  const q = pal.q.toLowerCase(), hit = (s) => s.toLowerCase().includes(q), out = [];
+  const add = (g, l, n) => l.slice(0, n).forEach((x) => out.push({ g, ...x }));
+  add("Репозитории", Object.values(M.repos).filter((r) => hit(r.name)).map((r) => ({ ic: "repo", l: r.name, d: r.branch, go: () => C.goRepo(r.id) })), 4);
+  add("Почта", M.accounts.filter((a) => hit(a.name + a.email + "входящие")).map((a) => ({ ic: "mail", l: a.name, d: a.email, go: () => C.goMail(a.id) })), 4);
+  if (q) add("Ветки и теги", Object.entries(M.commitsBy).flatMap(([id, cs]) => cs.flatMap((c) => c.refs.filter((r) => hit(r.n)).map((r) => ({ ic: r.t === "tag" ? "tag" : "branch", l: r.n, d: M.repos[id].name, go: () => { C.goRepo(id); ACT.branch(r.n); } })))), 5);
+  add("Письма", M.messages.filter((m) => !["spam", "trash"].includes(m.folder) && !m.draft && hit(m.subject + m.from.name + m.snippet)).map((m) => ({ ic: "mail-open", l: m.subject, d: m.from.name, go: () => C.goMail(m.account, m.folder, m.thread) })), 6);
+  return out;
+}
+R.pal = () => { if (!pal) return ""; const l = found(); let g = ""; pal.i = Math.max(0, Math.min(l.length - 1, pal.i)); return `<div class="palbg" data-act="palClose"></div><div class="pal" role="dialog" aria-label="Перейти"><input data-k="pal" data-pal value="${esc(pal.q)}" placeholder="Куда перейти?" aria-label="Куда перейти">${l.length ? `<div class="scroll" style="padding-bottom:6px">${l.map((x, i) => { const h = x.g !== g ? `<div class="psh">${x.g}</div>` : ""; g = x.g; return `${h}<div class="pr ${i === pal.i ? "on" : ""}" ${C.curAttr(i === pal.i)} data-act="palGo" data-arg="${i}">${icon(x.ic)}<span class="trunc grow">${esc(x.l)}</span><span class="muted trunc" style="max-width:220px">${esc(x.d)}</span></div>`; }).join("")}</div>` : '<div class="empty" style="min-height:110px"><b>Ничего не нашлось</b><span>Попробуйте имя ветки, тему письма или отправителя.</span></div>'}</div>`; };
+document.addEventListener("input", (e) => { if (e.target.matches("[data-pal]")) { pal.q = e.target.value; pal.i = 0; C.render(); } });
+document.addEventListener("auxclick", (e) => { const t = e.button === 1 && e.target.closest(".wt"); if (t) { e.preventDefault(); closeTab(+t.dataset.arg); C.render(); } });
+C.start({
+  id: "e", wizard: "steps", inline: true, treeKind: () => (only ? kindNow() : "all"), keys: [["Ctrl+P", "Перейти к репозиторию, ветке или письму"]],
+  layout: () => `<div class="cols"><div data-r="rail"></div><div class="rows" style="flex:1"><div class="toolbar"><div data-r="eTool" style="flex:1"></div></div><div data-r="tabs"></div>
+    ${S.mode === "new" ? '<div class="newtab"><div class="slot" data-slot="main"></div></div>' : S.mode === "repo" ? K.repoCols() : `<div class="cols"><div class="panel" data-r="treePane" style="width:var(--wl);flex:none"></div>${K.rz("--wl", "x", 1, 190, 420)}<div class="panel" data-r="eFold" style="width:var(--wf);flex:none"></div>${K.rz("--wf", "x", 1, 150, 300)}<div class="panel" data-r="eList" style="width:var(--wm);flex:none"></div>${K.rz("--wm", "x", 1, 280, 560)}<div class="panel" data-r="eRead" style="flex:1;background:var(--bg)"></div></div>`}</div></div><div data-r="pal"></div><div class="statusbar" data-r="status"></div>`,
+  // любое открытие репозитория или папки попадает во вкладку
+  onNav: (kind) => { const n = kind === "repo" ? { t: "repo", id: S.repo } : { t: "mail", acc: S.acc, folder: S.folder }; const i = tabs.findIndex((t) => same(t, n)); if (i >= 0) act = i; else if (kind === "mail" && tabs[act]?.t === "mail" && tabs[act].acc === S.acc) tabs[act] = n; else { tabs.splice(act + 1, 0, n); act++; } S.follow = true; },
+  onOpenComposer: (slot) => { if (slot !== "main") return; save(); if (!tabs.some((t) => t.t === "new")) { tabs.push({ t: "new" }); } act = tabs.findIndex((t) => t.t === "new"); S.mode = "new"; },
+  onCloseComposer: (slot) => { if (slot !== "main") return; const i = tabs.findIndex((t) => t.t === "new"); if (i < 0) return; tabs.splice(i, 1); if (S.mode === "new") { act = -1; let k = -1; tabs.forEach((t, n) => { if (t.t === "mail") k = n; }); show(k >= 0 ? k : 0); } else if (i < act) act--; },
+  onRemove: (id) => { tabs = tabs.filter((t) => t.acc !== id); if (!tabs.length) tabs.push({ t: "repo", id: "gitstream" }); act = Math.min(act, tabs.length - 1); },
+  onEsc: () => { if (pal) { pal = null; return true; } return false; },
+  onKey: (e) => {
+    if (e.ctrlKey && e.code === "KeyP") { pal ? (pal = null) : ACT.palOpen(); return true; }
+    if (pal && ["ArrowDown", "ArrowUp"].includes(e.key)) { pal.i += e.key === "ArrowDown" ? 1 : -1; S.follow = true; return true; }
+    if (pal && e.key === "Enter") { ACT.palGo(pal.i); return true; }
+  },
+});
+if (new URLSearchParams(location.search).get("state") === "palette") { ACT.palOpen(); pal.q = "rate"; C.render(); }
+</script>
+</body>
+</html>

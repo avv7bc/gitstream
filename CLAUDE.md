@@ -57,6 +57,7 @@ src/                          # Vue.js frontend
 │   └── dialogs/              # Модальные диалоги (см. ниже)
 ├── layouts/                  # Раскладки панелей скинов (Classic/Focus), README.md — контракт слотов и хуков
 ├── skins/                    # Реестр скинов (registry.ts), превью, компоненты скинов (focus/)
+├── components/mail/          # Раздел почты: лента, фильтры, чтение, контекст, редактор, мастер учётки
 ├── dev/                      # Мок Tauri для запуска фронтенда в браузере (только dev, не попадает в prod)
 ├── composables/              # State management
 │   ├── useRepo.ts            # Текущий репозиторий
@@ -74,6 +75,7 @@ src/                          # Vue.js frontend
 │   ├── useConflicts.ts       # Состояние merge/rebase + accept ours/theirs
 │   ├── useFileCompare.ts     # File Compare (diff произвольных ревизий)
 │   ├── useStats.ts           # Статистика репозитория
+│   ├── useMail.ts            # Почта: учётки, лента, действия, редактор, связь писем с репозиториями
 │   ├── useProgress.ts        # Прогресс/лог git-команд (Git output)
 │   ├── useI18n.ts            # Локализация RU/EN
 │   ├── useSettings.ts        # Настройки приложения
@@ -88,8 +90,18 @@ src-tauri/src/                # Rust backend
 ├── askpass.rs                # Askpass-мост: self-exec helper для GIT_ASKPASS/SSH_ASKPASS
 ├── settings.rs               # Чтение/запись настроек приложения
 ├── app_log.rs                # Логирование git-команд (Git output)
+├── mail/                     # Почта (без зависимости от git, кроме патчей)
+│   ├── mod.rs                # #[tauri::command] mail_*, системное хранилище ключей (keyring)
+│   ├── google.rs             # OAuth Google, PKCE, локальный callback, обновление токенов
+│   ├── engine.rs             # Учётки, синхронизация, пометки, перемещение, отправка
+│   ├── wire.rs               # Команды IMAP со строгой проверкой ответа (см. ниже)
+│   ├── net.rs / smtp.rs      # TLS-соединения IMAP, роли папок / сборка и отправка писем
+│   ├── parse.rs              # MIME, выдержка, очистка HTML
+│   ├── gitref.rs             # PR/issue/коммит/тег из уведомлений GitHub и GitLab
+│   └── store.rs              # Кэш писем в SQLite
 └── git/
     ├── mod.rs                # Реэкспорт модулей git
+    ├── mail_patch.rs         # git am / format-patch для писем
     ├── types.rs              # Serialize-структуры
     ├── error.rs              # GitError, classify_git_error
     ├── query.rs              # run_git, status, log, branches, tags,
@@ -205,6 +217,17 @@ src-tauri/src/                # Rust backend
 - **File History** — история коммитов файла (`git log --follow`), diff файла на выбранном коммите, фильтр, переход к коммиту в графе (из контекстного меню FileList)
 - **Blame** — авторы по строкам (`git blame --porcelain`), gutter с sha/автором/датой на старте группы коммита, клик по строке → переход к коммиту (из контекстного меню FileList)
 - Все диалоги draggable за header и закрываются по Esc
+
+### Почта
+- Меню Email рядом с Repository открывает ящики, мастер добавления и настройки учёток. Окно MailWorkspace содержит фильтры, ленту, чтение и контекст. Геометрия окна и параметров управляется через useDialogGeometry. При открытой почте git-клавиши отключены
+- Единая лента всех учёток: переписки по Message-ID/References (`utils/mailThreads.ts`), отборы («Ждут ответа», «Связаны с git»…), поиск `from: has: is: repo:` по загруженным письмам
+- Письмо ↔ git: репозиторий по remote URL, коммит по SHA, тегу или `#N` в сообщении (`utils/mailGit.ts`); «Письма о коммите» в CommitDetails; патч из письма → `git am --3way` (при неудаче — `am --abort`)
+- Пароли — только в системном хранилище ключей; без TLS пускаем лишь на localhost; картинки из интернета — по кнопке
+- HTML писем: очистка в `parse.rs` (ammonia + свой список CSS) и показ в shadow root (`MailHtml.vue`). Другим путём HTML письма в DOM не вставлять
+- **Не использовать** потоковые `list`/`uid_search`/`uid_fetch` из async-imap: при обрыве и отказе сервера они возвращают неполный успех, и синхронизация стёрла бы кэш. Только `wire.rs`
+- Недописанное письмо всегда уходит в черновики, в том числе при уходе из раздела
+- Gmail поддерживает вход через системный браузер с OAuth 2.0 и PKCE либо пароль приложения. Токены обрабатывает Rust. Для Google разрешены только серверы Gmail с TLS и XOAUTH2. Настройка Desktop app описана в README. Outlook/Microsoft 365 пока не поддерживается
+- Проверка на живом сервере: `scripts/mail-test-server.sh` (docker), в браузере — мок `src/dev/mockMail.ts` (`?mockMail=empty` — без учёток)
 
 ### Скины (2.0)
 - Скин = палитра (свои light/dark варианты) + шрифты (@fontsource, латиница+кириллица) + форма панелей + опционально раскладка. Выбор — Settings → Appearance: Skin (карточки с превью), вариант — «Appearance: Вариант скина»; цветовые темы (`data-theme`) работают только в Default

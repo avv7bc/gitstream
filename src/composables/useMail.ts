@@ -1,0 +1,500 @@
+// Почта: учётки, лента всех писем и действия с ними.
+// Данные живут в кэше Rust (src-tauri/src/mail); здесь — их копия для показа.
+import { computed, ref, shallowRef, watch } from "vue";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@/composables/useProgress";
+import { showMailToast } from "@/composables/useToast";
+import { useI18n } from "@/composables/useI18n";
+import type { MailAccount, MailAccountView, MailBody, MailError, MailFolder, MailGitRef, MailMessage, MailOutgoing, MailPerson, MailRole } from "@/types/mail";
+import type { CommitInfo } from "@/types";
+import { findCommit } from "@/utils/mailGit";
+import {
+  buildThreads, escapeHtml, matchQuery, matchSmart, messageKey, replyRecipients, subjectBase, type MailThread, type SmartFilter,
+} from "@/utils/mailThreads";
+
+const CHECK_MINUTES = 5;
+const PREFS_KEY = "gitstream:mail-prefs";
+
+const { i18n, locale } = useI18n();
+
+// --- состояние -------------------------------------------------------------
+const accounts = ref<MailAccountView[]>([]);
+const messages = shallowRef<MailMessage[]>([]);
+/** Открыто окно почты. */
+const mailActive = ref(false);
+/** null — все учётки. */
+const accountFilter = ref<Set<string> | null>(null);
+/** Роль папки либо конкретная папка: { account, path }. */
+const folder = ref<Exclude<MailRole, "custom"> | { account: string; path: string }>("inbox");
+const smart = ref(new Set<SmartFilter>());
+const query = ref("");
+const selectedKey = ref<string | null>(null);
+const syncing = ref(new Map<string, { done: number; total: number }>());
+const syncErrors = ref(new Map<string, MailError>());
+const loadError = ref<string | null>(null);
+const wizardOpen = ref(false);
+const settingsAccount = ref<string | null>(null);
+const bodies = shallowRef(new Map<string, MailBody>());
+/** Письмо, из которого перешли в репозиторий. */
+const cameFrom = ref<MailMessage | null>(null);
+
+function loadPrefs(): { density: "cozy" | "compact"; context: boolean } {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) ?? "{}");
+    return { density: p.density === "compact" ? "compact" : "cozy", context: p.context !== false };
+  } catch {
+    return { density: "cozy", context: true };
+  }
+}
+const prefs = ref(loadPrefs());
+watch(prefs, (p) => {
+  try { localStorage.setItem(PREFS_KEY, JSON.stringify(p)); } catch { /* ignore */ }
+}, { deep: true });
+
+// --- производное -----------------------------------------------------------
+const myEmails = computed(() => new Set(accounts.value.map((a) => a.email.toLowerCase())));
+const accountOf = (id: string) => accounts.value.find((a) => a.id === id);
+const isMine = (m: MailMessage) => myEmails.value.has(m.from.email.toLowerCase());
+const laneColor = (id: string) => `var(--lane-${accountOf(id)?.color ?? 1})`;
+
+function inFolder(m: MailMessage): boolean {
+  const f = folder.value;
+  if (typeof f === "string") return m.role === f && (!accountFilter.value || accountFilter.value.has(m.account));
+  return m.account === f.account && m.folder === f.path;
+}
+const folderThreads = computed(() => buildThreads(messages.value, inFolder));
+const threads = computed(() =>
+  folderThreads.value.filter(
+    (t) => [...smart.value].every((f) => matchSmart(t, f, myEmails.value) || (f === "unread" && t.key === selectedThread.value?.key)) &&
+      (!query.value.trim() || t.messages.some((m) => matchQuery(m, query.value))),
+  ),
+);
+// Ищем по всей папке: открытая переписка не закрывается, когда меняются фильтры.
+const selectedThread = computed<MailThread | null>(
+  () => (selectedKey.value && folderThreads.value.find((t) => t.messages.some((m) => messageKey(m) === selectedKey.value))) || null,
+);
+const unreadBy = computed(() => {
+  const n = new Map<string, number>();
+  for (const m of messages.value) if (m.unread && m.role === "inbox") n.set(m.account, (n.get(m.account) ?? 0) + 1);
+  return n;
+});
+const unreadTotal = computed(() => [...unreadBy.value.values()].reduce((a, b) => a + b, 0));
+const hasFilters = computed(() => !!accountFilter.value || smart.value.size > 0 || !!query.value.trim());
+
+/** Адресаты для подсказок: с кем уже переписывались. */
+const knownPeople = computed(() => {
+  const seen = new Map<string, MailPerson>();
+  for (const m of messages.value) {
+    if (m.role === "spam") continue;
+    const list = m.role === "sent" ? [...m.to, ...m.cc] : m.automated ? [] : [m.from];
+    for (const p of list) {
+      const e = p.email.toLowerCase();
+      if (!myEmails.value.has(e) && !seen.get(e)?.name) seen.set(e, p);
+    }
+  }
+  return [...seen.values()];
+});
+
+// --- ошибки ----------------------------------------------------------------
+export function mailError(e: unknown): MailError {
+  if (e && typeof e === "object" && "message" in e) return { kind: "kind" in e ? String(e.kind) : "server", message: String(e.message) };
+  return { kind: "server", message: String(e) };
+}
+/** Понятное объяснение по виду ошибки; технический текст — второй строкой. */
+export function explain(e: MailError): string {
+  const t = i18n.value.mail.errors as Record<string, string>;
+  return t[e.kind] ?? t.server;
+}
+function fail(title: string, e: unknown) {
+  const err = mailError(e);
+  showMailToast({ title, text: `${explain(err)}\n${err.message}`, kind: "error", timeout: 12_000 });
+}
+
+// --- загрузка и синхронизация ---------------------------------------------
+async function reload() {
+  try {
+    const [a, m] = await Promise.all([invoke<MailAccountView[]>("mail_accounts"), invoke<MailMessage[]>("mail_messages")]);
+    accounts.value = a;
+    messages.value = m;
+    loadError.value = null;
+  } catch (e) {
+    loadError.value = mailError(e).message;
+  }
+}
+
+async function sync(id: string, path?: string): Promise<void> {
+  if (syncing.value.has(id)) return;
+  syncing.value.set(id, { done: 0, total: 0 });
+  try {
+    const fresh = await invoke<MailMessage[]>("mail_sync", { account: id, folder: path ?? null });
+    syncErrors.value.delete(id);
+    await reload();
+    announce(id, fresh);
+  } catch (e) {
+    syncErrors.value.set(id, mailError(e));
+    await reload();
+  } finally {
+    syncing.value.delete(id);
+  }
+}
+const syncAll = () => Promise.all(accounts.value.map((a) => sync(a.id)));
+
+function announce(id: string, fresh: MailMessage[]) {
+  if (!fresh.length || !accountOf(id)?.notify) return;
+  const t = i18n.value.mail;
+  if (fresh.length > 2) {
+    showMailToast({ title: t.newMany.replace("{n}", String(fresh.length)), text: accountOf(id)?.name, action: { label: t.open, run: () => openAccount(id) } });
+    return;
+  }
+  for (const m of fresh) {
+    showMailToast({ title: m.from.name || m.from.email, text: m.subject || t.noSubject, timeout: 10_000, action: { label: t.openLetter, run: () => openMessage(m) } });
+  }
+}
+
+let started = false;
+let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+async function start() {
+  if (started) return;
+  started = true;
+  await listen<{ account: string; done: number; total: number }>("mail_sync", ({ payload }) => {
+    if (syncing.value.has(payload.account)) syncing.value.set(payload.account, { done: payload.done, total: payload.total });
+    // Лента наполняется по ходу загрузки, но не чаще раза в полсекунды.
+    reloadTimer ??= setTimeout(() => { reloadTimer = null; void reload(); }, 500);
+  });
+  await reload();
+  void syncAll();
+  setInterval(() => void syncAll(), CHECK_MINUTES * 60_000);
+}
+
+// --- навигация -------------------------------------------------------------
+function resetFilters() {
+  smart.value = new Set();
+  query.value = "";
+  accountFilter.value = null;
+}
+function openAccount(id: string | null) {
+  mailActive.value = true;
+  resetFilters();
+  accountFilter.value = id ? new Set([id]) : null;
+  folder.value = "inbox";
+  selectedKey.value = null;
+}
+function toggleAccount(id: string) {
+  const s = new Set(accountFilter.value ?? []);
+  if (s.has(id)) s.delete(id);
+  else s.add(id);
+  accountFilter.value = s.size && s.size < accounts.value.length ? s : null;
+  if (typeof folder.value !== "string") folder.value = "inbox";
+}
+function toggleSmart(f: SmartFilter) {
+  const s = new Set(smart.value);
+  if (s.has(f)) s.delete(f);
+  else s.add(f);
+  smart.value = s;
+}
+function foldersFor(f: typeof folder.value): { account: string; path: string }[] {
+  if (typeof f !== "string") return [f];
+  return accounts.value
+    .filter((a) => !accountFilter.value || accountFilter.value.has(a.id))
+    .flatMap((a) => a.folders.filter((x) => x.role === f).map((x) => ({ account: a.id, path: x.path })));
+}
+function openFolder(f: typeof folder.value) {
+  folder.value = f;
+  selectedKey.value = null;
+  // Архив, спам, корзину и свои папки скачиваем, только когда их открыли.
+  if (typeof f !== "string" || !["inbox", "sent", "drafts"].includes(f)) for (const x of foldersFor(f)) void sync(x.account, x.path);
+}
+
+function openThread(t: MailThread, m?: MailMessage) {
+  selectedKey.value = messageKey(m ?? t.last);
+  const unread = t.messages.filter((x) => x.unread);
+  if (unread.length) void setFlags(unread, { unread: false });
+}
+function openMessage(m: MailMessage) {
+  mailActive.value = true;
+  resetFilters();
+  folder.value = m.role === "custom" ? { account: m.account, path: m.folder } : m.role;
+  selectedKey.value = messageKey(m);
+  const t = selectedThread.value;
+  if (t) openThread(t, m);
+}
+
+// --- письма ----------------------------------------------------------------
+const bodyKey = (m: MailMessage, images: boolean) => `${messageKey(m)}\n${images}`;
+async function loadBody(m: MailMessage, images = false): Promise<MailBody> {
+  const k = bodyKey(m, images);
+  const hit = bodies.value.get(k);
+  if (hit) return hit;
+  const b = await invoke<MailBody>("mail_body", { account: m.account, folder: m.folder, uid: m.uid, allowImages: images });
+  if (bodies.value.size > 60) bodies.value.clear();
+  bodies.value.set(k, b);
+  return b;
+}
+
+function byFolder(list: MailMessage[]) {
+  const g = new Map<string, { account: string; folder: string; uids: number[] }>();
+  for (const m of list) {
+    const k = `${m.account}\n${m.folder}`;
+    const e = g.get(k) ?? { account: m.account, folder: m.folder, uids: [] };
+    e.uids.push(m.uid);
+    g.set(k, e);
+  }
+  return [...g.values()];
+}
+/** Сразу меняет показанное; сервер догоняет. */
+function patch(list: MailMessage[], change: Partial<MailMessage>) {
+  const set = new Set(list);
+  messages.value = messages.value.map((m) => (set.has(m) ? { ...m, ...change } : m));
+}
+
+async function setFlags(list: MailMessage[], change: { unread?: boolean; starred?: boolean }) {
+  patch(list, change);
+  try {
+    for (const g of byFolder(list)) {
+      await invoke("mail_set_flags", { ...g, seen: change.unread === undefined ? null : !change.unread, flagged: change.starred ?? null });
+    }
+    // Фоновая загрузка могла перечитать кэш до того, как пометка в него попала.
+    if (syncing.value.size) await reload();
+  } catch (e) {
+    fail(i18n.value.mail.failed.flags, e);
+    await reload();
+  }
+}
+function toggleStar(t: MailThread) {
+  const on = !t.starred;
+  return setFlags(on ? [t.last] : t.messages.filter((m) => m.starred), { starred: on });
+}
+function toggleUnread(t: MailThread) {
+  if (t.unread) return setFlags(t.scope.filter((m) => m.unread), { unread: false });
+  if (t.key === selectedThread.value?.key) selectedKey.value = null;
+  return setFlags([t.last], { unread: true });
+}
+
+function selectNeighbour(t: MailThread) {
+  if (t.key !== selectedThread.value?.key) return;
+  const i = threads.value.findIndex((x) => x.key === t.key);
+  const next = threads.value[i + 1] ?? threads.value[i - 1];
+  if (next) openThread(next);
+  else selectedKey.value = null;
+}
+
+/** target — роль или путь папки. */
+async function moveThread(t: MailThread, target: string, title: string) {
+  const list = t.scope.filter((m) => m.role !== target && m.folder !== target);
+  if (!list.length) return;
+  selectNeighbour(t);
+  const gone = new Set(list);
+  messages.value = messages.value.filter((m) => !gone.has(m));
+  const moved: { account: string; from: string; to: string; keys: Set<string> }[] = [];
+  try {
+    for (const g of byFolder(list)) {
+      const to = await invoke<string>("mail_move", { ...g, target });
+      moved.push({ account: g.account, from: g.folder, to, keys: new Set(list.filter((m) => m.folder === g.folder && m.message_id).map(messageKey)) });
+    }
+    await reload();
+    showMailToast({ title, text: t.last.subject, timeout: 7000, action: { label: i18n.value.mail.undo, run: () => void undoMove(moved) } });
+  } catch (e) {
+    fail(i18n.value.mail.failed.move, e);
+    await reload();
+  }
+}
+async function undoMove(moved: { account: string; from: string; to: string; keys: Set<string> }[]) {
+  try {
+    for (const g of moved) {
+      const uids = messages.value.filter((m) => m.account === g.account && m.folder === g.to && g.keys.has(messageKey(m))).map((m) => m.uid);
+      if (uids.length) await invoke("mail_move", { account: g.account, folder: g.to, uids, target: g.from });
+    }
+  } catch (e) {
+    fail(i18n.value.mail.failed.move, e);
+  }
+  await reload();
+}
+const archive = (t: MailThread) => moveThread(t, "archive", i18n.value.mail.archived);
+const trash = (t: MailThread) => moveThread(t, "trash", i18n.value.mail.trashed);
+async function deleteForever(t: MailThread) {
+  const list = t.scope;
+  selectNeighbour(t);
+  try {
+    for (const g of byFolder(list)) await invoke("mail_delete", g);
+  } catch (e) {
+    fail(i18n.value.mail.failed.move, e);
+  }
+  await reload();
+}
+
+async function markAllRead(id: string) {
+  await setFlags(messages.value.filter((m) => m.account === id && m.role === "inbox" && m.unread), { unread: false });
+}
+
+// --- учётки ----------------------------------------------------------------
+function checkKeyring(saved: boolean) {
+  if (!saved) showMailToast({ title: i18n.value.mail.keyringTitle, text: i18n.value.mail.keyringText, kind: "warning", timeout: 0 });
+}
+async function reconnectGoogle(id: string, flow: string) {
+  const saved = await invoke<boolean>("mail_google_reconnect", { id, flow });
+  checkKeyring(saved);
+  await reload();
+  syncErrors.value.delete(id);
+  void sync(id);
+}
+async function addAccount(account: MailAccount, password: string, flow: string | null): Promise<string> {
+  const r = await invoke<{ account: MailAccount; password_saved: boolean }>("mail_add_account", { account, password, flow });
+  await reload();
+  openAccount(r.account.id);
+  checkKeyring(r.password_saved);
+  void sync(r.account.id);
+  return r.account.id;
+}
+function plainAccount(a: MailAccountView): MailAccount {
+  const { folders: _f, synced_at: _s, ...rest } = a;
+  return rest;
+}
+async function updateAccount(a: MailAccountView) {
+  await invoke("mail_update_account", { account: plainAccount(a) });
+  await reload();
+}
+async function setPassword(id: string, password: string) {
+  checkKeyring(await invoke<boolean>("mail_set_password", { id, password }));
+  syncErrors.value.delete(id);
+  void sync(id);
+}
+async function removeAccount(id: string) {
+  try {
+    await invoke("mail_remove_account", { id });
+  } catch (e) {
+    fail(i18n.value.mail.failed.remove, e);
+    return;
+  }
+  syncErrors.value.delete(id);
+  if (accountFilter.value?.has(id)) accountFilter.value = null;
+  if (typeof folder.value !== "string" && folder.value.account === id) folder.value = "inbox";
+  await reload();
+  if (!accounts.value.length) mailActive.value = false;
+}
+
+// --- редактор --------------------------------------------------------------
+export interface Compose {
+  id: number;
+  /** new — отдельное окно, reply — под письмом. */
+  place: "panel" | "inline";
+  account: string;
+  to: MailPerson[];
+  cc: MailPerson[];
+  bcc: MailPerson[];
+  subject: string;
+  /** Начальный текст (HTML) и цитата под ним. */
+  html: string;
+  quote: string;
+  inReplyTo: string | null;
+  references: string[];
+  files: string[];
+  /** Черновик на сервере, который заменит отправка или новое сохранение. */
+  draft: MailMessage | null;
+}
+const compose = ref<Compose | null>(null);
+let composeSeq = 0;
+
+const signatureHtml = (id: string) => {
+  const s = accountOf(id)?.signature.trim();
+  return s ? `<p>${escapeHtml(s).replace(/\n/g, "<br>")}</p>` : "";
+};
+function blank(account: string): Compose {
+  return { id: ++composeSeq, place: "panel", account, to: [], cc: [], bcc: [], subject: "", html: `<p><br></p>${signatureHtml(account)}`, quote: "", inReplyTo: null, references: [], files: [], draft: null };
+}
+function composeNew(to: MailPerson[] = []) {
+  const id = accountFilter.value?.values().next().value ?? selectedThread.value?.account ?? accounts.value[0]?.id;
+  if (!id) return;
+  compose.value = { ...blank(id), to };
+}
+async function reply(m: MailMessage, kind: "reply" | "all" | "forward") {
+  let body: MailBody;
+  try {
+    body = await loadBody(m);
+  } catch (e) {
+    fail(i18n.value.mail.failed.open, e);
+    return;
+  }
+  const t = i18n.value.mail;
+  const who = escapeHtml(m.from.name || m.from.email);
+  const when = new Date(m.date * 1000).toLocaleString(locale.value === "ru" ? "ru-RU" : "en-GB", { dateStyle: "medium", timeStyle: "short" });
+  const original = body.html ?? `<div>${escapeHtml(body.text).replace(/\n/g, "<br>")}</div>`;
+  const quote = `<div>${t.wrote.replace("{date}", when).replace("{name}", who)}</div><blockquote style="margin:0 0 0 8px; padding-left:10px; border-left:2px solid #c5cad3">${original}</blockquote>`;
+  const people = kind === "forward" ? { to: [], cc: [] } : replyRecipients(m, kind === "all", myEmails.value);
+  compose.value = {
+    ...blank(m.account),
+    ...people,
+    place: "inline",
+    subject: `${kind === "forward" ? "Fwd" : "Re"}: ${subjectBase(m.subject)}`,
+    quote,
+    inReplyTo: kind === "forward" ? null : m.message_id || null,
+    references: kind === "forward" ? [] : [...m.references, m.message_id].filter(Boolean),
+  };
+}
+async function editDraft(m: MailMessage) {
+  try {
+    const b = await loadBody(m);
+    compose.value = {
+      ...blank(m.account), to: m.to, cc: m.cc, subject: m.subject, draft: m,
+      html: b.html ?? `<p>${escapeHtml(b.text).replace(/\n/g, "<br>")}</p>`,
+      inReplyTo: m.references[m.references.length - 1] ?? null, references: m.references,
+    };
+  } catch (e) {
+    fail(i18n.value.mail.failed.open, e);
+  }
+}
+async function dropDraft(d: MailMessage | null) {
+  if (d) await invoke("mail_delete", { account: d.account, folder: d.folder, uids: [d.uid] }).catch(() => undefined);
+}
+async function send(letter: MailOutgoing, c: Compose) {
+  const warning = await invoke<MailError | null>("mail_send", { letter });
+  await dropDraft(c.draft);
+  await reload();
+  const t = i18n.value.mail;
+  showMailToast(warning
+    ? { title: t.sent, text: `${t.sentNoCopy}\n${warning.message}`, kind: "warning", timeout: 12_000 }
+    : { title: t.sent, text: letter.to.map((p) => p.name || p.email).join(", "), kind: "success" });
+}
+async function saveDraft(letter: MailOutgoing, c: Compose) {
+  await invoke("mail_save_draft", { letter });
+  await dropDraft(c.draft);
+  await reload();
+  showMailToast({ title: i18n.value.mail.draftSaved, text: letter.subject, kind: "success", timeout: 4000 });
+}
+async function discardCompose(c: Compose) {
+  await dropDraft(c.draft);
+  compose.value = null;
+  await reload();
+}
+
+// --- связь с репозиториями -------------------------------------------------
+const repoSlugs = ref<{ path: string; host: string; slug: string }[]>([]);
+async function refreshRepoSlugs(paths: string[]) {
+  repoSlugs.value = await invoke<typeof repoSlugs.value>("mail_repo_slugs", { paths }).catch(() => []);
+}
+/** Локальный репозиторий, о котором письмо. */
+function repoFor(g: MailGitRef | null): string | null {
+  if (!g) return null;
+  const s = g.slug.toLowerCase();
+  return repoSlugs.value.find((r) => r.slug.toLowerCase() === s && (!g.host || r.host === g.host.toLowerCase()))?.path ?? null;
+}
+/** Письма о коммите: по SHA, тегу или номеру PR/issue из его сообщения. */
+function lettersAbout(commit: CommitInfo, path: string | null): MailMessage[] {
+  const seen = new Set<string>();
+  return messages.value.filter((m) => {
+    if (!m.git || !path || repoFor(m.git) !== path || !findCommit(m.git, [commit]) || m.role === "spam" || m.role === "trash" || seen.has(messageKey(m))) return false;
+    seen.add(messageKey(m));
+    return true;
+  });
+}
+
+const folderLabel = (f: MailFolder) => (f.role === "custom" ? f.name : i18n.value.mail.folders[f.role]);
+
+export function useMail() {
+  return {
+    accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, wizardOpen, settingsAccount, cameFrom, prefs,
+    myEmails, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, repoSlugs,
+    accountOf, isMine, laneColor, folderLabel, start, reload, sync, syncAll, resetFilters, openAccount, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
+    loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
+    addAccount, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, refreshRepoSlugs, repoFor, lettersAbout, fail,
+  };
+}

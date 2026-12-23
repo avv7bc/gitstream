@@ -400,7 +400,7 @@
     background: transparent;
   }
 }
-@media (max-width: 720px) {
+@media (max-width: 760px) {
   :root[data-skin="graphite"] .toolbar .toolbar-btn:not(.icon-only) > svg:first-child {
     display: block;
   }

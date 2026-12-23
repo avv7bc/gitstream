@@ -5,6 +5,7 @@ mod askpass;
 mod commands;
 mod desktop_entry;
 mod git;
+mod mail;
 mod settings;
 mod shell_env;
 mod updater;
@@ -44,6 +45,7 @@ fn main() {
                 }
                 Err(e) => eprintln!("askpass server failed to start: {e}"),
             }
+            app.manage(crate::mail::MailState::open(app.handle()));
             if let Some(window) = app.get_webview_window("main") {
                 let icon_bytes = include_bytes!("../icons/icon.png");
                 if let Ok(image) = tauri::image::Image::from_bytes(icon_bytes) {
@@ -144,6 +146,27 @@ fn main() {
             commands::restart_to_update,
             commands::open_url,
             commands::list_system_fonts,
+            mail::mail_accounts,
+            mail::mail_google_login,
+            mail::mail_google_cancel,
+            mail::mail_google_reconnect,
+            mail::mail_probe,
+            mail::mail_add_account,
+            mail::mail_update_account,
+            mail::mail_set_password,
+            mail::mail_remove_account,
+            mail::mail_sync,
+            mail::mail_messages,
+            mail::mail_body,
+            mail::mail_set_flags,
+            mail::mail_move,
+            mail::mail_delete,
+            mail::mail_send,
+            mail::mail_save_draft,
+            mail::mail_save_attachment,
+            mail::mail_apply_patch,
+            mail::mail_format_patch,
+            mail::mail_repo_slugs,
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

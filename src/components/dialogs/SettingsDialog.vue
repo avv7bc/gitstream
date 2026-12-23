@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, onMounted } from "vue";
+import { useDialogGeometry, resizeDirs } from "@/composables/useDialogGeometry";
 import { useTheme, type ThemeMode } from "@/composables/useTheme";
 import { isVariantMode, useSkin } from "@/composables/useSkin";
 import { SKINS } from "@/skins/registry";
@@ -9,119 +10,9 @@ import { invoke } from "@/composables/useProgress";
 
 const emit = defineEmits<{ close: [] }>();
 
-// --- Persisted window geometry ---
-const GEOM_KEY = "gitstream-settings-geom";
-
-interface Geom {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-}
-
-function loadGeom(): Geom {
-  try {
-    const raw = localStorage.getItem(GEOM_KEY);
-    if (raw) {
-      const g = JSON.parse(raw);
-      if (typeof g.x === "number" && typeof g.y === "number" && typeof g.w === "number" && typeof g.h === "number") {
-        return clampGeom(g);
-      }
-    }
-  } catch { /* ignore */ }
-  const w = Math.min(1200, Math.round(window.innerWidth * 0.85));
-  const h = Math.min(800, Math.round(window.innerHeight * 0.85));
-  return {
-    x: Math.round((window.innerWidth - w) / 2),
-    y: Math.round((window.innerHeight - h) / 2),
-    w,
-    h,
-  };
-}
-
-function clampGeom(g: Geom): Geom {
-  const w = Math.max(480, Math.min(g.w, window.innerWidth));
-  const h = Math.max(320, Math.min(g.h, window.innerHeight));
-  const x = Math.max(0, Math.min(g.x, window.innerWidth - w));
-  const y = Math.max(0, Math.min(g.y, window.innerHeight - h));
-  return { x, y, w, h };
-}
-
-const geom = ref<Geom>(loadGeom());
-
-function saveGeom() {
-  localStorage.setItem(GEOM_KEY, JSON.stringify(geom.value));
-}
-
-// Drag
-let dragStart: { x: number; y: number; gx: number; gy: number } | null = null;
-function onTitleMouseDown(e: MouseEvent) {
-  if ((e.target as HTMLElement).closest(".vs-icon-btn")) return;
-  dragStart = { x: e.clientX, y: e.clientY, gx: geom.value.x, gy: geom.value.y };
-  document.addEventListener("mousemove", onDragMove);
-  document.addEventListener("mouseup", onDragEnd);
-  e.preventDefault();
-}
-function onDragMove(e: MouseEvent) {
-  if (!dragStart) return;
-  const nx = dragStart.gx + (e.clientX - dragStart.x);
-  const ny = dragStart.gy + (e.clientY - dragStart.y);
-  geom.value = clampGeom({ ...geom.value, x: nx, y: ny });
-}
-function onDragEnd() {
-  dragStart = null;
-  document.removeEventListener("mousemove", onDragMove);
-  document.removeEventListener("mouseup", onDragEnd);
-  saveGeom();
-}
-
-// Resize (multiple edges)
-type ResizeDir = "e" | "s" | "se" | "n" | "w" | "ne" | "nw" | "sw";
-let resizeStart: { x: number; y: number; g: Geom; dir: ResizeDir } | null = null;
-function onResizeStart(e: MouseEvent, dir: ResizeDir) {
-  resizeStart = { x: e.clientX, y: e.clientY, g: { ...geom.value }, dir };
-  document.addEventListener("mousemove", onResizeMove);
-  document.addEventListener("mouseup", onResizeEnd);
-  e.preventDefault();
-  e.stopPropagation();
-}
-function onResizeMove(e: MouseEvent) {
-  if (!resizeStart) return;
-  const dx = e.clientX - resizeStart.x;
-  const dy = e.clientY - resizeStart.y;
-  let { x, y, w, h } = resizeStart.g;
-  if (resizeStart.dir.includes("e")) w = resizeStart.g.w + dx;
-  if (resizeStart.dir.includes("s")) h = resizeStart.g.h + dy;
-  if (resizeStart.dir.includes("w")) {
-    w = resizeStart.g.w - dx;
-    x = resizeStart.g.x + dx;
-  }
-  if (resizeStart.dir.includes("n")) {
-    h = resizeStart.g.h - dy;
-    y = resizeStart.g.y + dy;
-  }
-  geom.value = clampGeom({ x, y, w, h });
-}
-function onResizeEnd() {
-  resizeStart = null;
-  document.removeEventListener("mousemove", onResizeMove);
-  document.removeEventListener("mouseup", onResizeEnd);
-  saveGeom();
-}
-
-function onWindowResize() {
-  geom.value = clampGeom(geom.value);
-}
+const { geom, onTitleMouseDown, onResizeStart } = useDialogGeometry("gitstream-settings-geom");
 onMounted(() => {
-  window.addEventListener("resize", onWindowResize);
   invoke<string[]>("list_system_fonts").then((fonts) => { systemFonts.value = fonts; }).catch(() => {});
-});
-onUnmounted(() => {
-  window.removeEventListener("resize", onWindowResize);
-  document.removeEventListener("mousemove", onDragMove);
-  document.removeEventListener("mouseup", onDragEnd);
-  document.removeEventListener("mousemove", onResizeMove);
-  document.removeEventListener("mouseup", onResizeEnd);
 });
 
 const { mode } = useTheme();
@@ -265,15 +156,7 @@ watch(locale, () => scheduleSave());
       }"
       @mousedown.stop
     >
-      <!-- Resize handles -->
-      <div class="rh rh-n" @mousedown="onResizeStart($event, 'n')" />
-      <div class="rh rh-s" @mousedown="onResizeStart($event, 's')" />
-      <div class="rh rh-e" @mousedown="onResizeStart($event, 'e')" />
-      <div class="rh rh-w" @mousedown="onResizeStart($event, 'w')" />
-      <div class="rh rh-ne" @mousedown="onResizeStart($event, 'ne')" />
-      <div class="rh rh-nw" @mousedown="onResizeStart($event, 'nw')" />
-      <div class="rh rh-se" @mousedown="onResizeStart($event, 'se')" />
-      <div class="rh rh-sw" @mousedown="onResizeStart($event, 'sw')" />
+      <div v-for="dir in resizeDirs" :key="dir" class="dialog-resize" :class="'rh-' + dir" @mousedown="onResizeStart($event, dir)" />
 
       <!-- Title bar -->
       <div class="vs-titlebar" @mousedown="onTitleMouseDown">
@@ -437,20 +320,6 @@ watch(locale, () => scheduleSave());
   min-width: 480px;
   min-height: 320px;
 }
-
-/* Resize handles */
-.rh {
-  position: absolute;
-  z-index: 10;
-}
-.rh-n { top: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
-.rh-s { bottom: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
-.rh-e { top: 6px; bottom: 6px; right: 0; width: 4px; cursor: ew-resize; }
-.rh-w { top: 6px; bottom: 6px; left: 0; width: 4px; cursor: ew-resize; }
-.rh-ne { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
-.rh-nw { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
-.rh-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
-.rh-sw { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }
 
 /* Title bar */
 .vs-titlebar {

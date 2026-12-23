@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitStream, почта: вариант A</title>
+<link rel="stylesheet" href="shared/base.css">
+<link rel="stylesheet" href="shared/core.css">
+<style>
+/* Вариант A: почта в привычных панелях. Своих стилей почти нет, в этом и смысл варианта. */
+.v-a .mh .who { width: 158px; }
+</style>
+</head>
+<body>
+<script src="shared/mock.js"></script>
+<script src="shared/common.js"></script>
+<script src="shared/core.js"></script>
+<script src="shared/classic.js"></script>
+<script>
+"use strict";
+const C = GSCore, { S, R } = C, K = GSClassic, { icon, esc } = GS;
+K.newInBottom = true;
+R.mailLog = () => `<div class="ph"><span class="pt">Письма</span><span class="sec trunc">${esc(S.label ? "Метка" : C.folderName(C.cur(), S.folder))}</span><span class="grow"></span>${C.filterBtns()}<div style="width:210px">${C.searchBox()}</div></div>
+  <div class="mh"><span class="who">Отправитель</span><span class="grow">Тема</span><span>Дата</span></div>
+  <div class="scroll" data-scroll="list">${C.listHtml(C.rowDense)}</div>`;
+C.start({
+  id: "a", wizard: "dialog", inline: true,
+  // каркас один и тот же, меняется только содержимое панелей
+  layout: () => K.shell(S.mode === "repo" ? K.repoCols() : K.frame("folders", "mailLog", "mailDetails", "mailFiles", "mailBottom")),
+  onOpenComposer: (slot) => { if (slot === "main") S.bottomTab = "new"; },
+  onCloseComposer: (slot) => { if (slot === "main") S.bottomTab = "mail"; },
+});
+</script>
+</body>
+</html>

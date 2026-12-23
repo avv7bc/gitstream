@@ -52,7 +52,13 @@ const TREE_NEXT_ID_KEY = "gitstream:repo-tree-next-id";
 function loadTree(): TreeNode[] {
   try {
     const raw = localStorage.getItem(TREE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    // В ранней версии в этом дереве хранились и почтовые узлы.
+    // Сами учётки живут отдельно, в mail-accounts.json.
+    function repositories(nodes: TreeNode[]): TreeNode[] {
+      return nodes.filter(n => n.type === "folder" || n.type === "repo").map(n =>
+        n.type === "folder" ? { ...n, children: repositories(n.children) } : n);
+    }
+    return raw ? repositories(JSON.parse(raw)) : [];
   } catch { return []; }
 }
 

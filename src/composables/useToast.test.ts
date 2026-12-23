@@ -1,0 +1,17 @@
+import { expect, it, vi } from "vitest";
+import { logNotice } from "./useProgress";
+import { dismissToast, showMailToast, showToast, useToasts } from "./useToast";
+
+vi.mock("./useProgress", () => ({ logNotice: vi.fn() }));
+
+it("shows mail notifications without copying private details to Git output", () => {
+  const { toasts } = useToasts();
+  const id = showMailToast({ title: "user@example.com", text: "Private subject" });
+  expect(toasts.value.find(t => t.id === id)?.text).toBe("Private subject");
+  expect(logNotice).not.toHaveBeenCalled();
+  dismissToast(id);
+
+  const gitId = showToast({ title: "Fetch", text: "origin" });
+  expect(logNotice).toHaveBeenCalledWith("Fetch", ["origin"], false);
+  dismissToast(gitId);
+});

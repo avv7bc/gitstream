@@ -169,3 +169,17 @@
 :root .modal-overlay kbd.btn-kbd {
   display: none;
 }
+
+/* Resize handles */
+.dialog-resize {
+  position: absolute;
+  z-index: 10;
+}
+.dialog-resize.rh-n { top: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
+.dialog-resize.rh-s { bottom: 0; left: 6px; right: 6px; height: 4px; cursor: ns-resize; }
+.dialog-resize.rh-e { top: 6px; bottom: 6px; right: 0; width: 4px; cursor: ew-resize; }
+.dialog-resize.rh-w { top: 6px; bottom: 6px; left: 0; width: 4px; cursor: ew-resize; }
+.dialog-resize.rh-ne { top: 0; right: 0; width: 8px; height: 8px; cursor: nesw-resize; }
+.dialog-resize.rh-nw { top: 0; left: 0; width: 8px; height: 8px; cursor: nwse-resize; }
+.dialog-resize.rh-se { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.dialog-resize.rh-sw { bottom: 0; left: 0; width: 8px; height: 8px; cursor: nesw-resize; }

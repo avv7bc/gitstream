@@ -359,7 +359,7 @@ const paletteOpen = ref(false);
 
     <!-- Свои кнопки скина в тулбаре (AppToolbar не меняем): порядок задаёт CSS order -->
     <Teleport defer to=".toolbar">
-      <button type="button" class="fx-cmdk" aria-haspopup="dialog" aria-keyshortcuts="Control+P" @click="openPalette">
+      <button type="button" class="fx-cmdk" :aria-label="t.cmdk" aria-haspopup="dialog" aria-keyshortcuts="Control+P" @click="openPalette">
         <FxIcon name="search" :size="15" />
         <span class="fx-cmdk-txt">{{ t.cmdk }}</span>
         <span class="fx-kbds"><kbd>Ctrl</kbd><kbd>P</kbd></span>
@@ -669,7 +669,8 @@ const paletteOpen = ref(false);
   opacity: 0.85;
 }
 
-@media (max-width: 1100px) {
+@media (max-width: 1180px) {
+  .fx-cmdk { min-width: 40px; margin: 0 4px; }
   .fx-cmdk .fx-kbds,
   .fx-commit-btn .fx-kbds {
     display: none;

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GitStream: почта рядом с репозиториями</title>
+<link rel="stylesheet" href="shared/base.css">
+<style>
+html, body { height: auto; } body { overflow: auto; font-size: 14px; line-height: 1.55; }
+main { max-width: 1240px; margin: 0 auto; padding: 36px 24px 72px; }
+header { display: flex; align-items: flex-start; gap: 24px; margin-bottom: 36px; } header div { flex: 1; }
+h1 { margin: 0 0 8px; font-size: 28px; line-height: 1.2; font-weight: 600; letter-spacing: -.01em; }
+h2 { margin: 0 0 6px; font-size: 19px; font-weight: 600; } p { margin: 0; color: var(--t2); max-width: 68ch; }
+article { display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); gap: 28px; padding: 28px 0; border-top: 1px solid var(--bd); }
+.pv { display: block; border: 1px solid var(--bd); border-radius: 6px; overflow: hidden; align-self: start; } .pv:hover { border-color: var(--ac); } .pv img { display: block; width: 100%; height: auto; }
+:root[data-theme=light] .d, :root:not([data-theme=light]) .l { display: none !important; }
+dl { margin: 14px 0 18px; display: grid; grid-template-columns: 74px 1fr; gap: 6px 10px; } dt { color: var(--mu); } dd { margin: 0; }
+nav { display: flex; flex-wrap: wrap; gap: 6px; } nav a { text-decoration: none; } a:focus-visible { outline: 2px solid var(--ac); outline-offset: 2px; }
+.try { border-top: 1px solid var(--bd); padding-top: 28px; } .try ol { margin: 10px 0 0; padding-left: 20px; color: var(--t2); max-width: 80ch; } .try li { margin-bottom: 6px; } .try b { color: var(--tx); font-weight: 600; }
+@media (max-width: 860px) { article { grid-template-columns: 1fr; gap: 16px; } }
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Почта рядом с репозиториями</h1><p>Пять кликабельных вариантов в скине Graphite. Письма, учётки и git-команды здесь ненастоящие, но добавление учётки, чтение, ответы, архив, поиск и переходы к коммитам работают.</p></div><button class="btn" data-theme-btn aria-label="Сменить тему"></button></header>
+<div id="list"></div>
+<section class="try"><h2>Что попробовать в любом варианте</h2><ol>
+<li><b>Добавить учётку:</b> плюс в шапке дерева, затем «Добавить почту». На шаге входа есть ссылки «заполнить примером» и «показать ошибку пароля».</li>
+<li><b>Перейти из письма в git:</b> «Открыть в репозитории» подсветит коммит. Значок конверта на коммите ведёт обратно в переписку.</li>
+<li><b>Применить патч из письма:</b> учётка GitStream OSS, письмо Kenji Watanabe.</li>
+<li><b>Получить почту:</b> кнопка «Получить» в учётке Northwind принесёт новое письмо.</li>
+<li><b>Навести порядок:</b> правый клик по учётке, письму или дереву, а также перетаскивание учётки в группу к её репозиториям.</li>
+</ol></section>
+</main>
+<script src="shared/common.js"></script>
+<script>
+const T = {
+  a: ["Почта встаёт на места графа, деталей коммита и diff. Ответ пишется справа от письма, как в side-by-side.", "Ничему не надо учиться, каркас окна не меняется.", "Для чтения остаётся нижняя панель, длинные письма приходится листать."],
+  b: ["Дерево слева общее, а справа открывается полноценный почтовый клиент: папки, список, чтение. Новое письмо всплывает в углу.", "Удобнее всего читать и отвечать, ближе остальных к Mailspring.", "Четыре колонки, на узком экране тесно."],
+  c: ["Письма всех учёток в одном потоке. Фильтры устроены как панель веток, справа видно отправителя и его коммиты.", "Одна лента вместо трёх ящиков, git-контекст всегда рядом.", "Рабочее и личное смешаны, пока не включён фильтр."],
+  d: ["Переписка нарисована теми же линиями, что и коммиты: видно, кто кому ответил и где ветки сошлись. Подключение почты идёт с живым журналом.", "Самый узнаваемый вариант, такого нет у почтовых клиентов.", "Польза видна в длинных обсуждениях, одиночным письмам граф ничего не даёт."],
+  e: ["Слева рейка «Git» и «Почта», сверху вкладки. Письмо пишется в отдельной вкладке, Ctrl+P ищет сразу по репозиториям и письмам.", "Легко добавить следующие источники, можно держать открытым несколько мест.", "Самая большая переделка: вкладок в GitStream сейчас нет."],
+};
+document.getElementById("list").innerHTML = Object.entries(T).map(([k, [idea, plus, minus]]) => `<article>
+  <a class="pv" href="variant-${k}.html" aria-label="Открыть вариант ${k.toUpperCase()}"><img class="d" src="previews/${k}-dark.png" width="1440" height="900" alt="Вариант ${k.toUpperCase()}, тёмная тема"><img class="l" src="previews/${k}-light.png" width="1440" height="900" alt="Вариант ${k.toUpperCase()}, светлая тема"></a>
+  <div><h2>${k.toUpperCase()}. ${GS.VARIANTS[k][0]}</h2><p>${idea}</p><dl><dt>Сильное</dt><dd>${plus}</dd><dt>Слабое</dt><dd>${minus}</dd></dl>
+  <nav><a class="btn p" href="variant-${k}.html">Открыть вариант</a><a class="btn" href="variant-${k}.html?state=add">Добавить почту</a><a class="btn" href="variant-${k}.html?state=reply">Ответить</a><a class="btn" href="variant-${k}.html?state=repo">Репозиторий</a></nav></div></article>`).join("");
+const b = document.querySelector("[data-theme-btn]"), draw = () => { b.innerHTML = GS.icon(document.documentElement.dataset.theme === "light" ? "moon" : "sun"); };
+b.onclick = () => { GS.toggleTheme(); draw(); }; draw();
+</script>
+</body>
+</html>
