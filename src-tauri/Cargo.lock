@@ -1573,7 +1573,7 @@ dependencies = [
 
 [[package]]
 name = "gitstream"
-version = "3.0.4"
+version = "3.0.5"
 dependencies = [
  "ammonia",
  "async-imap",
