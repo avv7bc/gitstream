@@ -832,7 +832,7 @@ export const en: Translations = {
       usePassword: "Use an app password",
       hint: "Choose an account in your browser and allow GitStream to read, send and delete messages in Gmail.",
       wait: "Finish signing in in your browser",
-      config: "This build needs a Google OAuth client. Create a Desktop app client in Google Cloud and select its downloaded JSON file.",
+      config: "Google could not use this OAuth configuration. Choose a Desktop app client JSON file from Google Cloud.",
       import: "Choose client JSON",
       connected: "Signed in with Google",
     },

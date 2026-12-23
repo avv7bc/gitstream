@@ -21,6 +21,8 @@ const TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
 const PROFILE_URL: &str = "https://openidconnect.googleapis.com/v1/userinfo";
 const MAIL_SCOPE: &str = "https://mail.google.com/";
 const CLIENT_KEY: &str = "google-desktop-client";
+const DESKTOP_CLIENT_ID: &str =
+    "268115339665-pa76b0ajirqjiki01mav4eevak2as193.apps.googleusercontent.com";
 
 fn oauth(message: &str) -> MailError {
     MailError::new("oauth", message)
@@ -32,13 +34,13 @@ fn config_error() -> MailError {
 #[derive(Clone, Serialize, Deserialize)]
 struct Client {
     client_id: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
     client_secret: String,
 }
 
 impl Client {
     fn validate(self) -> Res<Self> {
-        if !self.client_id.ends_with(".apps.googleusercontent.com") || self.client_secret.is_empty()
-        {
+        if !self.client_id.ends_with(".apps.googleusercontent.com") {
             return Err(config_error());
         }
         Ok(self)
@@ -72,27 +74,34 @@ impl Client {
             .await
             .map_err(|_| config_error())?;
         }
-        let id = std::env::var("GITSTREAM_GOOGLE_CLIENT_ID")
-            .ok()
-            .or_else(|| option_env!("GITSTREAM_GOOGLE_CLIENT_ID").map(str::to_owned));
-        let secret = std::env::var("GITSTREAM_GOOGLE_CLIENT_SECRET")
-            .ok()
-            .or_else(|| option_env!("GITSTREAM_GOOGLE_CLIENT_SECRET").map(str::to_owned));
-        if let (Some(client_id), Some(client_secret)) = (id, secret) {
-            if !client_id.is_empty() {
-                return Self {
-                    client_id,
-                    client_secret,
-                }
-                .validate();
-            }
+        let id = std::env::var("GITSTREAM_GOOGLE_CLIENT_ID").unwrap_or_default();
+        let secret = std::env::var("GITSTREAM_GOOGLE_CLIENT_SECRET").unwrap_or_default();
+        if !id.trim().is_empty() || !secret.trim().is_empty() {
+            return Self::configured(&id, &secret);
         }
-        let json = keyring(CLIENT_KEY, |k| k.get_password())
-            .await
-            .map_err(|_| config_error())?;
-        serde_json::from_str::<Self>(&json)
-            .map_err(|_| config_error())?
-            .validate()
+        let saved = keyring(CLIENT_KEY, |k| k.get_password()).await.ok();
+        Self::saved_or_bundled(saved.as_deref())
+    }
+
+    fn saved_or_bundled(saved: Option<&str>) -> Res<Self> {
+        if let Some(json) = saved {
+            return serde_json::from_str::<Self>(json)
+                .map_err(|_| config_error())?
+                .validate();
+        }
+        Self::configured(
+            option_env!("GITSTREAM_GOOGLE_CLIENT_ID").unwrap_or_default(),
+            option_env!("GITSTREAM_GOOGLE_CLIENT_SECRET").unwrap_or_default(),
+        )
+    }
+
+    fn configured(id: &str, secret: &str) -> Res<Self> {
+        let id = id.trim();
+        Self {
+            client_id: if id.is_empty() { DESKTOP_CLIENT_ID } else { id }.to_owned(),
+            client_secret: secret.trim().to_owned(),
+        }
+        .validate()
     }
 
     fn authorization_url(&self, redirect: &str, state: &str, verifier: &str) -> Url {
@@ -120,10 +129,10 @@ impl Client {
         endpoint: &str,
         params: &[(&str, &str)],
     ) -> Res<Token> {
-        let mut form = vec![
-            ("client_id", self.client_id.as_str()),
-            ("client_secret", self.client_secret.as_str()),
-        ];
+        let mut form = vec![("client_id", self.client_id.as_str())];
+        if !self.client_secret.is_empty() {
+            form.push(("client_secret", self.client_secret.as_str()));
+        }
         form.extend_from_slice(params);
         let response = http
             .post(endpoint)
@@ -138,6 +147,13 @@ impl Client {
                 .await
                 .unwrap_or_default();
             return Err(match error["error"].as_str() {
+                Some("invalid_request")
+                    if error["error_description"]
+                        .as_str()
+                        .is_some_and(|s| s.contains("client_secret")) =>
+                {
+                    config_error()
+                }
                 Some("invalid_client" | "unauthorized_client") => config_error(),
                 Some("invalid_grant") => oauth("Google · invalid_grant"),
                 _ => oauth("Google · token exchange failed"),
@@ -495,6 +511,25 @@ mod tests {
     }
 
     #[test]
+    fn google_desktop_client_does_not_require_a_local_import() {
+        let default = Client::configured("", "").unwrap();
+        let url = default.authorization_url("http://127.0.0.1:1234/", "state", "proof");
+        assert!(url
+            .query_pairs()
+            .any(|(key, value)| key == "client_id" && value == DESKTOP_CLIENT_ID));
+        let saved = serde_json::to_string(&client()).unwrap();
+        let restored = Client::saved_or_bundled(Some(&saved)).unwrap();
+        assert_eq!(restored.client_id, client().client_id);
+        assert_eq!(restored.client_secret, client().client_secret);
+        let public = serde_json::to_string(&default).unwrap();
+        assert!(!public.contains("client_secret"));
+        assert_eq!(
+            Client::saved_or_bundled(Some(&public)).unwrap().client_id,
+            DESKTOP_CLIENT_ID
+        );
+    }
+
+    #[test]
     fn only_desktop_config_and_pkce_in_browser() {
         assert!(Client::from_file(
             br#"{"web":{"client_id":"test.apps.googleusercontent.com","client_secret":"x"}}"#
@@ -595,8 +630,14 @@ mod tests {
 
     #[tokio::test]
     async fn exchanges_code_checks_profile_and_refreshes_after_restart() {
+        check_exchange(client()).await;
+        check_exchange(Client::configured("", "").unwrap()).await;
+    }
+
+    async fn check_exchange(client: Client) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let base = format!("http://{}", listener.local_addr().unwrap());
+        let has_secret = !client.client_secret.is_empty();
         let server = tokio::spawn(async move {
             for (expected, body) in [
                 (
@@ -632,6 +673,9 @@ mod tests {
                 reader.read_exact(&mut form).await.unwrap();
                 let form = String::from_utf8(form).unwrap();
                 assert!(form.contains(expected) || headers.contains(expected));
+                if !form.is_empty() {
+                    assert_eq!(form.contains("client_secret="), has_secret);
+                }
                 let status = if body.contains("invalid_grant") {
                     "400 Bad Request"
                 } else {
@@ -642,7 +686,7 @@ mod tests {
             }
         });
         let mut grant =
-            Grant::from_code(client(), "http://127.0.0.1/", "code", "proof", &base, &base)
+            Grant::from_code(client, "http://127.0.0.1/", "code", "proof", &base, &base)
                 .await
                 .unwrap();
         grant.check(&gmail()).unwrap();
