@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
 import ToolbarSettingsButton from "./ToolbarSettingsButton.vue";
-import MailIcon from "./mail/MailIcon.vue";
+import SourceIcon from "./SourceIcon.vue";
 import ToolbarRefreshIcon from "./ToolbarRefreshIcon.vue";
 import { useFiles } from "@/composables/useFiles";
 import { useMail } from "@/composables/useMail";
@@ -161,16 +161,16 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 
         <div v-if="showRepoMenu" class="dropdown-menu" @click.stop>
           <button class="dropdown-item" @click="$emit('cloneRepository'); closeMenus()">
-            <MailIcon name="fetch" />
+            <SourceIcon type="clone" />
             {{ i18n.toolbar.cloneRepository }}
           </button>
           <div class="dropdown-separator" />
           <button class="dropdown-item" @click="$emit('addGroup'); closeMenus()">
-            <MailIcon name="custom" />
+            <SourceIcon type="folder" />
             {{ i18n.toolbar.addGroup }}
           </button>
           <button class="dropdown-item" @click="$emit('addRepository'); closeMenus()">
-            <MailIcon name="repo" />
+            <SourceIcon type="repo" />
             {{ i18n.toolbar.addRepository }}
           </button>
         </div>
