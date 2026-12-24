@@ -71,30 +71,30 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
 <template>
   <div class="mail-panel mail-filters sidebar-tree">
     <div class="panel-title-bar">
-      <button v-if="!repoPath" class="toolbar-btn small" title="Git" @click="mailActive = false">
+      <button v-if="!repoPath" class="toolbar-btn small" v-tooltip="t.backToGit" @click="mailActive = false">
         <MailIcon name="back" />Git
       </button>
       <span class="panel-title mail-grow">{{ t.filters }}</span>
-      <button v-if="hasFilters" class="toolbar-btn small" @click="resetFilters">{{ t.reset }}</button>
+      <button v-if="hasFilters" class="toolbar-btn small" v-tooltip="t.resetFilters" @click="resetFilters">{{ t.reset }}</button>
     </div>
     <div class="sections">
       <div class="section">
-        <button class="section-header" :aria-expanded="!closed.has('fold')" @click="toggle('fold')">
+        <button class="section-header" :aria-expanded="!closed.has('fold')" v-tooltip="t.filterFolders" @click="toggle('fold')">
           <SidebarChevron :expanded="!closed.has('fold')" />{{ t.filterFolders }}
         </button>
         <div v-if="!closed.has('fold')" class="section-items">
-          <button v-for="r in ROLES" :key="r" class="sidebar-item mail-row" :class="{ selected: folder === r }" :aria-current="folder === r" @click="openFolder(r)" @contextmenu.prevent.stop="showMenu($event, r)">
+          <button v-for="r in ROLES" :key="r" class="sidebar-item mail-row" :class="{ selected: folder === r }" :aria-current="folder === r" v-tooltip="t.open + ' · ' + t.folders[r]" @click="openFolder(r)" @contextmenu.prevent.stop="showMenu($event, r)">
             <MailIcon :name="r" /><span class="mail-ell">{{ t.folders[r] }}</span><span v-if="count(r)" class="section-count">{{ count(r) }}</span>
           </button>
         </div>
       </div>
       <div v-if="accounts.length > 1" class="section">
-        <button class="section-header" :aria-expanded="!closed.has('acc')" @click="toggle('acc')">
+        <button class="section-header" :aria-expanded="!closed.has('acc')" v-tooltip="t.filterAccounts" @click="toggle('acc')">
           <SidebarChevron :expanded="!closed.has('acc')" />{{ t.filterAccounts }}
         </button>
         <div v-if="!closed.has('acc')" class="section-items">
           <div v-for="a in accounts" :key="a.id" class="mail-line">
-            <button class="sidebar-item mail-row mail-grow" role="checkbox" :aria-checked="accountOn(a.id)" :title="a.email" @click="toggleAccount(a.id)">
+            <button class="sidebar-item mail-row mail-grow" role="checkbox" :aria-checked="accountOn(a.id)" v-tooltip="a.email" @click="toggleAccount(a.id)">
               <span class="mail-cb" :class="{ on: accountOn(a.id) }"><MailIcon v-if="accountOn(a.id)" name="check" :size="10" /></span>
               <span class="mail-dot" :style="{ background: laneColor(a.id) }" /><span class="mail-ell">{{ a.name }}</span>
               <span v-if="unreadBy.get(a.id)" class="section-count">{{ unreadBy.get(a.id) }}</span>
@@ -103,18 +103,18 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
         </div>
       </div>
       <div class="section">
-        <button class="section-header" :aria-expanded="!closed.has('smart')" @click="toggle('smart')">
+        <button class="section-header" :aria-expanded="!closed.has('smart')" v-tooltip="t.filterSmart" @click="toggle('smart')">
           <SidebarChevron :expanded="!closed.has('smart')" />{{ t.filterSmart }}
         </button>
         <div v-if="!closed.has('smart')" class="section-items">
-          <button v-for="s in SMART_FILTERS" :key="s" class="sidebar-item mail-row" role="checkbox" :aria-checked="smart.has(s)" @click="toggleSmart(s)">
+          <button v-for="s in SMART_FILTERS" :key="s" class="sidebar-item mail-row" role="checkbox" :aria-checked="smart.has(s)" v-tooltip="(smart.has(s) ? t.removeFilter : t.filterSmart) + ' · ' + t.smart[s]" @click="toggleSmart(s)">
             <span class="mail-cb" :class="{ on: smart.has(s) }"><MailIcon v-if="smart.has(s)" name="check" :size="10" /></span>
             <MailIcon :name="SMART_ICON[s]" /><span class="mail-ell">{{ t.smart[s] }}</span><span class="section-count">{{ smartCount[s] }}</span>
           </button>
         </div>
       </div>
       <div v-if="custom.length" class="section">
-        <button class="section-header" :aria-expanded="!closed.has('custom')" @click="toggle('custom')">
+        <button class="section-header" :aria-expanded="!closed.has('custom')" v-tooltip="t.filterCustom" @click="toggle('custom')">
           <SidebarChevron :expanded="!closed.has('custom')" />{{ t.filterCustom }}
         </button>
         <div v-if="!closed.has('custom')" class="section-items">
@@ -122,9 +122,9 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
             v-for="c in custom" :key="c.account + c.folder.path" class="sidebar-item mail-row"
             :class="{ selected: typeof folder !== 'string' && folder.account === c.account && folder.path === c.folder.path }"
             @contextmenu.prevent.stop="showMenu($event, { account: c.account, path: c.folder.path })"
-            @click="openFolder({ account: c.account, path: c.folder.path })"
+            v-tooltip="t.open + ' · ' + folderLabel(c.folder)" @click="openFolder({ account: c.account, path: c.folder.path })"
           >
-            <span class="mail-dot" :style="{ background: laneColor(c.account) }" /><span class="mail-ell" :title="c.folder.name">{{ folderLabel(c.folder) }}</span>
+            <span class="mail-dot" :style="{ background: laneColor(c.account) }" /><span class="mail-ell">{{ folderLabel(c.folder) }}</span>
           </button>
         </div>
       </div>
@@ -136,7 +136,7 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
       <div ref="menuElement" class="ctx-menu mail-menu" :class="{ 'folder-settings': menu.settings }" role="menu" tabindex="-1"
         :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @keydown.esc.stop="menu = null">
         <template v-if="menu.settings">
-          <button class="ctx-item" @click="menu = { ...menu, settings: false }"><MailIcon name="back" /> {{ labels.folderSettings }}</button>
+          <button class="ctx-item" v-tooltip="t.wizard.back" @click="menu = { ...menu, settings: false }"><MailIcon name="back" /> {{ labels.folderSettings }}</button>
           <label v-for="x in targets" :key="x.account + x.path">
             <span class="mail-ell">{{ accountOf(x.account)?.name }}</span>
             <select class="vs-select" :value="prefs.intervals[x.account]?.[x.path] ?? -1" @change="setIntervalFor(x, Number(($event.target as HTMLSelectElement).value))">
@@ -148,13 +148,13 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
           <div class="mail-dim">{{ prefs.auto ? labels.activeHint : labels.paused }}</div>
         </template>
         <template v-else>
-          <button class="ctx-item" role="menuitem" @click="refresh()">{{ labels.refresh }}</button>
-          <button class="ctx-item ctx-item--keyed" role="menuitemcheckbox" :aria-checked="allBackground" @click="toggleBackground">
+          <button class="ctx-item" role="menuitem" v-tooltip="labels.refresh" @click="refresh()">{{ labels.refresh }}</button>
+          <button class="ctx-item ctx-item--keyed" role="menuitemcheckbox" :aria-checked="allBackground" v-tooltip="labels.folderBackground" @click="toggleBackground">
             {{ labels.folderBackground }}<MailIcon v-if="allBackground" name="check" />
           </button>
-          <button class="ctx-item ctx-item--keyed" role="menuitem" @click="menu = { ...menu, settings: true }">{{ labels.folderSettings }}<span>›</span></button>
+          <button class="ctx-item ctx-item--keyed" role="menuitem" v-tooltip="labels.folderSettings" @click="menu = { ...menu, settings: true }">{{ labels.folderSettings }}<span>›</span></button>
           <div class="ctx-separator" role="separator" />
-          <button class="ctx-item" role="menuitem" @click="refresh(true)">{{ labels.resync }}</button>
+          <button class="ctx-item" role="menuitem" v-tooltip="labels.resync" @click="refresh(true)">{{ labels.resync }}</button>
         </template>
       </div>
     </template>

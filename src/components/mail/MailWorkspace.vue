@@ -54,8 +54,8 @@ function letterItems(m: MailMessage, th: MailThread): (Item | null)[] {
     { label: t.value.forward, kbd: "F", run: () => void reply(m, "forward") },
     null,
     { label: th.starred ? t.value.unstar : t.value.star, kbd: "S", run: () => void toggleStar(th) },
-    { label: t.value.readUnread, kbd: "U", run: () => void toggleUnread(th) },
-    ...(folder.value === "inbox" ? [{ label: t.value.toArchive, kbd: "E", run: () => void archive(th) }, { label: t.value.toSpam, run: () => void moveThread(th, "spam", t.value.moved) }] : []),
+    { label: th.unread ? t.value.markRead : t.value.markUnread, kbd: "U", run: () => void toggleUnread(th) },
+    ...(folder.value === "inbox" ? [{ label: t.value.toArchive, kbd: "E", run: () => void archive(th) }, { label: t.value.toSpam, run: () => void moveThread(th, "spam") }] : []),
     null,
     folder.value === "trash" ? { label: t.value.deleteForever, danger: true, run: () => { removing.value = th; } } : { label: t.value.toTrash, kbd: "Del", danger: true, run: () => void trash(th) },
   ];
@@ -64,7 +64,7 @@ const threadMenu = (e: MouseEvent, th: MailThread) => show(e, letterItems([...th
 const letterMenu = (e: MouseEvent, m: MailMessage) => { if (selectedThread.value) show(e, letterItems(m, selectedThread.value)); };
 const moveMenu = (e: MouseEvent, th: MailThread) => {
   const here = new Set(th.scope.map((m) => m.folder));
-  show(e, (accountOf(th.account)?.folders ?? []).filter((f) => !["sent", "drafts"].includes(f.role) && !here.has(f.path)).map((f) => ({ label: folderLabel(f), run: () => void moveThread(th, f.path, t.value.moved) })));
+  show(e, (accountOf(th.account)?.folders ?? []).filter((f) => !["sent", "drafts"].includes(f.role) && !here.has(f.path)).map((f) => ({ label: folderLabel(f), run: () => void moveThread(th, f.path) })));
 };
 const removing = ref<MailThread | null>(null);
 
@@ -147,7 +147,11 @@ function onKey(e: KeyboardEvent) {
     });
   }
   const run = keys[e.code];
-  if (run) { e.preventDefault(); run(); }
+  if (run) {
+    e.preventDefault();
+    if (e.code === "Delete" && e.repeat) return;
+    run();
+  }
 }
 onMounted(() => {
   if (root.value) observer.observe(root.value);
@@ -175,7 +179,7 @@ onUnmounted(() => {
   <Teleport to="body">
     <div v-if="compose?.place === 'panel'" class="modal-overlay" @mousedown.self="closeComposer">
       <section class="modal-dialog mail-sheet" role="dialog" aria-modal="true" :style="dragStyle" :aria-label="t.newLetter">
-        <div class="dialog-header" @mousedown="onDragStart"><h3>{{ t.newLetter }}</h3><button class="close-btn" :title="`${t.closeSaves} (Esc)`" :aria-label="t.close" @click="closeComposer"><MailIcon name="x" :size="16" /></button></div>
+        <div class="dialog-header" @mousedown="onDragStart"><h3>{{ t.newLetter }}</h3><button class="close-btn" v-tooltip="`${t.closeSaves} (Esc)`" :aria-label="t.close" @click="closeComposer"><MailIcon name="x" :size="16" /></button></div>
         <MailComposer :key="compose.id" :draft="compose" />
       </section>
     </div>
@@ -184,7 +188,7 @@ onUnmounted(() => {
       <div ref="menuElement" class="ctx-menu mail-menu" role="menu" :style="{ left: `${menu.x}px`, top: `${menu.y}px` }">
         <template v-for="(x, i) in menu.items" :key="i">
           <div v-if="!x" class="ctx-separator" role="separator" />
-          <button v-else role="menuitem" class="ctx-item ctx-item--keyed" :class="{ 'ctx-danger': x.danger }" @click="menu = null; x.run()">
+          <button v-else role="menuitem" class="ctx-item ctx-item--keyed" v-tooltip="x.kbd ? x.label + ' (' + x.kbd + ')' : x.label" :class="{ 'ctx-danger': x.danger }" @click="menu = null; x.run()">
             {{ x.label }}<span v-if="x.kbd" class="ctx-hotkey">{{ x.kbd }}</span>
           </button>
         </template>
@@ -198,7 +202,7 @@ onUnmounted(() => {
           <div class="form-group"><label class="form-label" for="mail-patch-repo">{{ t.applyPatchRepo }}</label><select id="mail-patch-repo" v-model="patch.path" v-focus class="form-select"><option v-for="r in repos" :key="r.path" :value="r.path">{{ r.name }}</option></select></div>
           <p class="mail-dim">{{ t.applyPatchText }}</p>
         </div>
-        <div class="dialog-footer"><button type="button" class="btn btn-secondary" @click="patch = null">{{ t.cancel }}</button><button type="submit" class="btn btn-primary" :disabled="patchBusy">{{ t.applyPatch }}</button></div>
+        <div class="dialog-footer"><button type="button" class="btn btn-secondary" v-tooltip="t.cancel" @click="patch = null">{{ t.cancel }}</button><button type="submit" class="btn btn-primary" v-tooltip="t.applyPatchText" :disabled="patchBusy">{{ t.applyPatch }}</button></div>
       </form>
     </div>
   </Teleport>

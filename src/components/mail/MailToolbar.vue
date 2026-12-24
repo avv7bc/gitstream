@@ -61,7 +61,7 @@ defineExpose({ accountMenuOpen, closeMenu });
   <div class="toolbar-group mail-toolbar">
     <div class="menu-button-wrapper">
       <button ref="trigger" class="toolbar-btn mail-brand" :class="{ open: accountMenuOpen }"
-        :title="accountName + ' · ' + accountDetail" :aria-label="t.filterAccounts + ' · ' + accountName"
+        v-tooltip="t.chooseAccount + ' · ' + accountName + ' · ' + accountDetail" :aria-label="t.filterAccounts + ' · ' + accountName"
         :aria-expanded="accountMenuOpen" aria-haspopup="menu" :disabled="disabled"
         @click="showMenu" @keydown.down.prevent.stop="showMenu" @keydown.up.prevent.stop="showMenu">
         <MailIcon :name="only ? 'mail' : 'layers'" :size="16" />
@@ -72,12 +72,12 @@ defineExpose({ accountMenuOpen, closeMenu });
       </button>
       <template v-if="accountMenuOpen">
         <div ref="menu" class="dropdown-menu" role="menu" :aria-label="t.filterAccounts" @keydown.stop="onMenuKey">
-          <button class="dropdown-item" role="menuitemradio" tabindex="-1" :aria-checked="!accountFilter" @click="selectAccount(null)">
+          <button class="dropdown-item" role="menuitemradio" tabindex="-1" v-tooltip="t.allInboxes" :aria-checked="!accountFilter" @click="selectAccount(null)">
             <MailIcon name="layers" />{{ t.allInboxes }}<MailIcon v-if="!accountFilter" name="check" />
           </button>
           <div class="dropdown-separator" role="separator" />
           <button v-for="a in accounts" :key="a.id" class="dropdown-item" role="menuitemradio" tabindex="-1"
-            :title="a.email" :aria-checked="only?.id === a.id" @click="selectAccount(a.id)">
+            v-tooltip="a.email" :aria-checked="only?.id === a.id" @click="selectAccount(a.id)">
             <MailIcon name="mail" :style="{ color: laneColor(a.id) }" />
             <span class="mail-ell">{{ a.name }}</span><MailIcon v-if="only?.id === a.id" name="check" />
           </button>
@@ -86,22 +86,22 @@ defineExpose({ accountMenuOpen, closeMenu });
       </template>
     </div>
     <button class="toolbar-btn-action action-green" :disabled="disabled || busy" :aria-busy="busy"
-      :title="t.fetchTitle" :aria-label="t.fetchTitle" data-shortcut="Alt+PageDown" aria-keyshortcuts="Alt+PageDown" @click="syncSelection">
+      v-tooltip="busy ? t.fetching : t.fetchTitle + ' (Alt+PageDown)'" :aria-label="t.fetchTitle" aria-keyshortcuts="Alt+PageDown" @click="syncSelection">
       <ToolbarRefreshIcon :class="{ 'mail-fetching': busy }" /><span>{{ t.fetch }}</span>
     </button>
-    <button class="toolbar-btn-action action-red" :disabled="disabled" :title="t.newLetter" :aria-label="t.write"
-      data-shortcut="Alt+PageUp" aria-keyshortcuts="Alt+PageUp C" @click="composeNew()">
+    <button class="toolbar-btn-action action-red" :disabled="disabled" v-tooltip="t.newLetter + ' (C, Alt+PageUp)'" :aria-label="t.write"
+      aria-keyshortcuts="Alt+PageUp C" @click="composeNew()">
       <MailIcon name="pen" :size="15" /><span>{{ t.write }}</span>
     </button>
     <button class="toolbar-btn icon-only" :disabled="disabled || !canShowContext"
-      :aria-pressed="canShowContext && prefs.context" :title="canShowContext && prefs.context ? t.hideContext : t.showContext"
+      :aria-pressed="canShowContext && prefs.context" v-tooltip="canShowContext && prefs.context ? t.hideContext : t.showContext"
       :aria-label="t.context" @click="prefs.context = !prefs.context">
       <MailIcon name="sidebar" :size="16" />
     </button>
-    <button class="toolbar-btn icon-only" :disabled="disabled || !only" :title="t.markAllRead" :aria-label="t.markAllRead" @click="only && markAllRead(only.id)">
+    <button class="toolbar-btn icon-only" :disabled="disabled || !only" v-tooltip="t.markAllRead" :aria-label="t.markAllRead" @click="only && markAllRead(only.id)">
       <MailIcon name="check" :size="16" />
     </button>
-    <button class="toolbar-btn icon-only" :disabled="disabled || !only" :title="t.accountSettings" :aria-label="t.accountSettings" @click="only && (settingsAccount = only.id)">
+    <button class="toolbar-btn icon-only" :disabled="disabled || !only" v-tooltip="t.accountSettingsTitle" :aria-label="t.accountSettings" @click="only && (settingsAccount = only.id)">
       <MailIcon name="user" :size="16" />
     </button>
   </div>

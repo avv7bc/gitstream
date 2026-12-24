@@ -5,7 +5,7 @@ const { i18n } = useI18n();
 </script>
 
 <template>
-  <button class="toolbar-btn icon-only" :title="i18n.settings.title" :aria-label="i18n.settings.title">
+  <button class="toolbar-btn icon-only" v-tooltip="i18n.settings.title + ' (Alt+P)'" :aria-label="i18n.settings.title">
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round">
       <line x1="2" y1="4" x2="7.5" y2="4"/>
       <line x1="12.5" y1="4" x2="14" y2="4"/>

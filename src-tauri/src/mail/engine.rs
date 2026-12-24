@@ -404,6 +404,17 @@ impl Engine {
         }
     }
 
+    async fn select_for_removal(&self, id: &str, c: &mut Conn, folder: &str, uids: &[u32]) -> Res<Vec<Message>> {
+        // SELECT сбрасывает кэш при смене UIDVALIDITY. В этом случае старые
+        // номера могут указывать на чужие письма, MOVE и EXPUNGE недопустимы.
+        self.select(id, c, folder).await?;
+        let messages = lock(&self.store).by_uids(id, folder, uids)?;
+        if messages.len() != uids.len() {
+            return Err(MailError::new("folderChanged", "Message UIDs no longer match the selected folder"));
+        }
+        Ok(messages)
+    }
+
     /// `target` — путь папки или роль (archive, trash, spam, inbox).
     /// Возвращает путь папки назначения.
     pub async fn move_to(&self, id: &str, folder: &str, uids: &[u32], target: &str) -> Res<String> {
@@ -435,8 +446,7 @@ impl Engine {
         if dest == folder || uids.is_empty() {
             return Ok(dest);
         }
-        let ids: Vec<(u32, String)> = lock(&self.store).by_uids(&a.id, folder, uids)?.into_iter().map(|m| (m.uid, m.message_id)).collect();
-        self.select(&a.id, c, folder).await?;
+        let messages = self.select_for_removal(&a.id, c, folder, uids).await?;
         let set = uid_set(uids);
         if timed(OP_TIMEOUT, c.session.capabilities()).await?.has_str("MOVE") {
             timed(OP_TIMEOUT, c.session.uid_mv(&set, &dest)).await?;
@@ -446,7 +456,7 @@ impl Engine {
         }
         // У письма в новой папке другой номер — находим его, чтобы не терять из ленты.
         self.select(&a.id, c, &dest).await?;
-        for (uid, mid) in ids {
+        for Message { uid, message_id: mid, .. } in messages {
             let new = if mid.is_empty() || mid.contains(['"', '\\', '\r', '\n']) {
                 None
             } else {
@@ -472,7 +482,7 @@ impl Engine {
         let mut guard = slot.lock().await;
         let r = async {
             let c = self.ready(&a, &mut guard).await?;
-            self.select(id, c, folder).await?;
+            self.select_for_removal(id, c, folder, uids).await?;
             expunge(c, &uid_set(uids)).await
         }
         .await;

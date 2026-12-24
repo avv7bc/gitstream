@@ -656,7 +656,7 @@ defineExpose({
       <span class="panel-title">{{ i18n.repos.title }}</span>
       <button
         class="repos-head-btn repos-head-add"
-        :title="i18n.mail.addSource"
+        v-tooltip="i18n.mail.addSource"
         :aria-label="i18n.mail.addSource"
         @click.stop="openPanelMenu($event, true)"
       >
@@ -666,7 +666,7 @@ defineExpose({
       </button>
       <button
         class="repos-head-btn repos-head-more"
-        :title="i18n.sidebar.more"
+        v-tooltip="i18n.sidebar.more"
         :aria-label="i18n.sidebar.more"
         @click.stop="openPanelMenu"
       >
@@ -786,7 +786,7 @@ defineExpose({
           :class="{ indented: depth > 0, selected: isMailSelected(node.account, activeAccount === node.account),
             active: activeAccount === node.account, dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true" role="button" tabindex="0"
-          :title="accountOf(node.account)?.email" :aria-current="activeAccount === node.account"
+          v-tooltip="accountOf(node.account)?.email" :aria-current="activeAccount === node.account"
           @dragstart="onDragStart($event, node)" @dragend="onDragEnd"
           @dragover="onDragOver($event, node)" @dragleave="onDragLeave($event, node)" @drop.stop="onDrop($event, node)"
           @click="selectMail(node.account)" @dblclick="openMailbox(node.account)"
@@ -815,10 +815,10 @@ defineExpose({
         <div v-if="ctxTarget" class="ctx-header ctx-header--name">{{ ctxTarget.name }}</div>
         <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item"
           @click="locateTarget">{{ i18n.repos.locate }}</button>
-        <button v-if="ctxTarget?.type === 'mail'" class="ctx-item" @click="editMailbox(ctxTarget.account)">{{ i18n.mail.accountSettings }}</button>
+        <button v-if="ctxTarget?.type === 'mail'" class="ctx-item" v-tooltip="i18n.mail.accountSettingsTitle" @click="editMailbox(ctxTarget.account)">{{ i18n.mail.accountSettings }}</button>
         <button class="ctx-item" @click="addRepository">{{ i18n.repos.addRepository }}</button>
         <button class="ctx-item" @click="cloneRepository">{{ i18n.repos.cloneRepository }}</button>
-        <button class="ctx-item" @click="addMailbox">{{ i18n.mail.addAccount }}</button>
+        <button class="ctx-item" v-tooltip="i18n.mail.addTitle" @click="addMailbox">{{ i18n.mail.addAccount }}</button>
         <button class="ctx-item" @click="addGroup">{{ i18n.repos.addGroup }}</button>
         <button v-if="ctxTargetId && !ctxMenu.adding" class="ctx-item" @click="renameNode">{{ i18n.repos.rename }}</button>
         <div v-if="ctxTargetId && !ctxMenu.adding" class="ctx-separator" />

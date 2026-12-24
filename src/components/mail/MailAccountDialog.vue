@@ -75,7 +75,7 @@ const reconnect = (_email: string, flow: string) => run(async () => {
       <div class="dialog-body mail-account-body">
         <label class="mail-form">{{ i18n.mail.name }}<input ref="first" v-model="a.name" class="form-input"></label>
         <label class="mail-form">{{ i18n.mail.senderName }}<input v-model="a.sender" class="form-input"></label>
-        <div class="mail-form">{{ i18n.mail.color }}<div class="mail-line"><button v-for="c in 6" :key="c" type="button" class="mail-swatch" :class="{ on: a.color === c }" :style="{ '--c': `var(--lane-${c})` }" :aria-label="`${i18n.mail.color} ${c}`" :aria-pressed="a.color === c" @click="a.color = c" /></div></div>
+        <div class="mail-form">{{ i18n.mail.color }}<div class="mail-line"><button v-for="c in 6" :key="c" type="button" class="mail-swatch" :class="{ on: a.color === c }" :style="{ '--c': `var(--lane-${c})` }" :aria-label="`${i18n.mail.color} ${c}`" :aria-pressed="a.color === c" v-tooltip="i18n.mail.color + ' ' + c" @click="a.color = c" /></div></div>
         <div class="schedule">
           <label class="mail-form">{{ i18n.mail.preferences.interval }}
             <select v-model="schedule.minutes" class="form-select">
@@ -103,15 +103,15 @@ const reconnect = (_email: string, flow: string) => run(async () => {
         <label class="checkbox-label"><input v-model="a.notify" type="checkbox">{{ i18n.mail.notify }}</label>
         <GoogleSignIn v-if="a.provider === 'gmail'" :email="a.email" :disabled="busy" @signed-in="reconnect" />
         <template v-if="a.auth !== 'google'">
-          <div class="mail-form">{{ i18n.mail.newPassword }}<div class="mail-line"><input v-model="password" class="form-input mail-grow" type="password" autocomplete="new-password" :aria-label="i18n.mail.newPassword" @keydown.enter.prevent="password && change()"><button type="button" class="btn btn-secondary" :disabled="!password || busy" @click="change">{{ i18n.mail.updatePassword }}</button></div></div>
+          <div class="mail-form">{{ i18n.mail.newPassword }}<div class="mail-line"><input v-model="password" class="form-input mail-grow" type="password" autocomplete="new-password" :aria-label="i18n.mail.newPassword" @keydown.enter.prevent="password && change()"><button type="button" class="btn btn-secondary" :disabled="!password || busy" v-tooltip="i18n.mail.updatePassword" @click="change">{{ i18n.mail.updatePassword }}</button></div></div>
           <MailServers v-model:imap="a.imap" v-model:smtp="a.smtp" />
         </template>
         <div v-if="error" class="mail-err" role="alert">{{ error }}</div>
       </div>
       <div class="dialog-footer">
-        <button type="button" class="btn btn-secondary" :disabled="busy" @click="removing = true">{{ i18n.mail.removeAccount }}</button>
+        <button type="button" class="btn btn-secondary" :disabled="busy" v-tooltip="i18n.mail.removeAccount" @click="removing = true">{{ i18n.mail.removeAccount }}</button>
         <span class="mail-grow" />
-        <button type="button" class="btn btn-secondary" :disabled="busy" @click="closeTop">{{ i18n.mail.cancel }}</button><button type="submit" class="btn btn-primary" :disabled="busy">{{ i18n.mail.save }}</button></div>
+        <button type="button" class="btn btn-secondary" :disabled="busy" v-tooltip="i18n.mail.cancel" @click="closeTop">{{ i18n.mail.cancel }}</button><button v-tooltip="i18n.mail.save" type="submit" class="btn btn-primary" :disabled="busy">{{ i18n.mail.save }}</button></div>
     </form>
   </div>
   <ConfirmDialog v-if="removing" danger :message="i18n.mail.removeConfirm.replace('{name}', account.name)"

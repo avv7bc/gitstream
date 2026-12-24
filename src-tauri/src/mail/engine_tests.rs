@@ -132,11 +132,43 @@ async fn dovecot_full_cycle() {
     e2.sync(&a2.id, None, |_, _| {}).await.unwrap();
     assert!(!e2.messages().unwrap().iter().any(|m| m.message_id == "n5@acme.io"));
 
+    // Корзина, восстановление и окончательное удаление. Сверяемся со вторым клиентом.
+    let (_, u7, ..) = uid(7).unwrap();
+    let trash = e.move_to(id, "INBOX", &[u7], "trash").await.unwrap();
+    let (path, in_trash, ..) = uid(7).unwrap();
+    assert_eq!(path, trash);
+    e2.sync(&a2.id, Some(&trash), |_, _| {}).await.unwrap();
+    let other_has = |folder: &str| e2.messages().unwrap().iter().any(|m| m.folder == folder && m.message_id == "n7@acme.io");
+    assert!(other_has(&trash));
+    e.move_to(id, &trash, &[in_trash], "inbox").await.unwrap();
+    let (path, restored, ..) = uid(7).unwrap();
+    assert_eq!(path, "INBOX");
+    e2.sync(&a2.id, Some("INBOX"), |_, _| {}).await.unwrap();
+    assert!(other_has("INBOX"));
+    e.move_to(id, "INBOX", &[restored], "trash").await.unwrap();
+    e.delete(id, &trash, &[uid(7).unwrap().1]).await.unwrap();
+    e2.sync(&a2.id, Some("INBOX"), |_, _| {}).await.unwrap();
+    e2.sync(&a2.id, Some(&trash), |_, _| {}).await.unwrap();
+    assert!(!other_has(&trash) && !other_has("INBOX"));
+
     // удаление насовсем
     let (_, u6, ..) = uid(6).unwrap();
     e.delete(id, "INBOX", &[u6]).await.unwrap();
     e2.sync(&a2.id, None, |_, _| {}).await.unwrap();
     assert!(!e2.messages().unwrap().iter().any(|m| m.message_id == "n6@acme.io"));
+
+    // Устаревший номер из пересозданной папки может указывать на другое письмо.
+    let (_, u8, ..) = uid(8).unwrap();
+    {
+        let st = lock(&e.store);
+        let validity = st.checkpoint(id, "INBOX").unwrap().validity.unwrap();
+        st.check_validity(id, "INBOX", validity.wrapping_add(1)).unwrap();
+        st.insert(id, "INBOX", u8, &parse::meta(&raw_letter(800, "")), now(), false, false, None, None).unwrap();
+    }
+    assert_eq!(e.delete(id, "INBOX", &[u8]).await.unwrap_err().kind, "folderChanged");
+    assert_eq!(e.move_to(id, "INBOX", &[u8], "trash").await.unwrap_err().kind, "folderChanged");
+    e.sync(id, Some("INBOX"), |_, _| {}).await.unwrap();
+    assert_eq!(uid(8).unwrap().1, u8);
 
     // письмо больше первой порции: в кэше нет тела, оно дочитывается
     let big = [raw_letter(500, ""), "строка\r\n".repeat(20_000).into_bytes()].concat();

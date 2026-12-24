@@ -43,35 +43,35 @@ defineExpose({ replyTo });
 
 <template>
   <div class="mail-panel mail-reader">
-    <div v-if="!accounts.length" class="mail-empty"><MailIcon name="mail" :size="22" /><b>{{ t.noAccounts }}</b><span>{{ t.noAccountsText }}</span><button class="btn btn-primary" @click="showWizard()">{{ t.addTitle }}</button></div>
+    <div v-if="!accounts.length" class="mail-empty"><MailIcon name="mail" :size="22" /><b>{{ t.noAccounts }}</b><span>{{ t.noAccountsText }}</span><button class="btn btn-primary" v-tooltip="t.addTitle" @click="showWizard()">{{ t.addTitle }}</button></div>
     <div v-else-if="!selectedThread" class="mail-empty"><MailIcon name="open" :size="22" /><b>{{ t.pickLetter }}</b><span>{{ t.pickLetterText }}</span></div>
     <template v-else>
       <div class="mail-reader-head">
         <div class="panel-title-bar">
-          <button class="toolbar-btn icon-only small mail-to-feed" :title="t.feed" :aria-label="t.feed" @click="selectedKey = null">
+          <button class="toolbar-btn icon-only small mail-to-feed" v-tooltip="t.feed" :aria-label="t.feed" @click="selectedKey = null">
             <MailIcon name="back" :size="16" />
           </button>
           <h1 class="mail-grow mail-ell" :title="letters[0].subject || t.noSubject">{{ letters[0].subject || t.noSubject }}</h1>
-          <button class="toolbar-btn icon-only small" :title="selectedThread.starred ? t.unstar : t.star" :aria-label="selectedThread.starred ? t.unstar : t.star" @click="toggleStar(selectedThread)"><MailIcon name="star" :class="{ 'mail-starred': selectedThread.starred }" :fill="selectedThread.starred" :size="16" /></button>
+          <button class="toolbar-btn icon-only small" v-tooltip="(selectedThread.starred ? t.unstar : t.star) + ' (S)'" :aria-label="selectedThread.starred ? t.unstar : t.star" @click="toggleStar(selectedThread)"><MailIcon name="star" :class="{ 'mail-starred': selectedThread.starred }" :fill="selectedThread.starred" :size="16" /></button>
         </div>
         <div class="mail-actions">
-          <button class="toolbar-btn" :title="`${t.reply} (R)`" @click="reply(replyTo, 'reply')"><MailIcon name="reply" />{{ t.reply }}</button>
-          <button class="toolbar-btn icon-only" :title="`${t.replyAll} (A)`" :aria-label="t.replyAll" @click="reply(replyTo, 'all')"><MailIcon name="replyAll" /></button>
-          <button class="toolbar-btn icon-only" :title="`${t.forward} (F)`" :aria-label="t.forward" @click="reply(replyTo, 'forward')"><MailIcon name="forward" /></button>
+          <button class="toolbar-btn" v-tooltip="`${t.reply} (R)`" @click="reply(replyTo, 'reply')"><MailIcon name="reply" />{{ t.reply }}</button>
+          <button class="toolbar-btn icon-only" v-tooltip="`${t.replyAll} (A)`" :aria-label="t.replyAll" @click="reply(replyTo, 'all')"><MailIcon name="replyAll" /></button>
+          <button class="toolbar-btn icon-only" v-tooltip="`${t.forward} (F)`" :aria-label="t.forward" @click="reply(replyTo, 'forward')"><MailIcon name="forward" /></button>
           <span class="mail-sep" />
-          <button v-if="['archive', 'trash'].includes(String(folder))" class="toolbar-btn" @click="moveThread(selectedThread, 'inbox', t.moved)"><MailIcon name="inbox" />{{ t.toInbox }}</button>
-          <button v-else-if="folder === 'spam'" class="toolbar-btn" @click="moveThread(selectedThread, 'inbox', t.moved)"><MailIcon name="inbox" />{{ t.notSpam }}</button>
-          <button v-else class="toolbar-btn icon-only" :title="`${t.toArchive} (E)`" :aria-label="t.toArchive" @click="archive(selectedThread)"><MailIcon name="archive" /></button>
-          <button v-if="folder === 'trash'" class="toolbar-btn" @click="emit('remove', selectedThread)"><MailIcon name="trash" />{{ t.deleteForever }}</button>
-          <button v-else class="toolbar-btn icon-only" :title="`${t.toTrash} (Del)`" :aria-label="t.toTrash" @click="trash(selectedThread)"><MailIcon name="trash" /></button>
-          <button class="toolbar-btn icon-only" :title="`${t.readUnread} (U)`" :aria-label="t.readUnread" @click="toggleUnread(selectedThread)"><MailIcon name="mail" /></button>
-          <button class="toolbar-btn icon-only" :title="t.move" :aria-label="t.move" @click="emit('moveMenu', $event, selectedThread)"><MailIcon name="custom" /></button>
+          <button v-if="['archive', 'trash'].includes(String(folder))" class="toolbar-btn" v-tooltip="t.toInbox" @click="moveThread(selectedThread, 'inbox')"><MailIcon name="inbox" />{{ t.toInbox }}</button>
+          <button v-else-if="folder === 'spam'" class="toolbar-btn" v-tooltip="t.toInbox" @click="moveThread(selectedThread, 'inbox')"><MailIcon name="inbox" />{{ t.notSpam }}</button>
+          <button v-else class="toolbar-btn icon-only" v-tooltip="`${t.toArchive} (E)`" :aria-label="t.toArchive" @click="archive(selectedThread)"><MailIcon name="archive" /></button>
+          <button v-if="folder === 'trash'" class="toolbar-btn" v-tooltip="t.deleteForever + ' (Del)'" @click="emit('remove', selectedThread)"><MailIcon name="trash" />{{ t.deleteForever }}</button>
+          <button v-else class="toolbar-btn icon-only" v-tooltip="`${t.trashHint} (Del)`" :aria-label="t.toTrash" @click="trash(selectedThread)"><MailIcon name="trash" /></button>
+          <button class="toolbar-btn icon-only" v-tooltip="`${selectedThread.unread ? t.markRead : t.markUnread} (U)`" :aria-label="selectedThread.unread ? t.markRead : t.markUnread" @click="toggleUnread(selectedThread)"><MailIcon name="mail" /></button>
+          <button class="toolbar-btn icon-only" v-tooltip="t.move" :aria-label="t.move" @click="emit('moveMenu', $event, selectedThread)"><MailIcon name="custom" /></button>
         </div>
       </div>
       <div ref="scroller" class="mail-scroll mail-letters">
         <MailLetter v-for="m in letters" :key="messageKey(m)" :letter="m" :open="opened.has(messageKey(m))" @toggle="toggle(m)" @menu="(e, x) => emit('letterMenu', e, x)" @patch="(x, i) => emit('patch', x, i)" />
         <div v-if="inline" class="mail-inline"><MailComposer :key="inline.id" :draft="inline" /></div>
-        <button v-else class="mail-reply-ph" @click="reply(replyTo, 'reply')"><MailIcon name="reply" /><span class="mail-ell">{{ t.reply }}<template v-if="replyTo && !isMine(replyTo)">: {{ replyTo.from.name || replyTo.from.email }}</template></span></button>
+        <button v-else class="mail-reply-ph" v-tooltip="t.reply + ' (R)'" @click="reply(replyTo, 'reply')"><MailIcon name="reply" /><span class="mail-ell">{{ t.reply }}<template v-if="replyTo && !isMine(replyTo)">: {{ replyTo.from.name || replyTo.from.email }}</template></span></button>
       </div>
     </template>
   </div>

@@ -72,16 +72,16 @@ const { prefs, accounts, settingsAccount, showWizard, laneColor, savingDays, set
       <div v-if="prefs.trusted.length" class="mail-dim">{{ labels.exceptions }}</div>
       <div v-for="(email, index) in prefs.trusted" :key="email" class="mail-line">
         <span class="mail-ell mail-grow" :title="email">{{ email }}</span>
-        <button class="btn btn-secondary small" @click="prefs.trusted.splice(index, 1)">{{ labels.revoke }}</button>
+        <button class="btn btn-secondary small" v-tooltip="labels.revoke + ' · ' + email" @click="prefs.trusted.splice(index, 1)">{{ labels.revoke }}</button>
       </div>
     </template>
     <template v-else-if="section === 'mail-accounts'">
-      <button v-for="a in accounts" :key="a.id" class="btn btn-secondary account" @click="settingsAccount = a.id">
+      <button v-for="a in accounts" :key="a.id" class="btn btn-secondary account" v-tooltip="t.accountSettingsTitle + ' · ' + a.email" @click="settingsAccount = a.id">
         <MailIcon name="mail" :style="{ color: laneColor(a.id) }" />
         <span class="mail-ell">{{ a.name }}</span><span v-if="a.email !== a.name" class="mail-dim mail-ell">{{ a.email }}</span>
         <MailIcon name="settings" />
       </button>
-      <button class="btn btn-secondary add" @click="showWizard()"><MailIcon name="plus" />{{ t.addAccount }}</button>
+      <button class="btn btn-secondary add" v-tooltip="t.addTitle" @click="showWizard()"><MailIcon name="plus" />{{ t.addAccount }}</button>
     </template>
   </div>
 </template>

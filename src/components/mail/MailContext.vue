@@ -26,12 +26,12 @@ const others = computed(() => {
 
 <template>
   <div class="mail-panel mail-context">
-    <div class="panel-title-bar"><span class="panel-title mail-grow">{{ t.context }}</span><button class="toolbar-btn icon-only small" :title="t.hideContext" :aria-label="t.hideContext" @click="prefs.context = false"><MailIcon name="right" /></button></div>
+    <div class="panel-title-bar"><span class="panel-title mail-grow">{{ t.context }}</span><button class="toolbar-btn icon-only small" v-tooltip="t.hideContext" :aria-label="t.hideContext" @click="prefs.context = false"><MailIcon name="right" /></button></div>
     <div v-if="!person" class="mail-empty"><span>{{ t.contextEmpty }}</span></div>
     <div v-else class="mail-scroll mail-context-body">
       <div class="mail-line mail-person"><MailAvatar :person="person" :size="28" /><div class="mail-item-main"><b class="mail-ell">{{ person.name || person.email }}</b><div v-if="person.name" class="mail-dim mail-ell" :title="person.email">{{ person.email }}</div></div></div>
       <h3>{{ t.otherLetters }}</h3>
-      <button v-for="x in others" :key="x.key" class="mail-row flush" @click="openMessage(x.last)"><span class="mail-dot" :style="{ background: laneColor(x.account) }" /><span class="mail-ell">{{ x.last.subject || t.noSubject }}</span><time class="mail-date">{{ shortDate(x.last.date, locale) }}</time></button>
+      <button v-for="x in others" :key="x.key" class="mail-row flush" v-tooltip="t.openLetter + ' · ' + (x.last.subject || t.noSubject)" @click="openMessage(x.last)"><span class="mail-dot" :style="{ background: laneColor(x.account) }" /><span class="mail-ell">{{ x.last.subject || t.noSubject }}</span><time class="mail-date">{{ shortDate(x.last.date, locale) }}</time></button>
       <div v-if="!others.length" class="mail-dim">{{ t.firstLetter }}</div>
     </div>
   </div>

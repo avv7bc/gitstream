@@ -68,6 +68,8 @@
 /* --- строка состояния --- */
 .mail-statusbar { flex-shrink: 0; gap: 14px; padding: 0 10px; overflow: hidden; white-space: nowrap; }
 .mail-keys { color: var(--statusbar-fg-muted); }
+.mail-undo { display: inline-flex; align-items: center; gap: 5px; height: 100%; padding: 0 6px; color: var(--statusbar-fg); font: inherit; }
+.mail-undo:is(:hover, :focus-visible) { background: var(--statusbar-hover); }
 .mail-progress { width: 90px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, currentColor 25%, transparent); } .mail-progress i { display: block; height: 100%; background: currentColor; }
 
 /* --- фильтры --- */

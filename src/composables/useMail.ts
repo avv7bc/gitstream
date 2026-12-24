@@ -17,7 +17,13 @@ const { i18n, locale } = useI18n();
 
 // --- состояние -------------------------------------------------------------
 const accounts = ref<MailAccountView[]>([]);
-const messages = shallowRef<MailMessage[]>([]);
+const cachedMessages = shallowRef<MailMessage[]>([]);
+// Во время MOVE/DELETE синхронизация может прислать обновление флагов
+// исходного письма. Обновляем кэш, но не возвращаем письмо в ленту.
+const removing = ref(new Set<string>());
+const messages = computed(() => removing.value.size
+  ? cachedMessages.value.filter(m => !removing.value.has(physicalKey(m)))
+  : cachedMessages.value);
 /** В списке источников выбрана почта. */
 const mailActive = ref(false);
 /** null — все учётки. */
@@ -128,7 +134,7 @@ const physicalKey = (m: MailMessage) => rowKey(m.account, m.folder, m.uid);
 
 function applyChanges(data: Changes, initial: boolean) {
   if (initial) {
-    messages.value = data.updates;
+    cachedMessages.value = data.updates;
     bodies.value.clear();
   } else if (data.updates.length || data.removed.length) {
     const keys = new Set(data.removed.map(k => rowKey(...k)));
@@ -137,8 +143,8 @@ function applyChanges(data: Changes, initial: boolean) {
       bodies.value.delete(key + "\ntrue");
       bodies.value.delete(key + "\nfalse");
     }
-    const next = messages.value.filter(m => !keys.has(physicalKey(m)));
-    messages.value = next.concat(data.updates).sort((a, b) => b.date - a.date || b.uid - a.uid);
+    const next = cachedMessages.value.filter(m => !keys.has(physicalKey(m)));
+    cachedMessages.value = next.concat(data.updates).sort((a, b) => b.date - a.date || b.uid - a.uid);
   }
   for (const [id, time] of Object.entries(data.synced)) {
     const a = accountOf(id);
@@ -424,7 +430,7 @@ function byFolder(list: MailMessage[]) {
 /** Сразу меняет показанное; сервер догоняет. */
 function patch(list: MailMessage[], change: Partial<MailMessage>) {
   const set = new Set(list);
-  messages.value = messages.value.map((m) => (set.has(m) ? { ...m, ...change } : m));
+  cachedMessages.value = cachedMessages.value.map((m) => (set.has(m) ? { ...m, ...change } : m));
 }
 
 async function setFlags(list: MailMessage[], change: { unread?: boolean; starred?: boolean }) {
@@ -458,49 +464,79 @@ function selectNeighbour(t: MailThread) {
   else selectedKey.value = null;
 }
 
-/** target — роль или путь папки. */
-async function moveThread(t: MailThread, target: string, title: string) {
-  const list = t.scope.filter((m) => m.role !== target && m.folder !== target);
-  if (!list.length) return;
+interface UndoMove {
+  subject: string;
+  from: string;
+  copies: MailMessage[];
+}
+// За время подтверждения или отмены сервер мог пересоздать папку
+// и выдать прежний UID другому письму.
+function copiesPresent(copies: MailMessage[]) {
+  return copies.every(copy => messages.value.some(m =>
+    m.account === copy.account && m.folder === copy.folder && m.uid === copy.uid && m.message_id === copy.message_id));
+}
+const recentMoves = shallowRef<UndoMove[]>([]);
+const lastMove = computed(() => recentMoves.value.find(move =>
+  (!accountFilter.value || accountFilter.value.has(move.copies[0].account)) && copiesPresent(move.copies),
+));
+
+function rememberMove(move: UndoMove) {
+  recentMoves.value = [move, ...recentMoves.value];
+  setTimeout(() => { recentMoves.value = recentMoves.value.filter(x => x !== move); }, 7000);
+}
+async function undoMove() {
+  const move = lastMove.value;
+  if (!move) return;
+  recentMoves.value = recentMoves.value.filter(x => x !== move);
+  try {
+    for (const g of byFolder(move.copies)) await invoke("mail_move", { ...g, target: move.from });
+  } catch (e) {
+    fail(i18n.value.mail.failed.move, e);
+  }
+  await reload();
+}
+
+/** target — роль или путь папки, null — подтверждённое удаление из корзины. */
+async function removeFromFolder(t: MailThread, target: string | null) {
+  const list = t.scope.filter(m => m.role !== target && m.folder !== target);
+  if (!list.length || list.some(m => removing.value.has(physicalKey(m)))) return;
+  if (target === null && (folder.value !== "trash" || list.some(m => m.role !== "trash"))) return;
+  const labels = i18n.value.mail;
+  const errorTitle = target === null ? labels.failed.delete : labels.failed.move;
+  if (!copiesPresent(list)) {
+    showMailToast({ title: errorTitle, text: labels.errors.folderChanged, kind: "error" });
+    return;
+  }
   selectNeighbour(t);
-  const gone = new Set(list);
-  messages.value = messages.value.filter((m) => !gone.has(m));
-  const moved: { account: string; from: string; to: string; keys: Set<string> }[] = [];
+  for (const m of list) removing.value.add(physicalKey(m));
   try {
     for (const g of byFolder(list)) {
+      if (target === null) {
+        await invoke("mail_delete", g);
+        await reload();
+        continue;
+      }
+      // Отменять можно только новые копии: в корзине уже может быть
+      // другое письмо с таким же Message-ID.
+      const ids = new Set(list.filter(m => m.account === g.account && m.folder === g.folder && m.message_id).map(m => m.message_id));
+      const matches = (m: MailMessage) => m.account === g.account && ids.has(m.message_id);
+      const before = new Set(cachedMessages.value.filter(matches).map(physicalKey));
       const to = await invoke<string>("mail_move", { ...g, target });
-      moved.push({ account: g.account, from: g.folder, to, keys: new Set(list.filter((m) => m.folder === g.folder && m.message_id).map(messageKey)) });
+      await reload();
+      const copies = messages.value.filter(m => m.folder === to && matches(m) && !before.has(physicalKey(m)));
+      if (copies.length === g.uids.length) rememberMove({ subject: t.last.subject, from: g.folder, copies });
     }
-    await reload();
-    showMailToast({ title, text: t.last.subject, timeout: 7000, action: { label: i18n.value.mail.undo, run: () => void undoMove(moved) } });
   } catch (e) {
-    fail(i18n.value.mail.failed.move, e);
+    fail(errorTitle, e);
     await reload(false, list);
+  } finally {
+    for (const m of list) removing.value.delete(physicalKey(m));
   }
 }
-async function undoMove(moved: { account: string; from: string; to: string; keys: Set<string> }[]) {
-  try {
-    for (const g of moved) {
-      const uids = messages.value.filter((m) => m.account === g.account && m.folder === g.to && g.keys.has(messageKey(m))).map((m) => m.uid);
-      if (uids.length) await invoke("mail_move", { account: g.account, folder: g.to, uids, target: g.from });
-    }
-  } catch (e) {
-    fail(i18n.value.mail.failed.move, e);
-  }
-  await reload();
-}
-const archive = (t: MailThread) => moveThread(t, "archive", i18n.value.mail.archived);
-const trash = (t: MailThread) => moveThread(t, "trash", i18n.value.mail.trashed);
-async function deleteForever(t: MailThread) {
-  const list = t.scope;
-  selectNeighbour(t);
-  try {
-    for (const g of byFolder(list)) await invoke("mail_delete", g);
-  } catch (e) {
-    fail(i18n.value.mail.failed.move, e);
-  }
-  await reload();
-}
+const moveThread = (t: MailThread, target: string) => removeFromFolder(t, target);
+const archive = (t: MailThread) => moveThread(t, "archive");
+const trash = (t: MailThread) => moveThread(t, "trash");
+const deleteForever = (t: MailThread) => removeFromFolder(t, null);
 
 async function markAllRead(id: string) {
   await setFlags(messages.value.filter((m) => m.account === id && m.role === "inbox" && m.unread), { unread: false });
@@ -674,7 +710,7 @@ export function useMail() {
     myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose,
     selectedAccounts, syncingSelection, syncSelection,
     accountOf, isMine, laneColor, folderLabel, foldersFor, start, reload, sync, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
-    loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, markAllRead,
+    loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, lastMove, undoMove, markAllRead,
     addAccount, savingDays, setDefaultDays, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, fail,
   };
 }
