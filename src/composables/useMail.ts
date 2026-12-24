@@ -229,12 +229,16 @@ type SyncKind = "manual" | "startup" | "scheduled" | "full" | "idle";
 const queues = new Map<string, Promise<void>>();
 const pending = new Map<string, Promise<void>>();
 const lastCheck = new Map<string, number>();
+// Для переключения источника учитываем и неудачные попытки. null — проверка ещё идёт.
+const lastInboxCheck = new Map<string, number | null>();
+const inboxOf = (account: MailAccountView) => account.folders?.find(f => f.role === "inbox");
 
 function activePaths(id: string) {
   return mailActive.value ? foldersFor(folder.value).filter(x => x.account === id).map(x => x.path) : [];
 }
 async function runSync(id: string, path: string | undefined, kind: SyncKind) {
-  if (!accountOf(id)) return;
+  const account = accountOf(id);
+  if (!account) return;
   const p = prefs.value;
   const schedule = scheduleFor(p, id);
   if (kind === "idle" && !watching.has(id)) return;
@@ -245,11 +249,13 @@ async function runSync(id: string, path: string | undefined, kind: SyncKind) {
     full: kind === "full", startup: kind === "startup", scheduled: kind === "scheduled", fullHours: p.fullHours,
     offline: p.offline, attachments: p.attachments,
   };
+  const inbox = inboxOf(account);
+  const checksInbox = !path || path === inbox?.path;
+  if (checksInbox) lastInboxCheck.set(id, null);
   syncing.value.set(id, { done: 0, total: 0 });
   try {
     const fresh = await invoke<MailMessage[]>("mail_sync", { account: id, folder: path ?? null, options });
     if (kind !== "scheduled") {
-      const inbox = accountOf(id)?.folders?.find(f => f.role === "inbox");
       const paths = path ? [path] : inbox ? [...active, inbox.path] : active;
       for (const f of paths) lastCheck.set(rowKey(id, f, 0), Date.now());
     }
@@ -265,6 +271,7 @@ async function runSync(id: string, path: string | undefined, kind: SyncKind) {
     syncErrors.value.set(id, mailError(e));
     await reload();
   } finally {
+    if (checksInbox) lastInboxCheck.set(id, Date.now());
     syncing.value.delete(id);
   }
 }
@@ -422,8 +429,16 @@ function openAccount(id: string | null) {
 function selectMailSource(id: string | null) {
   const filter = accountFilter.value;
   const same = id === null ? filter === null : filter?.size === 1 && filter.has(id);
+  if (same && mailActive.value) return;
   if (same) mailActive.value = true;
   else openAccount(id);
+
+  for (const account of selectedAccounts.value) {
+    if (!scheduleFor(prefs.value, account.id).minutes) continue;
+    const last = lastInboxCheck.get(account.id);
+    if (last === null || (last !== undefined && Date.now() - last < 5_000)) continue;
+    void sync(account.id, inboxOf(account)?.path);
+  }
 }
 function toggleAccount(id: string) {
   const s = new Set(accountFilter.value ?? []);
@@ -796,6 +811,7 @@ async function removeAccount(id: string) {
     return;
   }
   syncErrors.value.delete(id);
+  lastInboxCheck.delete(id);
   tools.value.rules = tools.value.rules.filter(r => r.account !== id);
   tools.value.reminders = tools.value.reminders.filter(r => r.account !== id);
   tools.value.smart = tools.value.smart.filter(v => !v.accounts?.includes(id) && (typeof v.folder === "string" || v.folder.account !== id));
