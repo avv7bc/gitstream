@@ -103,6 +103,18 @@
 :root[data-skin="graphite"] .repos-panel .chevron:hover {
   color: var(--text-primary);
 }
+:root[data-skin="graphite"] .repos-panel .folder-icon {
+  color: var(--text-secondary);
+}
+:root[data-skin="graphite"] .repos-panel .repo-icon {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .repos-panel .repo-icon.changes {
+  color: var(--text-muted);
+}
+:root[data-skin="graphite"] .repos-panel .tree-node.active .repo-icon {
+  color: var(--accent);
+}
 
 /* --- ветка репозитория: моно, приглушённо --- */
 :root[data-skin="graphite"] .repos-panel .repo-branch {

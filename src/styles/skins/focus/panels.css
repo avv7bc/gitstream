@@ -160,13 +160,16 @@
 :root[data-skin="focus"] .repos-panel .source-node.selected .node-name {
   color: var(--text-primary);
 }
-/* Открытый репозиторий — полужирное имя, без полосы */
+/* Открытый репозиторий — акцентная иконка и полужирное имя, без полосы */
 :root[data-skin="focus"] .repos-panel .tree-node.active {
   box-shadow: none;
 }
 :root[data-skin="focus"] .repos-panel .tree-node.active .node-name {
   color: var(--text-primary);
   font-weight: 600;
+}
+:root[data-skin="focus"] .repos-panel .tree-node.active .repo-icon {
+  color: var(--fx-accent-hi);
 }
 :root[data-skin="focus"] .repos-panel .folder-node .node-name {
   color: var(--text-muted);
@@ -179,6 +182,13 @@
 :root[data-skin="focus"] .repos-panel .chevron {
   color: var(--text-muted);
   transition: transform 0.15s var(--fx-ease);
+}
+:root[data-skin="focus"] .repos-panel .folder-icon,
+:root[data-skin="focus"] .repos-panel .repo-icon {
+  color: var(--text-muted);
+}
+:root[data-skin="focus"] .repos-panel .repo-icon.changes {
+  color: var(--fx-mod);
 }
 :root[data-skin="focus"] .repos-panel .repo-branch {
   font: 11px var(--font-mono);
