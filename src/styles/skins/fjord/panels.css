@@ -78,6 +78,18 @@
   font-size: 12px;
   font-weight: 650;
 }
+:root[data-skin="fjord"] .repos-panel .folder-icon {
+  color: var(--blue);
+}
+:root[data-skin="fjord"] .repos-panel .repo-icon {
+  color: var(--text-muted);
+}
+:root[data-skin="fjord"] .repos-panel .tree-node.active .repo-icon {
+  color: var(--accent);
+}
+:root[data-skin="fjord"] .repos-panel .repo-icon.changes {
+  color: var(--yellow);
+}
 :root[data-skin="fjord"] .repos-panel .chevron {
   color: var(--text-muted);
 }
