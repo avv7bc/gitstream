@@ -414,7 +414,7 @@ function openAccount(id: string | null) {
 function selectMailSource(id: string | null) {
   const filter = accountFilter.value;
   const same = id === null ? filter === null : filter?.size === 1 && filter.has(id);
-  if (!mailActive.value && same) mailActive.value = true;
+  if (same) mailActive.value = true;
   else openAccount(id);
 }
 function toggleAccount(id: string) {

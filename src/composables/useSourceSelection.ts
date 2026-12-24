@@ -1,4 +1,4 @@
-import { computed, ref } from "vue";
+import { ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "./useI18n";
 import { useMail } from "./useMail";
@@ -12,15 +12,10 @@ interface RepoNode {
 }
 
 export function useSourceSelection(repositories: () => RepoNode[]) {
-  const { openRepo, cancelPendingOpen } = useRepo();
+  const { repoPath, openRepo, cancelPendingOpen } = useRepo();
   const { mailActive, selectMailSource } = useMail();
   const { i18n } = useI18n();
-  // Выделение общее, но команды дерева Git получают только id репозитория или папки.
-  const selectedRow = ref<string | { mail: string | null }>("");
-  const selectedId = computed({
-    get: () => typeof selectedRow.value === "string" ? selectedRow.value : "",
-    set: (id: string) => { selectedRow.value = id; },
-  });
+  const selectedId = ref("");
   const unavailable = ref(new Set<string>());
   let errorToast: number | undefined;
 
@@ -30,16 +25,6 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
   }
 
   function selectMail(id: string | null) {
-    selectedRow.value = { mail: id };
-  }
-
-  function isMailSelected(id: string | null, active: boolean | undefined) {
-    const row = selectedRow.value;
-    if (row === "") return !!active;
-    return typeof row !== "string" && row.mail === id;
-  }
-
-  function openMail(id: string | null) {
     cancelPendingOpen();
     clearError();
     selectedId.value = "";
@@ -66,7 +51,13 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
   }
 
   function selectRepo(node: RepoNode) {
-    selectedId.value = node.id;
+    if (!mailActive.value && repoPath.value === node.path && !unavailable.value.has(node.path)) {
+      cancelPendingOpen();
+      clearError();
+      selectedId.value = node.id;
+      return;
+    }
+    return openRepoPath(node.path, node);
   }
 
   async function openRepoPath(path: string, node = repositories().find(r => r.path === path)) {
@@ -105,5 +96,5 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     }
   }
 
-  return { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, isMailSelected, openMail };
+  return { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail };
 }

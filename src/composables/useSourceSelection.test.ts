@@ -29,22 +29,19 @@ async function setup() {
   const sources = (await import("./useSourceSelection")).useSourceSelection(() => nodes);
   invoke.mockResolvedValueOnce(info("/current"));
   await repo.openRepo("/current");
-  sources.openMail("work");
+  sources.selectMail("work");
   mail.query.value = "release";
   return { repo, mail, node, sources, toasts };
 }
 
 it("keeps mail selected and shows the path when the repository has disappeared", async () => {
   const { repo, mail, node, sources, toasts } = await setup();
-  sources.selectRepo(node);
-  expect(sources.selectedId.value).toBe(node.id);
-  expect(toasts.value).toHaveLength(0);
   invoke.mockRejectedValueOnce("No such file or directory");
-  await sources.openRepoPath(node.path);
+  await sources.selectRepo(node);
   expect(mail.mailActive.value).toBe(true);
   expect(mail.query.value).toBe("release");
   expect(sources.selectedId.value).toBe("");
-  expect(sources.isMailSelected("work", true)).toBe(true);
+  expect(mail.accountFilter.value).toEqual(new Set(["work"]));
   expect(repo.repoPath.value).toBe("/current");
   expect(sources.unavailable.value.has(node.path)).toBe(true);
   expect(toasts.value).toHaveLength(1);
@@ -74,9 +71,8 @@ it("ignores a slow repository check if the user picks a mailbox again", async ()
   const { repo, mail, node, sources } = await setup();
   let resolve!: (value: RepoInfo) => void;
   invoke.mockReturnValueOnce(new Promise<RepoInfo>(r => { resolve = r; }));
-  const pending = sources.openRepoPath(node.path);
-  expect(sources.selectedId.value).toBe("");
-  sources.openMail("personal");
+  const pending = sources.selectRepo(node);
+  sources.selectMail("personal");
   resolve(info("/wiki"));
   await pending;
   expect(repo.repoPath.value).toBe("/current");
@@ -151,59 +147,47 @@ it("keeps mail open when a link in a message points to a missing repository", as
   expect(toasts.value[0].action).toBeUndefined();
 });
 
-it.each(["/wiki", "/current"])("only highlights %s on a single click from mail", async (path) => {
-  const { repo, mail, node, sources, toasts } = await setup();
+it.each(["/wiki", "/current"])("opens %s from mail with one click", async path => {
+  const { repo, mail, node, sources } = await setup();
   node.path = path;
   invoke.mockResolvedValue(info(path));
   await sources.selectRepo(node);
-  expect(sources.selectedId.value).toBe(node.id);
-  expect(invoke).toHaveBeenCalledTimes(1); // only the initial repository
-  expect(repo.repoPath.value).toBe("/current");
-  expect(mail.mailActive.value).toBe(true);
-  expect(mail.query.value).toBe("release");
-  expect(toasts.value).toHaveLength(0);
-
-  await sources.openRepoPath(path);
   expect(mail.mailActive.value).toBe(false);
   expect(repo.repoPath.value).toBe(path);
+  expect(sources.selectedId.value).toBe(node.id);
   expect(invoke).toHaveBeenCalledTimes(2);
 });
 
-it("keeps the single-click selection and double-click opening convention in Git", async () => {
+it("switches repositories with one click and keeps the open view on a repeat click", async () => {
   const { repo, node, sources } = await setup();
   invoke.mockResolvedValueOnce(info("/other"));
   await sources.openRepoPath("/other");
-  sources.selectRepo(node);
-  expect(sources.selectedId.value).toBe(node.id);
-  expect(repo.repoPath.value).toBe("/other");
   invoke.mockResolvedValueOnce(info("/wiki"));
-  await sources.openRepoPath(node.path);
+  const opened = vi.fn();
+  repo.onRepoOpened(opened);
+  await sources.selectRepo(node);
   expect(repo.repoPath.value).toBe(node.path);
+  expect(sources.selectedId.value).toBe(node.id);
+  await sources.selectRepo(node);
+  expect(opened).toHaveBeenCalledOnce();
 });
 
-it.each([null, "personal"])("only highlights the mail row %s on a single click in Git", async id => {
+it.each([null, "personal"])("opens the mail row %s on a single click from Git", async id => {
   const { repo, mail, node, sources } = await setup();
   invoke.mockResolvedValueOnce(info(node.path));
   await sources.openRepoPath(node.path);
   sources.selectMail(id);
-  expect(mail.mailActive.value).toBe(false);
-  expect(repo.repoPath.value).toBe(node.path);
-  expect(mail.query.value).toBe("release");
-  expect(sources.selectedId.value).toBe("");
-  expect(sources.isMailSelected(id, false)).toBe(true);
-  sources.openMail(id);
   expect(mail.mailActive.value).toBe(true);
+  expect(repo.repoPath.value).toBe(node.path);
+  expect(sources.selectedId.value).toBe("");
   expect(mail.accountFilter.value).toEqual(id ? new Set([id]) : null);
 });
 
-it("keeps the current mailbox and search until another mailbox is opened", async () => {
+it("keeps the active mailbox search on a repeat click and clears it on a switch", async () => {
   const { sources, mail } = await setup();
-  sources.selectMail("personal");
-  expect(sources.isMailSelected("personal", false)).toBe(true);
-  expect(sources.isMailSelected("work", true)).toBe(false);
-  expect(mail.accountFilter.value).toEqual(new Set(["work"]));
+  sources.selectMail("work");
   expect(mail.query.value).toBe("release");
-  sources.openMail("personal");
+  sources.selectMail("personal");
   expect(mail.accountFilter.value).toEqual(new Set(["personal"]));
   expect(mail.query.value).toBe("");
 });
@@ -218,7 +202,7 @@ it("ignores an old panel error after the user has returned to mail", async () =>
   invoke.mockResolvedValueOnce(info("/wiki"));
   const pending = sources.openRepoPath(node.path);
   await ready;
-  sources.openMail("personal");
+  sources.selectMail("personal");
   fail(new Error("Cannot load history"));
   await pending;
   expect(mail.mailActive.value).toBe(true);

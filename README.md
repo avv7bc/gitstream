@@ -77,14 +77,14 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 ### Repository manager
 - Organize repositories and mailboxes into folders in **Sources**. Files on disk stay in place.
 - Drag folders, repositories and mailboxes into your preferred order. Drop on a folder to nest items or below the list to move them to the top level. The order survives restarts and renaming.
-- Double-click to switch repository
+- Click a repository to switch to it
 - **Open / init** — add an existing repository or initialize a new one in an empty/non-Git folder (`git init`)
 - **Clone** — clone a remote repository by URL into a chosen directory, with live progress
 - Use the context menu to add or clone a repository, add a mail account or create a folder.
 
 ### Mail
 - Choose **+ → Add Mail Account** in **Sources**, or right-click a folder and choose **Add Mail Account**. Use Google sign-in or an app password for Gmail, choose an iCloud, Yandex, Mail.ru or Fastmail preset, or enter your IMAP/SMTP settings.
-- Double-click a mailbox in **Sources** to open it. Drag it between folders or reorder it alongside repositories. The toolbar selector switches between individual mailboxes and **All inboxes**. Double-click a repository to return to Git.
+- Click a mailbox in **Sources** to open it. Drag it between folders or reorder it alongside repositories. The toolbar selector switches between individual mailboxes and **All inboxes**. Click a repository to return to Git.
 - **Settings → Mail** controls automatic checking, notifications, reading delay, conversation grouping, message format, list density and remote images. The default check interval is five minutes. Each mailbox can override the interval, startup and background checks, and sync period. Turning off automatic checking globally pauses scheduled mailbox checks. **Get Mail** remains available.
 - **Get Mail** or **Alt+PageDown** checks the selected inboxes and the open folder for changes. Right-click a folder to refresh it, change its background schedule or run **Resync folder**. Sent and Drafts are checked every 30 and 15 minutes respectively and after sending or saving. Other folders are checked on open unless background checks are enabled. Open folders are checked every five minutes or sooner if configured.
 - GitStream keeps a local SQLite cache and syncs changes using IMAP UIDs, CONDSTORE and QRESYNC when available. It refreshes the folder list hourly and checks each active folder in full every 24 hours by default. Servers without CONDSTORE get a separate flag check every 30 minutes. Enable **IMAP IDLE** for immediate inbox updates. Scheduled checks continue during disconnects.
@@ -256,7 +256,7 @@ Installers are written under `src-tauri/target/release/bundle/`.
 
 1. Open the app — you'll see an empty repository manager on the left
 2. Right-click in the `Repositories` panel → `Add Repository` → select a local Git repository path
-3. Double-click a repository to switch to it
+3. Click a repository to switch to it
 
 ### Useful commands
 

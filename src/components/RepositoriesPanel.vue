@@ -51,7 +51,7 @@ const { repoPath, repoInfo, openRepo, closeRepo } = useRepo();
 
 const tree = ref<TreeNode[]>(loadTree());
 
-const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, isMailSelected, openMail: openMailbox } =
+const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail } =
   useSourceSelection(() => findAllRepos(tree.value));
 const { mailActive, accounts, accountsReady, accountOf, accountFilter, unreadBy, showWizard, newMailbox, settingsAccount,
   syncing, syncErrors, loadError, laneColor, updateAccount, removeAccount, fail } = useMail();
@@ -166,9 +166,7 @@ function toggleFolder(node: FolderNode) {
   node.expanded = !node.expanded;
 }
 
-// Активный (открытый) репозиторий подсвечивается всегда, независимо от
-// selectedId: клик по другому узлу лишь выделяет его, но не должен скрывать,
-// какой репозиторий сейчас открыт.
+// При выборе папки оставляем подсветку открытого репозитория.
 function isActiveRepo(node: TreeNode): boolean {
   return !mailActive.value && node.type === "repo" && !!repoPath.value && node.path === repoPath.value;
 }
@@ -684,14 +682,13 @@ defineExpose({
           @dragover="onDragOver($event, node)"
           @dragleave="onDragLeave($event, node)"
           @drop.stop="onDrop($event, node)"
-          @click="selectRepo(node)"
-          @dblclick="openRepoPath(node.path)"
+          @click="$event.detail <= 1 && selectRepo(node)"
           role="button"
           tabindex="0"
           :aria-current="isActiveRepo(node)"
           :title="unavailable.has(node.path) ? i18n.repos.unavailable + ' — ' + node.path : node.path"
-          @keydown.enter.prevent="openRepoPath(node.path)"
-          @keydown.space.prevent="openRepoPath(node.path)"
+          @keydown.enter.prevent="selectRepo(node)"
+          @keydown.space.prevent="selectRepo(node)"
           @contextmenu.stop="onContextMenu($event, node)"
         >
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
@@ -736,14 +733,14 @@ defineExpose({
         </div>
 
         <div v-else class="tree-node mail-source source-node"
-          :class="{ indented: depth > 0, selected: isMailSelected(node.account, activeAccount === node.account),
+          :class="{ indented: depth > 0, selected: !selectedId && activeAccount === node.account,
             active: activeAccount === node.account, dragging: draggedId === node.id, ...dropClass(node) }"
           draggable="true" role="button" tabindex="0"
           v-tooltip="accountOf(node.account)?.email" :aria-current="activeAccount === node.account"
           @dragstart="onDragStart($event, node)" @dragend="onDragEnd"
           @dragover="onDragOver($event, node)" @dragleave="onDragLeave($event, node)" @drop.stop="onDrop($event, node)"
-          @click="selectMail(node.account)" @dblclick="openMailbox(node.account)"
-          @keydown.enter.prevent="openMailbox(node.account)" @keydown.space.prevent="openMailbox(node.account)"
+          @click="selectMail(node.account)"
+          @keydown.enter.prevent="selectMail(node.account)" @keydown.space.prevent="selectMail(node.account)"
           @contextmenu.stop="onContextMenu($event, node)">
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
           <MailIcon name="mail" :size="14" :style="{ color: laneColor(node.account) }" />
