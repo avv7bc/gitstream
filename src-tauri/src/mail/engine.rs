@@ -210,19 +210,23 @@ impl Engine {
         Ok(c)
     }
 
-    async fn select(&self, account: &str, c: &mut Conn, folder: &str) -> Res<()> {
+    /// Возвращает число писем в папке.
+    async fn select(&self, account: &str, c: &mut Conn, folder: &str) -> Res<u32> {
         c.selected = None;
         let mb = wire::select(&mut c.session, folder, false).await?;
         c.selected = Some(folder.into());
         if let Some(v) = mb.uid_validity {
             lock(&self.store).check_validity(account, folder, v)?;
         }
-        Ok(())
+        Ok(mb.exists)
     }
 
     /// Папка уже выбрана — повторный SELECT не нужен (для пометок и чтения).
     async fn ensure_selected(&self, account: &str, c: &mut Conn, folder: &str) -> Res<()> {
-        if c.selected.as_deref() == Some(folder) { Ok(()) } else { self.select(account, c, folder).await }
+        if c.selected.as_deref() != Some(folder) {
+            self.select(account, c, folder).await?;
+        }
+        Ok(())
     }
 
     pub fn set_watcher(&self, id: &str, task: Option<tokio::task::JoinHandle<()>>) {
@@ -459,10 +463,22 @@ impl Engine {
             expunge(c, &set).await?;
         }
         // У письма в новой папке другой номер — находим его, чтобы не терять из ленты.
-        self.select(&a.id, c, &dest).await?;
+        let exists = self.select(&a.id, c, &dest).await?;
+        // Новые копии — последние в папке: узнаём номера одним запросом, а не поиском каждого письма.
+        let mut moved: HashMap<String, u32> = HashMap::new();
+        if messages.len() > 1 && exists > 0 {
+            let first = exists.saturating_sub(messages.len() as u32 - 1).max(1);
+            for i in wire::message_ids(&mut c.session, first).await? {
+                let id = i.body.map(|b| parse::meta(&b).message_id).unwrap_or_default();
+                let uid = moved.entry(id).or_default();
+                *uid = i.uid.max(*uid);
+            }
+        }
         for Message { uid, message_id: mid, .. } in messages {
             let new = if mid.is_empty() || mid.contains(['"', '\\', '\r', '\n']) {
                 None
+            } else if let Some(uid) = moved.get(&mid) {
+                Some(*uid)
             } else {
                 wire::search(&mut c.session, &format!("HEADER Message-ID \"{mid}\"")).await?.into_iter().max()
             };

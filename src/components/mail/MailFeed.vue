@@ -6,7 +6,7 @@ import { dateGroup, shortDate, type MailThread } from "@/utils/mailThreads";
 import MailAvatar from "./MailAvatar.vue";
 import MailIcon from "./MailIcon.vue";
 
-const emit = defineEmits<{ menu: [e: MouseEvent, t: MailThread]; remove: [] }>();
+const emit = defineEmits<{ menu: [e: MouseEvent, t: MailThread]; remove: []; selectAll: [] }>();
 const { settingsAccount, accounts, threads, selectedThread, folder, smart, query, accountFilter, syncing, syncErrors, prefs, hasFilters, isMine, accountOf, laneColor, folderLabel,
   openThread, toggleAccount, toggleSmart, toggleStar, toggleUnread, archive, trash, clearSearch, sync, searching, searchError, showTools, checked, selectRow,
   checkedThreads, clearSelection, moveSelection, setFlags } = useMail();
@@ -62,6 +62,7 @@ function choose(e: MouseEvent, x: MailThread) {
   if (e.shiftKey || e.ctrlKey || e.metaKey) selectRow(x, e.shiftKey, e.ctrlKey || e.metaKey);
   else openThread(x);
 }
+const allChecked = computed(() => !!threads.value.length && checkedThreads.value.length === threads.value.length);
 function trashHint(x: MailThread) {
   return t.value.work.groupTrash.replace("{n}", String(x.scope.length));
 }
@@ -82,6 +83,10 @@ defineExpose({
     </div>
     <div class="mail-feed-tools">
       <div class="mail-line">
+      <button class="toolbar-btn icon-only small" role="checkbox" :disabled="!threads.length" :aria-checked="allChecked ? 'true' : checkedThreads.length ? 'mixed' : 'false'"
+        v-tooltip="allChecked ? t.work.clear + ' (Esc)' : t.work.selectAll + ' (Ctrl+A)'" :aria-label="t.work.selectAll" aria-keyshortcuts="Control+A" @click="allChecked ? clearSelection() : emit('selectAll')">
+        <span class="mail-cb" :class="{ on: checkedThreads.length }"><MailIcon v-if="allChecked" name="check" :size="10" /><template v-else-if="checkedThreads.length">–</template></span>
+      </button>
       <label class="mail-search mail-grow">
         <MailIcon name="search" /><input ref="searchEl" v-tooltip="t.work.searchHelp" v-model="query" class="mail-search-input" :placeholder="t.search" :aria-label="t.search" spellcheck="false" @keydown.esc.stop="query = ''; searchEl?.blur()">
         <button v-if="query" class="toolbar-btn icon-only small" v-tooltip="t.clearSearch" :aria-label="t.clearSearch" @click="query = ''"><MailIcon name="x" :size="11" /></button>

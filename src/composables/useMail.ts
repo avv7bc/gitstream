@@ -125,6 +125,10 @@ function selectRow(t: MailThread, range = false, additive = false) {
     anchor = t.key;
   }
 }
+function selectAll() {
+  selectionVersion++;
+  checked.value = new Set(threads.value.map(t => t.key));
+}
 const unreadBy = computed(() => {
   const n = new Map<string, number>();
   for (const m of messages.value) if (m.unread && m.role === "inbox") n.set(m.account, (n.get(m.account) ?? 0) + 1);
@@ -496,15 +500,27 @@ async function loadBody(m: MailMessage, images = false): Promise<MailBody> {
   return b;
 }
 
+// Номера писем уходят одной строкой команды IMAP, а её длину серверы ограничивают.
+const BATCH = 500;
 function byFolder(list: MailMessage[]) {
-  const g = new Map<string, { account: string; folder: string; uids: number[] }>();
+  type Group = { account: string; folder: string; uids: number[] };
+  const last = new Map<string, Group>();
+  const groups: Group[] = [];
   for (const m of list) {
     const k = `${m.account}\n${m.folder}`;
-    const e = g.get(k) ?? { account: m.account, folder: m.folder, uids: [] };
-    e.uids.push(m.uid);
-    g.set(k, e);
+    let g = last.get(k);
+    if (!g || g.uids.length === BATCH) {
+      g = { account: m.account, folder: m.folder, uids: [] };
+      last.set(k, g);
+      groups.push(g);
+    }
+    g.uids.push(m.uid);
   }
-  return [...g.values()];
+  return groups;
+}
+function lettersOf(g: { account: string; folder: string; uids: number[] }, list: MailMessage[]) {
+  const uids = new Set(g.uids);
+  return list.filter(m => m.account === g.account && m.folder === g.folder && uids.has(m.uid));
 }
 /** Сразу меняет показанное; сервер догоняет. */
 function patch(list: MailMessage[], change: Partial<MailMessage>) {
@@ -551,10 +567,11 @@ interface UndoMove {
 }
 // За время подтверждения или отмены сервер мог пересоздать папку
 // и выдать прежний UID другому письму.
-function copiesPresent(copies: MailMessage[]) {
-  return copies.every(copy => messages.value.some(m =>
-    m.account === copy.account && m.folder === copy.folder && m.uid === copy.uid && m.message_id === copy.message_id));
+function presentOf(copies: MailMessage[]) {
+  const ids = new Map(messages.value.map(m => [physicalKey(m), m.message_id]));
+  return copies.filter(copy => ids.get(physicalKey(copy)) === copy.message_id);
 }
+const copiesPresent = (copies: MailMessage[]) => presentOf(copies).length === copies.length;
 const recentMoves = shallowRef<UndoMove[]>([]);
 const lastMove = computed(() => recentMoves.value.find(move =>
   (!accountFilter.value || move.copies.every(m => accountFilter.value!.has(m.account))) && copiesPresent(move.copies),
@@ -578,11 +595,12 @@ async function undoMove() {
   await reload();
 }
 
-/** target — роль или путь папки, null — подтверждённое удаление из корзины. */
-async function removeFromFolder(t: MailThread, target: string | null, items = t.scope, batch = false) {
+/** target — роль или путь папки, null — подтверждённое удаление из корзины.
+ *  t — переписка, из которой берутся письма; null — групповая операция. */
+async function removeFromFolder(t: MailThread | null, target: string | null, items = t?.scope ?? []) {
   const list = items.filter(m => m.role !== target && m.folder !== target);
   if (!list.length || list.some(m => removing.value.has(physicalKey(m)))) return;
-  if (target === null && (folder.value !== "trash" || list.some(m => m.role !== "trash"))) return;
+  if (target === null && list.some(m => m.role !== "trash")) return;
   const labels = i18n.value.mail;
   if (list.some(isQueuedDraft)) {
     status(labels.work.pendingDraft);
@@ -594,7 +612,7 @@ async function removeFromFolder(t: MailThread, target: string | null, items = t.
     showMailToast({ title: errorTitle, text: labels.errors.folderChanged, kind: "error" });
     return;
   }
-  if (batch) {
+  if (!t) {
     clearSelection();
     selectedKey.value = null;
   } else if (items === t.scope || t.scope.length === 1) selectNeighbour(t);
@@ -606,10 +624,14 @@ async function removeFromFolder(t: MailThread, target: string | null, items = t.
   const failed: MailMessage[] = [];
   let reason: unknown;
   const groups: UndoMove["groups"] = [];
+  const refused = new Set<string>();
   for (const m of list) removing.value.add(physicalKey(m));
   for (const g of byFolder(list)) {
-    const current = list.filter(m => m.account === g.account && m.folder === g.folder);
+    const current = lettersOf(g, list);
+    const source = rowKey(g.account, g.folder, 0);
     try {
+      // Сервер уже отказал для этой папки: остальные части не отправляем.
+      if (refused.has(source)) throw reason;
       if (target === null) {
         await invoke("mail_delete", g);
         await reload();
@@ -626,6 +648,7 @@ async function removeFromFolder(t: MailThread, target: string | null, items = t.
       if (copies.length === g.uids.length) groups.push({ from: g.folder, copies });
     } catch (e) {
       reason ??= e;
+      refused.add(source);
       failed.push(...current);
       await reload(false, current);
     } finally {
@@ -634,17 +657,17 @@ async function removeFromFolder(t: MailThread, target: string | null, items = t.
   }
   if (groups.length) {
     const copies = groups.flatMap(x => x.copies);
-    rememberMove({ subject: batch ? String(copies.length) : t.last.subject, groups, copies });
+    rememberMove({ subject: t ? t.last.subject : String(copies.length), groups, copies });
   }
   if (failed.length) {
     // Не включаем в повтор новые письма, пришедшие в ту же цепочку за время операции.
-    if (batch && selectionVersion === selection) {
+    if (!t && selectionVersion === selection) {
       const keys = new Map(failed.map(m => [physicalKey(m), m.message_id]));
       for (const row of threads.value) {
         if (row.scope.every(m => keys.get(physicalKey(m)) === m.message_id)) checked.value.add(row.key);
       }
     }
-    fail(batch ? errorTitle + " · " + failed.length + "/" + list.length : errorTitle, reason);
+    fail(t ? errorTitle : errorTitle + " · " + failed.length + "/" + list.length, reason);
   }
 }
 function moveLetter(t: MailThread, m: MailMessage, target: string | null) {
@@ -652,7 +675,23 @@ function moveLetter(t: MailThread, m: MailMessage, target: string | null) {
   return removeFromFolder(t, target, [m]);
 }
 function moveSelection(target: string | null, list = checkedThreads.value) {
-  if (list.length) return removeFromFolder(list[0], target, list.flatMap(t => t.scope), true);
+  if (list.length) return removeFromFolder(null, target, list.flatMap(t => t.scope));
+}
+/** Очистка папки, ожидающая подтверждения. Отбор и поиск на неё не влияют. */
+const clearing = shallowRef<{ target: MailLocation; list: MailMessage[] } | null>(null);
+function lettersIn(target: MailLocation) {
+  const paths = new Set(foldersFor(target).map(x => rowKey(x.account, x.path, 0)));
+  return messages.value.filter(m => paths.has(rowKey(m.account, m.folder, 0)));
+}
+function requestClear(target: MailLocation) {
+  const list = lettersIn(target);
+  if (list.length) clearing.value = { target, list };
+}
+/** Удаляем только посчитанные в диалоге письма: пришедшие позже остаются. */
+async function confirmClear() {
+  const request = clearing.value;
+  clearing.value = null;
+  if (request) await removeFromFolder(null, request.target === "trash" ? null : "trash", presentOf(request.list));
 }
 async function applyRules(fresh: MailMessage[]) {
   const groups = new Map<string, MailMessage[]>();
@@ -667,7 +706,7 @@ async function applyRules(fresh: MailMessage[]) {
   try {
     for (const [action, list] of groups) {
       for (const g of byFolder(list)) {
-        const current = list.filter(m => m.account === g.account && m.folder === g.folder);
+        const current = lettersOf(g, list);
         if (!copiesPresent(current)) continue;
         if (action === "star" || action === "read") {
           await invoke("mail_set_flags", { ...g, seen: action === "read" ? true : null, flagged: action === "star" ? true : null });
@@ -919,7 +958,7 @@ const folderLabel = (f: MailFolder) => (f.role === "custom" ? f.name : i18n.valu
 export function useMail() {
   return {
     ...queue, recoverCompose, contact, related, tools, organizer, showTools, applyRules, openSmart, notice, status, attachment,
-    matches, searching, searchError, clearSearch, checked, selectRow, checkedThreads, clearSelection, moveSelection, moveLetter,
+    matches, searching, searchError, clearSearch, checked, selectRow, checkedThreads, clearSelection, selectAll, moveSelection, clearing, lettersIn, requestClear, confirmClear, moveLetter,
     accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, prefs,
     myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose,
     selectedAccounts, syncingSelection, syncSelection,
