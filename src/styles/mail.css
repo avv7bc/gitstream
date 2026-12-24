@@ -100,7 +100,7 @@ body:has(.mail-composer) .toast-stack { top: calc(var(--toolbar-height) + 10px);
 .mail-pick .mail-cb { display: none; position: absolute; inset: 0; margin: auto; }
 .mail-pick:is(:hover, :focus-visible, .picking) .mail-av { visibility: hidden; }
 .mail-pick:is(:hover, :focus-visible, .picking) .mail-cb { display: inline-flex; }
-.mail-batch { margin-top: 6px; font-size: var(--font-size-xs); }
+.mail-batch { flex-shrink: 0; gap: 2px; }
 .mail-draft { flex-shrink: 0; color: var(--red); font-size: var(--font-size-xs); font-weight: 600; }
 .mail-item.unread::before { content: ""; position: absolute; left: 3px; top: 16px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .mail-item.on :is(.mail-date, .mail-snippet) { color: var(--text-secondary); }

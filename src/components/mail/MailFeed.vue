@@ -76,6 +76,12 @@ defineExpose({
   <div class="mail-panel mail-feed">
     <div class="panel-title-bar">
       <span class="panel-title">{{ t.feed }}</span><span class="mail-dim mail-ell" :title="folderName">{{ folderName }}</span><span class="mail-grow" />
+      <div v-if="checkedThreads.length" class="mail-line mail-batch">
+        <button class="toolbar-btn icon-only small" v-tooltip="t.markRead" :aria-label="t.markRead" @click="setFlags(selectedLetters, { unread: false }); clearSelection()"><MailIcon name="open" /></button>
+        <button v-if="folder !== 'archive' && folder !== 'drafts'" class="toolbar-btn icon-only small" v-tooltip="t.toArchive" :aria-label="t.toArchive" @click="moveSelection('archive')"><MailIcon name="archive" /></button>
+        <button class="toolbar-btn icon-only small" v-tooltip="folder === 'trash' ? t.deleteForever : t.trashHint" :aria-label="folder === 'trash' ? t.deleteForever : t.trashHint" @click="emit('remove')"><MailIcon name="trash" /></button>
+        <button class="toolbar-btn icon-only small" v-tooltip="t.work.clear" :aria-label="t.work.clear" @click="clearSelection"><MailIcon name="x" /></button>
+      </div>
       <span class="mail-seg">
         <button v-tooltip="t.cozyHint" :class="{ on: prefs.density === 'cozy' }" :aria-pressed="prefs.density === 'cozy'" @click="prefs.density = 'cozy'">{{ t.cozy }}</button>
         <button v-tooltip="t.compactHint" :class="{ on: prefs.density === 'compact' }" :aria-pressed="prefs.density === 'compact'" @click="prefs.density = 'compact'">{{ t.compact }}</button>
@@ -94,13 +100,6 @@ defineExpose({
       <button class="toolbar-btn icon-only small" v-tooltip="t.work.organize" :aria-label="t.work.organize" @click="showTools('smart')"><MailIcon name="settings" /></button>
       </div>
       <div v-if="searchError" class="mail-err">{{ searchError }}</div>
-      <div v-if="checkedThreads.length" class="mail-line mail-batch">
-        <b class="mail-grow mail-ell" :title="t.work.selected">{{ t.work.selected }} · {{ checkedThreads.length }}</b>
-        <button class="toolbar-btn icon-only small" v-tooltip="t.markRead" :aria-label="t.markRead" @click="setFlags(selectedLetters, { unread: false }); clearSelection()"><MailIcon name="open" /></button>
-        <button v-if="folder !== 'archive' && folder !== 'drafts'" class="toolbar-btn icon-only small" v-tooltip="t.toArchive" :aria-label="t.toArchive" @click="moveSelection('archive')"><MailIcon name="archive" /></button>
-        <button class="toolbar-btn small" v-tooltip="folder === 'trash' ? t.deleteForever : t.trashHint" :aria-label="folder === 'trash' ? t.deleteForever : t.trashHint" @click="emit('remove')"><MailIcon name="trash" />{{ selectedLetters.length }}</button>
-        <button class="toolbar-btn icon-only small" v-tooltip="t.work.clear" :aria-label="t.work.clear" @click="clearSelection"><MailIcon name="x" /></button>
-      </div>
       <div v-if="accountFilter || smart.size" class="mail-active">
         <button v-for="id in accountFilter ?? []" :key="id" v-tooltip="t.removeFilter" @click="toggleAccount(id)"><span class="mail-ell">{{ accountOf(id)?.name }}</span><MailIcon name="x" :size="10" /></button>
         <button v-for="s in smart" :key="s" v-tooltip="t.removeFilter" @click="toggleSmart(s)">{{ t.smart[s] }}<MailIcon name="x" :size="10" /></button>
