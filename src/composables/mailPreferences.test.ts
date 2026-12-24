@@ -32,10 +32,19 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("preserves old appearance choices and defaults to private images on malformed preferences", () => {
+it("loads remote images by default and respects a saved image policy", () => {
+  expect(parseMailPreferences(null).images).toBe("always");
+  expect(parseMailPreferences('{"density":"compact"}').images).toBe("always");
+  expect(parseMailPreferences('{"images":"always"}').images).toBe("always");
+  expect(parseMailPreferences('{"images":"ask"}').images).toBe("ask");
+});
+
+it("preserves old appearance choices and blocks remote images on malformed preferences", () => {
   const p = parseMailPreferences('{"density":"compact","context":false,"minutes":-1,"images":true,"trusted":42}');
   expect(p).toMatchObject({ density: "compact", context: false, minutes: 5, threaded: true, images: "ask", trusted: [] });
-  expect(parseMailPreferences("{")).toEqual(parseMailPreferences(null));
+  for (const raw of ["{", "null", "[]", "false"]) {
+    expect(parseMailPreferences(raw).images).toBe("ask");
+  }
 });
 
 it("applies saved startup and background overrides, reschedules once and stops removed timers", async () => {

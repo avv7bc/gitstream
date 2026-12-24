@@ -815,7 +815,7 @@ export const en: Translations = {
       plain: "Plain text",
       density: "List density",
       images: "Remote images",
-      privacy: "On request, images will load only with permission or for the addresses listed below. Loading images may tell the sender you opened their message.",
+      privacy: "Images load automatically by default. This may tell senders you opened their messages. Choose “On request” to load images only with permission or for the senders listed below.",
       ask: "On request",
       always: "Always load",
       exceptions: "Always load from these senders",
