@@ -28,7 +28,7 @@
 
 ### 4. Качество и стабильность — 0.9.9 🟡 (в работе)
 Водораздел между 0.x и 1.0.
-- ✅ **CI**: `ci.yml` — `vue-tsc --noEmit`, `vitest run`, `cargo test`, `cargo clippy --all-targets -D warnings` на каждый PR/push в main; clippy-преды вычищены
+- ✅ **CI**: `ci.yml` — `vue-tsc --noEmit`, `vitest run`, `cargo test`, `cargo clippy --all-targets -D warnings` на каждый PR/push в `master`; clippy-преды вычищены
 - ✅ **Vitest поднят** (config + scripts `test`/`test:watch`); первое покрытие — `highlight.ts` (escaping/v-html safety)
 - ✅ Вынесена хрупкая чистая логика в `utils/` + тесты: `wordDiff` (word-level diff, парность строк, лимит), `commitFilter` (фильтр лога по message/author/SHA/date/refs); `useSideBySideDiff` теперь тонкая обёртка. Покрытие — 31 тест (3 файла)
 - ✅ Аудит обработки ошибок: глобальная сеть `unhandledrejection` → Git output (никакой git-reject не пропадает молча); `console.error` в Side-by-side diff заменён на `logError`. Аудит 62 call-site проведён (agent)

@@ -220,7 +220,7 @@ Supports apt, dnf, pacman, zypper, and macOS. Asks for confirmation before each 
 
 ### Manual setup
 
-To build a specific release, check out its tag (for example, `git checkout v2.0.4`) after `cd gitstream` and before `npm ci`.
+The default branch is `master`. To build a specific release, check out its tag (for example, `git checkout v2.0.4`) after `cd gitstream` and before `npm ci`.
 
 ```bash
 git clone https://github.com/avv7bc/gitstream.git
