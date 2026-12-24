@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
 import MailIcon from "./mail/MailIcon.vue";
+import SourceIcon from "./SourceIcon.vue";
 import { useMail, explain } from "@/composables/useMail";
 import { useSourceSelection } from "@/composables/useSourceSelection";
 import { useRepo } from "@/composables/useRepo";
@@ -54,7 +55,7 @@ const tree = ref<TreeNode[]>(loadTree());
 const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, isMailSelected, openMail: openMailbox } =
   useSourceSelection(() => findAllRepos(tree.value));
 const { mailActive, accounts, accountsReady, accountOf, accountFilter, unreadBy, showWizard, newMailbox, settingsAccount,
-  syncing, syncErrors, loadError, laneColor, updateAccount, removeAccount, fail } = useMail();
+  syncing, syncErrors, loadError, updateAccount, removeAccount, fail } = useMail();
 const removing = ref<string | null>(null);
 const activeAccount = computed(() => mailActive.value && accountFilter.value?.size === 1 ? [...accountFilter.value][0] : null);
 const treeElement = ref<HTMLElement | null>(null);
@@ -665,7 +666,7 @@ defineExpose({
           >
             <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
           </svg>
-          <MailIcon name="custom" class="folder-icon" />
+          <SourceIcon type="folder" />
           <span class="node-name">{{ node.name }}</span>
           <span
             class="folder-count"
@@ -695,7 +696,7 @@ defineExpose({
           @contextmenu.stop="onContextMenu($event, node)"
         >
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
-          <MailIcon name="repo" class="repo-icon" :class="{ changes: node.hasChanges }" />
+          <SourceIcon type="repo" />
           <span class="node-name">{{ node.name }}</span>
           <!-- Скобки вокруг ветки рисует CSS (::before/::after), скин может их убрать -->
           <span v-if="unavailable.has(node.path)" class="source-error" role="img" :aria-label="i18n.repos.unavailable">
@@ -746,7 +747,7 @@ defineExpose({
           @keydown.enter.prevent="openMailbox(node.account)" @keydown.space.prevent="openMailbox(node.account)"
           @contextmenu.stop="onContextMenu($event, node)">
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
-          <MailIcon name="mail" :size="14" :style="{ color: laneColor(node.account) }" />
+          <SourceIcon type="mail" />
           <span class="node-name">{{ node.name }}</span>
           <span v-if="syncing.has(node.account)" class="mail-spin" :title="i18n.mail.fetching" />
           <span v-else-if="syncErrors.has(node.account)" class="source-error" :title="explain(syncErrors.get(node.account)!)"><MailIcon name="alert" :size="13" /></span>
@@ -766,25 +767,25 @@ defineExpose({
         @click.stop
       >
         <div v-if="ctxTarget" class="ctx-header ctx-header--name">
-          <MailIcon :name="ctxTarget.type === 'folder' ? 'custom' : ctxTarget.type" />{{ ctxTarget.name }}
+          <SourceIcon :type="ctxTarget.type" />{{ ctxTarget.name }}
         </div>
         <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item" @click="locateTarget">
           <MailIcon name="search" />{{ i18n.repos.locate }}
         </button>
         <button v-if="ctxTarget?.type === 'mail'" class="ctx-item" v-tooltip="i18n.mail.accountSettingsTitle" @click="editMailbox(ctxTarget.account)">
-          <MailIcon name="settings" />{{ i18n.mail.accountSettings }}
+          <SourceIcon type="settings" />{{ i18n.mail.accountSettings }}
         </button>
         <button class="ctx-item" @click="addRepository">
-          <MailIcon name="repo" />{{ i18n.repos.addRepository }}
+          <SourceIcon type="repo" />{{ i18n.repos.addRepository }}
         </button>
         <button class="ctx-item" @click="cloneRepository">
-          <MailIcon name="fetch" />{{ i18n.repos.cloneRepository }}
+          <SourceIcon type="clone" />{{ i18n.repos.cloneRepository }}
         </button>
         <button class="ctx-item" v-tooltip="i18n.mail.addTitle" @click="addMailbox">
-          <MailIcon name="mail" />{{ i18n.mail.addAccount }}
+          <SourceIcon type="mail" />{{ i18n.mail.addAccount }}
         </button>
         <button class="ctx-item" @click="addGroup">
-          <MailIcon name="custom" />{{ i18n.repos.addGroup }}
+          <SourceIcon type="folder" />{{ i18n.repos.addGroup }}
         </button>
         <template v-if="ctxTargetId && !ctxMenu.adding">
           <button class="ctx-item" @click="renameNode">
@@ -882,7 +883,6 @@ defineExpose({
 }
 
 .mail-source .node-name { margin-right: auto; }
-.mail-source .mi { flex-shrink: 0; }
 .source-error { color: var(--red); }
 .source-node:focus-visible {
   outline: 1px solid var(--accent);
@@ -925,19 +925,7 @@ defineExpose({
 .chevron.expanded {
   transform: rotate(90deg);
 }
-.folder-icon {
-  color: var(--yellow);
-  flex-shrink: 0;
-}
 
-/* --- Repo --- */
-.repo-icon {
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-.repo-icon.changes {
-  color: var(--yellow);
-}
 .source-node {
   cursor: pointer;
 }
@@ -1065,7 +1053,7 @@ defineExpose({
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   padding: 4px 0;
 }
-.ctx-header .mi {
+.ctx-header .source-icon {
   margin: 0 8px 0 4px;
   vertical-align: middle;
 }
