@@ -123,3 +123,165 @@ it("не предлагает отмену перемещения из друг�
   mail.openAccount("work");
   expect(mail.lastMove.value?.subject).toBe(letter.subject);
 });
+
+it("excludes filtered-out conversations from the selection and preserves mailbox on clear", async () => {
+  const mail = await mailbox(letter, next);
+  mail.openThread(mail.threads.value[0]);
+  mail.query.value = "Next";
+  expect(mail.selectedThread.value).toBeNull();
+  mail.clearSearch();
+  expect([...mail.accountFilter.value!]).toEqual(["work"]);
+});
+
+it("limits a per-message move to the named message, keeping the other two in the thread", async () => {
+  const reply = { ...next, references: ["one"] };
+  const last = { ...reply, uid: 3, message_id: "third" };
+  const mail = await mailbox(letter, reply, last);
+  invoke.mockResolvedValueOnce("Trash").mockResolvedValueOnce(changes([trashed], [letter]));
+  await mail.moveLetter(mail.threads.value[0], letter, "trash");
+  expect(invoke).toHaveBeenCalledWith("mail_move", expect.objectContaining({ uids: [1] }));
+  expect(mail.threads.value[0].scope.map(m => m.uid).sort()).toEqual([2, 3]);
+});
+
+it("selects a range, moves it as a batch and undoes both messages together", async () => {
+  const mail = await mailbox(letter, next);
+  const [a,b] = mail.threads.value;
+  mail.selectRow(a);
+  mail.selectRow(b, true);
+  expect(mail.checkedThreads.value).toHaveLength(2);
+  const second = { ...trashed, uid: 12, message_id: "two" };
+  invoke.mockResolvedValueOnce("Trash").mockResolvedValueOnce(changes([trashed,second], [letter,next]));
+  await mail.moveSelection("trash");
+  expect(mail.threads.value).toHaveLength(0);
+  invoke.mockResolvedValueOnce("INBOX").mockResolvedValueOnce(changes([letter,next], [trashed,second]));
+  await mail.undoMove();
+  expect(invoke).toHaveBeenCalledWith("mail_move", expect.objectContaining({ uids: expect.arrayContaining([11,12]) }));
+  expect(mail.threads.value).toHaveLength(2);
+});
+
+it("restores Bcc and attachments on edit, forwarding only attachments", async () => {
+  const draft: MailMessage = { ...letter, role: "drafts", folder: "Drafts", attachments: true };
+  const mail = await mailbox(draft);
+  const file = { name: "test.txt", data: "QQ==" };
+  const bcc = [{ name: "", email: "private@example.org" }];
+  invoke.mockResolvedValueOnce({ text: "hello", html: null, attachments: [{index: 0,name:file.name,size:1}], bcc })
+    .mockResolvedValueOnce(file);
+  await mail.editDraft(draft);
+  expect(mail.compose.value).toMatchObject({ bcc, attached: [file] });
+  invoke.mockResolvedValueOnce(file);
+  await mail.reply(draft, "forward");
+  expect(mail.compose.value).toMatchObject({ bcc: [], attached: [file] });
+});
+
+it("searches inside downloaded mail and opens the exact message in a conversation", async () => {
+  const mail = await mailbox(letter, { ...next, references: ["one"], date: 2 });
+  invoke.mockResolvedValueOnce([["work","INBOX",1,["filename:pdf"]]]);
+  mail.query.value = "filename:pdf";
+  await vi.advanceTimersByTimeAsync(350);
+  expect(mail.threads.value).toHaveLength(1);
+  mail.openThread(mail.threads.value[0]);
+  expect(mail.selectedKey.value).toBe("work\none");
+});
+
+it("does not sort existing messages or another account with an incoming rule", async () => {
+  const mail = await mailbox(letter, next);
+  mail.tools.value.rules.push({ id:"r", name:"A", account:"work", from:"ann@example.org", subject:"", action:"star", enabled:true });
+  invoke.mockResolvedValueOnce(null).mockResolvedValueOnce(changes([{ ...letter, starred:true }]));
+  await mail.applyRules([letter, { ...next, account:"home" }]);
+  expect(invoke).toHaveBeenCalledWith("mail_set_flags",expect.objectContaining({account:"work",uids:[1],flagged:true}));
+  expect(mail.messages.value.filter(m => m.starred).map(m => m.uid)).toEqual([1]);
+});
+
+it("keeps a just opened large file searchable even when its MIME is not cached on disk", async () => {
+  const mail = await mailbox(letter);
+  invoke.mockResolvedValueOnce({ text: "additional search phrase", attachments: [{ name: "big.PDF" }] });
+  await mail.loadBody(letter);
+  mail.query.value = "additional filename:big.pdf";
+  expect(mail.threads.value).toHaveLength(1);
+});
+
+it("does not keep a bulk selection when changing filters", async () => {
+  const mail = await mailbox(letter, next);
+  mail.selectRow(mail.threads.value[0]);
+  mail.query.value = "Next";
+  await mail.moveSelection("trash");
+  expect(invoke).not.toHaveBeenCalledWith("mail_move", expect.anything());
+});
+
+it("does not lose an undo window when a second composer is open", async () => {
+  const mail = await mailbox(letter);
+  const item = { id: 8, account: "work", due: Date.now()+10000, subject: "First", status: "waiting" as const, draft: null };
+  mail.accounts.value.push({ id: "work", email: "work@example.org", signature: "" } as typeof mail.accounts.value[number]);
+  mail.composeNew();
+  const active = mail.compose.value?.id;
+  invoke.mockResolvedValueOnce(null).mockResolvedValueOnce([{ ...item, status: "paused" }]);
+  await mail.cancelSend(item);
+  expect(mail.compose.value?.id).toBe(active);
+  expect(invoke).toHaveBeenCalledWith("mail_pause_send", { id: 8 });
+  expect(mail.nextSend.value).toBeUndefined();
+});
+
+it("keeps only unsuccessful rows selected after a partial move between accounts", async () => {
+  const personal = { ...next, account: "personal" };
+  const mail = await mailbox(letter, personal);
+  mail.accountFilter.value = null;
+  mail.threads.value.forEach(t => mail.selectRow(t));
+  invoke.mockResolvedValueOnce("Trash").mockResolvedValueOnce(changes([trashed], [letter]))
+    .mockRejectedValueOnce(new Error("offline")).mockResolvedValueOnce(changes([personal]));
+  await mail.moveSelection("trash");
+  expect(mail.checkedThreads.value.map(t => t.account)).toEqual(["personal"]);
+  expect(mail.lastMove.value?.copies.map(m => m.account)).toEqual(["work"]);
+  expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("keeps a scheduled draft intact and takes the user to Outbox", async () => {
+  const draft: MailMessage = { ...letter, role: "drafts", folder: "Drafts" };
+  const mail = await mailbox(draft);
+  mail.folder.value = "drafts";
+  mail.outbox.value = [{ id: 8, account: "work", due: Date.now()+10000, subject: draft.subject, status: "waiting", draft }];
+  await mail.trash(mail.threads.value[0]);
+  expect(invoke).not.toHaveBeenCalledWith("mail_move", expect.anything());
+  expect(mail.organizer.value).toBe("outbox");
+});
+
+it("notifies once after sleep and clears conditional reminders on an incoming answer", async () => {
+  const mail = await mailbox(letter);
+  const { checkReminders, resolveReplies } = await import("./mailTools");
+  const reminder = { key: "work\none", account: "work", subject: letter.subject, due: 110, notified: false };
+  mail.tools.value.reminders.push(reminder, { ...reminder, key: "work\ntwo", ifUnanswered: true });
+  const reply = { ...next, references: ["two"] };
+  resolveReplies([{ ...reply, account: "home" }, { ...reply, automated: true }]);
+  expect(mail.tools.value.reminders).toHaveLength(2);
+  resolveReplies([reply]);
+  expect(mail.tools.value.reminders.map(x => x.key)).toEqual(["work\none"]);
+  checkReminders(109);
+  expect(toast).not.toHaveBeenCalled();
+  checkReminders(500);
+  checkReminders(501);
+  expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("recovers a failed autosave after the current editor closes, without replacing that editor", async () => {
+  const mail = await mailbox(letter);
+  mail.accounts.value.push({ id: "work", email: "work@example.org", signature: "" } as typeof mail.accounts.value[number]);
+  mail.composeNew();
+  const first = mail.compose.value!;
+  mail.composeNew();
+  const second = mail.compose.value!;
+  mail.recoverCompose({ ...first, html: "<p>unsaved</p>" });
+  expect(mail.compose.value?.id).toBe(second.id);
+  mail.compose.value = null;
+  await vi.advanceTimersByTimeAsync(0);
+  expect(mail.compose.value).toMatchObject({ id: first.id, html: "<p>unsaved</p>", restored: true, place: "panel" });
+});
+
+it("does not restore stale search hits after another message takes the same UID", async () => {
+  const mail = await mailbox(letter);
+  invoke.mockResolvedValueOnce([["work","INBOX",1,["filename:pdf"]]]);
+  mail.query.value = "filename:pdf";
+  await vi.advanceTimersByTimeAsync(350);
+  expect(mail.threads.value).toHaveLength(1);
+  invoke.mockResolvedValueOnce(changes([{ ...next, uid: 1 }]));
+  await mail.reload();
+  expect(mail.threads.value).toHaveLength(0);
+});

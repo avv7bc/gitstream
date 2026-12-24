@@ -60,6 +60,7 @@ export interface MailMessage {
 export interface MailAttachment { index: number; name: string; size: number; patch: boolean }
 
 export interface MailBody {
+  bcc?: MailPerson[];
   html: string | null;
   text: string;
   styled: boolean;
@@ -69,6 +70,7 @@ export interface MailBody {
 }
 
 export interface MailOutgoing {
+  attached: AttachedFile[];
   account: string;
   to: MailPerson[];
   cc: MailPerson[];
@@ -82,3 +84,14 @@ export interface MailOutgoing {
 }
 
 export interface MailError { kind: string; message: string }
+
+export interface AttachedFile { name: string; data: string }
+export type DraftKey = Pick<MailMessage, "account" | "folder" | "uid" | "message_id">;
+export interface PendingSend {
+  id: number;
+  account: string;
+  due: number;
+  subject: string;
+  status: "waiting" | "paused" | "sending" | "failed";
+  draft: DraftKey | null;
+}

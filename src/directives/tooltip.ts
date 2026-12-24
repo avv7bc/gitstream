@@ -13,6 +13,7 @@ let activeEl: HTMLElement | null = null;
 interface Binding {
   text: string;
   onEnter: (e: MouseEvent) => void;
+  onFocus: () => void;
   onLeave: () => void;
 }
 
@@ -49,6 +50,10 @@ function place(text: string) {
   tip.style.top = `${top}px`;
 }
 
+function escapeTip(e: KeyboardEvent) {
+  if (e.key === "Escape") hide();
+}
+
 function hide() {
   if (showTimer) {
     clearTimeout(showTimer);
@@ -57,18 +62,20 @@ function hide() {
   if (activeEl) activeEl.removeEventListener("mousemove", trackCursor);
   activeEl = null;
   if (tipEl) tipEl.classList.remove("visible");
+  window.removeEventListener("keydown", escapeTip, true);
   window.removeEventListener("scroll", hide, true);
   window.removeEventListener("wheel", hide, true);
 }
 
 function makeEnter(el: HTMLElement) {
-  return (e: MouseEvent) => {
+  return (e: Pick<MouseEvent, "clientX" | "clientY">) => {
     const b = registry.get(el);
     if (!b || !b.text) return;
     cursorX = e.clientX;
     cursorY = e.clientY;
-    if (showTimer) clearTimeout(showTimer);
+    hide();
     activeEl = el;
+    window.addEventListener("keydown", escapeTip, true);
     // До показа следим за курсором, чтобы плашка появилась там, где он сейчас.
     el.addEventListener("mousemove", trackCursor);
     showTimer = setTimeout(() => {
@@ -92,7 +99,14 @@ export const tooltip: Directive<HTMLElement, string | null | undefined> = {
     const onLeave = () => {
       if (activeEl === el) hide();
     };
-    registry.set(el, { text: binding.value ?? "", onEnter, onLeave });
+    const onFocus = () => {
+      if (!el.matches("button:focus-visible") || !el.closest(".mail-panel, .mail-toolbar, .mail-composer, .mail-organizer, .mail-preview, .mail-menu, .mail-statusbar")) return;
+      const rect = el.getBoundingClientRect();
+      onEnter({ clientX: rect.left, clientY: rect.bottom - 12 });
+    };
+    registry.set(el, { text: binding.value ?? "", onEnter, onFocus, onLeave });
+    el.addEventListener("focus", onFocus);
+    el.addEventListener("blur", onLeave);
     el.addEventListener("mouseenter", onEnter);
     el.addEventListener("mouseleave", onLeave);
     el.addEventListener("mousedown", onLeave);
@@ -110,6 +124,8 @@ export const tooltip: Directive<HTMLElement, string | null | undefined> = {
   unmounted(el) {
     const b = registry.get(el);
     if (b) {
+      el.removeEventListener("focus", b.onFocus);
+      el.removeEventListener("blur", b.onLeave);
       el.removeEventListener("mouseenter", b.onEnter);
       el.removeEventListener("mouseleave", b.onLeave);
       el.removeEventListener("mousedown", b.onLeave);

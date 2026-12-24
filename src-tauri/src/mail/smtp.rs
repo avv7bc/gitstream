@@ -1,5 +1,7 @@
 //! Сборка и отправка писем.
 use std::time::Duration;
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use super::types::AttachedFile;
 
 use lettre::message::header::ContentType;
 use lettre::message::{Attachment, Mailbox, Message, MultiPart, SinglePart};
@@ -56,6 +58,7 @@ pub fn build(account: &Account, o: &Outgoing, draft: bool) -> Res<Message> {
     for m in to { b = b.to(m); }
     for m in cc { b = b.cc(m); }
     for m in bcc { b = b.bcc(m); }
+    if draft { b = b.keep_bcc(); }
     if empty {
         // lettre требует конверт с получателем, а черновик никуда не уходит.
         let a = mailbox(&me)?.email;
@@ -72,22 +75,46 @@ pub fn build(account: &Account, o: &Outgoing, draft: bool) -> Res<Message> {
         .singlepart(SinglePart::plain(o.text.clone()))
         .singlepart(SinglePart::html(o.html.clone()));
     let err = |e: lettre::error::Error| MailError::new("input", e.to_string());
-    if o.files.is_empty() {
+    if o.files.is_empty() && o.attached.is_empty() {
         return b.multipart(text).map_err(err);
     }
     let mut mixed = MultiPart::mixed().multipart(text);
-    let mut total = 0;
-    for path in &o.files {
-        let p = std::path::Path::new(path);
-        let name = p.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
-        total += std::fs::metadata(p).map_err(|e| MailError::new("input", format!("{name}: {e}")))?.len();
-        if total > MAX_FILES {
-            return Err(MailError::new("input", "Attachments are larger than 25 MB"));
-        }
-        let data = std::fs::read(p).map_err(|e| MailError::new("input", format!("{name}: {e}")))?;
+    for (name, data) in file_bytes(o)? {
         mixed = mixed.singlepart(Attachment::new(name.clone()).body(data, mime_of(&name)));
     }
     b.multipart(mixed).map_err(err)
+}
+
+fn file_bytes(o: &Outgoing) -> Res<Vec<(String, Vec<u8>)>> {
+    let mut remaining = MAX_FILES;
+    let mut result = Vec::new();
+    let large = || MailError::new("input", "Attachments are larger than 25 MB");
+    for file in &o.attached {
+        if file.data.len() as u64 > 4 * remaining.div_ceil(3) { return Err(large()); }
+        let bytes = STANDARD.decode(&file.data).map_err(|_| MailError::new("input", "Invalid attachment"))?;
+        remaining = remaining.checked_sub(bytes.len() as u64).ok_or_else(large)?;
+        result.push((super::parse::safe_name(&file.name), bytes));
+    }
+    for path in &o.files {
+        use std::io::Read;
+        let p = std::path::Path::new(path);
+        let name = p.file_name().unwrap_or_default().to_string_lossy().into_owned();
+        let err = |e| MailError::new("input", format!("{name}: {e}"));
+        let file = std::fs::File::open(p).map_err(err)?;
+        if !file.metadata().map_err(err)?.is_file() { return Err(MailError::new("input", "Not a file")); }
+        let mut data = Vec::new();
+        file.take(remaining + 1).read_to_end(&mut data).map_err(err)?;
+        remaining = remaining.checked_sub(data.len() as u64).ok_or_else(large)?;
+        result.push((name, data));
+    }
+    Ok(result)
+}
+
+// Отложенная отправка не должна зависеть от будущего содержимого файла на диске.
+pub fn freeze_files(o: &mut Outgoing) -> Res<()> {
+    o.attached = file_bytes(o)?.into_iter().map(|(name, bytes)| AttachedFile { name, data: STANDARD.encode(bytes) }).collect();
+    o.files.clear();
+    Ok(())
 }
 
 fn transport(account: &Account, secret: &str) -> Res<AsyncSmtpTransport<Tokio1Executor>> {
@@ -149,7 +176,7 @@ pub mod tests {
         Account { auth: Auth::Password, id: "a".into(), name: "Work".into(), email: "alex@acme.io".into(), login: String::new(), sender: "Алекс".into(), provider: "imap".into(), color: 1, imap: s(143), smtp: s(25), days: 90, inherit_days: None, notify: true, signature: String::new() }
     }
     pub fn letter() -> Outgoing {
-        Outgoing { account: "a".into(), to: vec![Person { name: "Марина".into(), email: "m@acme.io".into() }], cc: vec![], bcc: vec![Person { name: String::new(), email: "secret@acme.io".into() }], subject: "Привет".into(), text: "Текст".into(), html: "<p>Текст</p>".into(), in_reply_to: Some("a1@acme.io".into()), references: vec!["r@acme.io".into(), "a1@acme.io".into()], files: vec![] }
+        Outgoing { account: "a".into(), to: vec![Person { name: "Марина".into(), email: "m@acme.io".into() }], cc: vec![], bcc: vec![Person { name: String::new(), email: "secret@acme.io".into() }], subject: "Привет".into(), text: "Текст".into(), html: "<p>Текст</p>".into(), in_reply_to: Some("a1@acme.io".into()), references: vec!["r@acme.io".into(), "a1@acme.io".into()], files: vec![], attached: vec![] }
     }
 
     #[test]
@@ -161,6 +188,14 @@ pub mod tests {
         assert_eq!(m.snippet, "Текст");
         assert!(m.message_id.ends_with("@acme.io"));
         assert!(!String::from_utf8_lossy(&raw).contains("secret@acme.io"), "Bcc must stay hidden");
+    }
+
+    #[test]
+    fn only_drafts_retain_hidden_recipients() {
+        let o = letter();
+        let draft = build(&account(), &o, true).unwrap().formatted();
+        assert_eq!(super::super::parse::body(&draft, false).bcc, o.bcc);
+        assert!(!String::from_utf8_lossy(&build(&account(), &o, false).unwrap().formatted()).contains("secret@acme.io"));
     }
 
     #[test]

@@ -7,7 +7,7 @@ vi.mock("./useProgress", () => ({ invoke }));
 vi.mock("./useToast", () => ({ showMailToast: toast }));
 vi.mock("@tauri-apps/api/event", () => ({ listen: vi.fn() }));
 
-const accounts = [{ id: "work", notify: true }, { id: "home", notify: true }];
+const accounts = [{ id: "work", email: "work@example.org", notify: true }, { id: "home", email: "home@example.org", notify: true }];
 const letters: MailMessage[] = [1, 2].map(uid => ({
   uid, account: "work", folder: "INBOX", role: "inbox", message_id: String(uid), references: [], unread: true,
   date: uid, from: { name: "Ann", email: "ann@example.org" }, to: [], cc: [], subject: "hello",
@@ -20,6 +20,7 @@ beforeEach(() => {
   vi.resetModules();
   toast.mockReset();
   invoke.mockReset().mockImplementation(async (cmd: string, args) => {
+    if (cmd === "mail_outbox") return [];
     if (cmd === "mail_accounts") return [...accounts];
     if (cmd === "mail_changes") return { revision: 1, updates: args.after === null ? letters : [], removed: [], synced: {} };
     if (cmd === "mail_sync") return [letters[0]];
@@ -60,7 +61,8 @@ it("applies saved startup and background overrides, reschedules once and stops r
   mail.prefs.value.notify = true;
   await mail.sync("work");
   expect(calls("mail_sync")).toHaveLength(5);
-  expect(toast).toHaveBeenCalledOnce();
+  expect(toast).not.toHaveBeenCalled();
+  expect(mail.notice.value).toContain("1");
   mail.prefs.value.auto = true;
   await vi.advanceTimersByTimeAsync(0);
   mail.accounts.value = [];
@@ -119,7 +121,7 @@ it("refreshes the selected mailbox once while a request is pending, then all inb
 
 it("limits manual refresh to the mailboxes included in a multi-account filter", async () => {
   const mail = (await import("./useMail")).useMail();
-  invoke.mockResolvedValueOnce([...accounts, { id: "other" }]);
+  invoke.mockResolvedValueOnce([...accounts, { id: "other", email: "other@example.org" }]);
   await mail.reload();
   mail.openAccount("work");
   mail.toggleAccount("home");
@@ -191,4 +193,14 @@ it("pauses IDLE for manual accounts and while Git background checks are disabled
   mail.prefs.value.auto = false;
   await vi.advanceTimersByTimeAsync(0);
   expect(calls("mail_idle")).toEqual(["work", "work", "work", "work"]);
+});
+
+it("keeps background alerts available while reading Git and batches them per mailbox", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.prefs.value.notify = true;
+  invoke.mockResolvedValueOnce(letters);
+  await mail.sync("work");
+  expect(toast).toHaveBeenCalledOnce();
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("2") }));
 });

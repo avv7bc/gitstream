@@ -195,8 +195,13 @@ async fn dovecot_full_cycle() {
     assert_eq!(e.messages().unwrap().len(), cached, "a dropped connection must not empty the cache");
 
     // черновик
-    e.save_draft(&Outgoing { account: a.id.clone(), ..letter() }).await.unwrap();
-    assert!(e.messages().unwrap().iter().any(|m| m.role == "drafts" && m.subject == "Привет"));
+    let file = AttachedFile { name: "test.txt".into(), data: "QQ==".into() };
+    let draft = Outgoing { account: a.id.clone(), attached: vec![file], ..letter() };
+    e.save_draft(&draft).await.unwrap();
+    let saved = e.messages().unwrap().into_iter().find(|m| m.role == "drafts" && m.subject == "Привет").unwrap();
+    let raw = e.raw(id, &saved.folder, saved.uid).await.unwrap();
+    assert_eq!(parse::body(&raw, false).bcc, draft.bcc);
+    assert_eq!(parse::attachment(&raw, 0), Some(("test.txt".to_string(), b"A".to_vec())));
     for x in [d, d2] {
         std::fs::remove_dir_all(x).unwrap();
     }
@@ -243,7 +248,12 @@ async fn greenmail_send_and_receive() {
     o.to[0].email = "alex@acme.io".into();
     o.bcc.clear();
     // Папки «Отправленные» на сервере нет: письмо уходит, про копию предупреждаем.
-    let warning = e.send(&o).await.unwrap();
+    smtp::freeze_files(&mut o).unwrap();
+    let queued = e.mail_store().enqueue(&o, 1, None).unwrap();
+    let outgoing = e.mail_store().claim(queued, 2).unwrap();
+    let warning = e.send(&outgoing).await.unwrap();
+    e.mail_store().finish_delivery(queued, true).unwrap();
+    assert!(e.mail_store().outbox().unwrap().is_empty());
     assert!(warning.is_some());
     let got = e.sync(&a.id, None, |_, _| {}).await.unwrap();
     assert_eq!((e.messages().unwrap().len(), got.len()), (before + 1, 1));

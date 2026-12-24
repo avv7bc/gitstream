@@ -76,8 +76,7 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 
 ### Repository manager
 - Treeview of open repositories with folder grouping
-- Folders (groups) kept sorted alphabetically; repositories keep their order
-- Drag-and-drop: repos into groups, groups into groups
+- Drag groups, repositories and mailboxes into your preferred order. Drop on a group to nest items or below the list to move them to the top level. The order survives restarts and renaming.
 - Double-click to switch repository
 - **Open / init** — add an existing repository or initialize a new one in an empty/non-Git folder (`git init`)
 - **Clone** — clone a remote repository by URL into a chosen directory, with live progress
@@ -86,13 +85,17 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 ### Mail
 - Choose **+ → Add Mail Account** in **Sources**, or right-click a group and choose **Add Mail Account**. Use Google sign-in or an app password for Gmail, choose an iCloud, Yandex, Mail.ru or Fastmail preset, or enter your IMAP/SMTP settings.
 - Double-click a mailbox in **Sources** to open it. Drag it between groups or reorder it alongside repositories. The toolbar selector switches between individual mailboxes and **All inboxes**. Double-click a repository to return to Git.
-- **Settings → Mail** controls automatic checking, notifications, reading delay, conversation grouping, message format, list density and remote images. The default check interval is five minutes. Each mailbox can override the interval, startup and background checks, and sync period. Turning off automatic checking globally pauses all schedules. **Get Mail** remains available.
+- **Settings → Mail** controls automatic checking, notifications, reading delay, conversation grouping, message format, list density and remote images. The default check interval is five minutes. Each mailbox can override the interval, startup and background checks, and sync period. Turning off automatic checking globally pauses scheduled mailbox checks. **Get Mail** remains available.
 - **Get Mail** or **Alt+PageDown** checks the selected inboxes and the open folder for changes. Right-click a folder to refresh it, change its background schedule or run **Resync folder**. Sent and Drafts are checked every 30 and 15 minutes respectively and after sending or saving. Other folders are checked on open unless background checks are enabled. Open folders are checked every five minutes or sooner if configured.
 - GitStream keeps a local SQLite cache and syncs changes using IMAP UIDs, CONDSTORE and QRESYNC when available. It refreshes the folder list hourly and checks each active folder in full every 24 hours by default. Servers without CONDSTORE get a separate flag check every 30 minutes. Enable **IMAP IDLE** for immediate inbox updates. Scheduled checks continue during disconnects.
 - **Settings → Mail** also controls the full check interval and offline downloads. The 512 MB default limit covers cached message bodies across all accounts. Headers and previews remain after older bodies are evicted. Offline downloads store whole messages up to 8 MB, with an option to include messages with attachments. Larger messages require a connection.
 - Existing mailboxes start at the top level. Deleting a group returns its mailboxes there. Use **Remove account** to disconnect an account and clear its local data.
-- **One feed for all accounts** with conversations, filters (unread, waiting for reply…) and search such as `from:anna has:attachment`
-- **Patches by mail** — apply a received patch with `git am`, or attach a commit to a message as a patch
+- **Search** covers headers and snippets, plus the full text and attachment names of messages downloaded locally. Combine terms with `from:anna has:attachment` or use `filename:pdf after:2026-01-01 before:2026-02-01`. A matching conversation opens at the matching message. Clearing the search keeps the current mailbox.
+- **Reading** keeps the context panel collapsed when there are no related conversations or the window is too narrow. The paperclip in the heading lists attachments across the conversation. Click a file to preview PDF, image, text or patch content. The download button saves a copy. Review the path, branch and working tree status before applying a patch with `git am`.
+- **Selection and deletion** work in the open folder. Click the avatar or Ctrl/Cmd-click a row to select individual conversations. Shift-click selects a range. The selection bar shows both conversation and message counts. The menu on a single message moves only that message. Use **Undo** in the status bar within seven seconds of a reversible move. Deleting from Trash requires confirmation.
+- Open **Mail tools** next to search to save a smart folder, manage rules, reminders and the Outbox. The first matching rule runs on new inbox mail in its mailbox. Existing messages are used for previews. A reminder can hide a conversation from the inbox until the due time or clear when a linked reply arrives.
+- **Templates** save reusable plain text and a subject. Use double braces around fields such as `{{name}}` to fill them when inserting. Drafts preserve Bcc and attachments. Forwarding includes files, which you can remove before sending. The combined attachment limit is 25 MB.
+- **Undo send** is available for ten seconds in the status bar. **Send later** uses local time. Queued messages and copies of their attachments are stored in the local SQLite database. If another editor is open, undo leaves the first message in **Outbox** for later editing. Scheduled deliveries and reminders run while GitStream is running and resume after sleep or restart. After an interrupted or failed delivery, check **Sent** before manually retrying from **Outbox**.
 - **Privacy** — passwords and Google refresh tokens stay in the system keyring, message HTML is sanitized and remote images are blocked by default. You can show images once, allow them for a sender, or enable them globally. Revoke sender permissions in **Settings → Mail**. Linked images include a text fallback.
 - Outlook and Microsoft 365 require Microsoft sign-in, which is currently unavailable.
 
@@ -128,7 +131,7 @@ Removing the mailbox clears local data. To revoke access at Google, visit [Googl
 - **Ctrl+P** — command palette (Focus skin; in other skins it toggles the parameters panel)
 - **Ctrl+B** — show/hide the navigator (Focus skin)
 - **Esc** — close only the topmost dialog/window
-- In mail: **J / K** — next / previous conversation, **R** — reply, **C** — new message, **E** — archive, **Del** — delete, **G** — open in repository, **/** — search, **Ctrl+Enter** — send
+- In mail: **J / K** — next / previous conversation, **R** — reply, **C** — new message, **E** — archive, **Del** — delete, **/** — search, **Ctrl+Enter** — send
 
 ### Skins
 Skins change the whole look of the app — palette, fonts, panel shapes and, for Focus, the panel layout. In **Settings → Appearance**, pick a skin and set **Color Theme** to Light, Dark or Follow OS. Default offers additional color themes in the same menu.

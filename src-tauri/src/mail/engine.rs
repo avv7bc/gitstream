@@ -328,6 +328,10 @@ impl Engine {
     }
 
     // ---------------------------------------------------------------- чтение
+    pub(super) fn mail_store(&self) -> std::sync::MutexGuard<'_, Store> {
+        lock(&self.store)
+    }
+
     pub fn cached_raw(&self, id: &str, folder: &str, uid: u32) -> Res<Option<Vec<u8>>> {
         lock(&self.store).raw(id, folder, uid)
     }

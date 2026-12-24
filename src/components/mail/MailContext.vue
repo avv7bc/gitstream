@@ -3,25 +3,13 @@
 import { computed } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useMail } from "@/composables/useMail";
-import { buildThreads, shortDate } from "@/utils/mailThreads";
+import { shortDate } from "@/utils/mailThreads";
 import MailAvatar from "./MailAvatar.vue";
 import MailIcon from "./MailIcon.vue";
 
-const { selectedThread, messages, prefs, isMine, laneColor, openMessage } = useMail();
+const { contact: person, related: others, prefs, laneColor, openMessage } = useMail();
 const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail);
-
-const person = computed(() => {
-  const l = selectedThread.value?.messages ?? [];
-  return [...l].reverse().find((m) => !isMine(m))?.from ?? l[0]?.to[0] ?? null;
-});
-const others = computed(() => {
-  const e = person.value?.email.toLowerCase();
-  if (!e) return [];
-  return buildThreads(messages.value, (m) => m.from.email.toLowerCase() === e && m.role !== "spam" && m.role !== "trash")
-    .filter((x) => !x.messages.some((m) => selectedThread.value!.messages.includes(m))).slice(0, 5);
-});
-
 </script>
 
 <template>

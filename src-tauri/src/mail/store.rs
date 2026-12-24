@@ -1,4 +1,6 @@
-//! Кэш писем на диске (SQLite). Источник правды — сервер, кэш можно удалить без потерь.
+//! SQLite хранит кэш IMAP и локальную очередь ещё не отправленных писем.
+#[path = "workflow.rs"]
+mod workflow;
 use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension};
@@ -84,6 +86,7 @@ impl Store {
         db.pragma_update(None, "recursive_triggers", "ON")?;
         let tx = db.transaction()?;
         tx.execute_batch(SCHEMA)?;
+        tx.execute_batch(workflow::SCHEMA)?;
         if v < 2 {
             // Первая сверка восстановит курсоры, не удаляя уже сохранённые тела.
             tx.execute_batch("
@@ -441,6 +444,7 @@ impl Store {
         self.db.execute("DELETE FROM messages WHERE account=?1", [account])?;
         self.db.execute("DELETE FROM folders WHERE account=?1", [account])?;
         self.db.execute("DELETE FROM folder_lists WHERE account=?1", [account])?;
+        self.db.execute("DELETE FROM outbox WHERE account=?1", [account])?;
         Ok(())
     }
 }

@@ -96,3 +96,20 @@ describe("мелочи", () => {
     expect(replyRecipients(msg("s", { from: { name: "", email: "me@x.io" }, to: [{ name: "", email: "z@x.io" }] }), false, me).to[0].email).toBe("z@x.io");
   });
 });
+
+it("matches text and attachment hits with header and local date conditions on one letter", () => {
+  const m = msg("s", { date: new Date(2026, 8, 11, 12).getTime() / 1000 });
+  const hits = new Set(["filename:check.pdf","билет"]);
+  expect(matchQuery(m, "from:марина билет filename:check.pdf after:2026-09-11 before:2026-09-12", hits)).toBe(true);
+  expect(matchQuery(m, "before:2026-09-11", hits)).toBe(false);
+  expect(matchQuery(m, "after:2026-09-12", hits)).toBe(false);
+});
+
+it("distinguishes waiting for a response from messages I need to answer", () => {
+  const sent = msg("s", { role: "sent", from: { name: "", email: "Me@x.io" }, date: 1 });
+  const reply = msg("r", { references: ["s"], date: 2 });
+  const waiting = (list: MailMessage[]) => matchSmart(buildThreads(list, () => true)[0], "waiting", me);
+  expect(waiting([sent])).toBe(true);
+  expect(waiting([sent, reply])).toBe(false);
+  expect(waiting([sent, { ...reply, role: "drafts" }])).toBe(true);
+});

@@ -4,7 +4,7 @@ import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import MailIcon from "./MailIcon.vue";
 
-const { selectedAccounts: shown, syncing, syncErrors, unreadBy, laneColor, lastMove, undoMove } = useMail();
+const { nextSend, seconds, cancelSend, compose, notice, selectedAccounts: shown, syncing, syncErrors, unreadBy, laneColor, lastMove, undoMove } = useMail();
 const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail);
 const undoLabel = computed(() => lastMove.value?.copies[0].role === "trash" ? t.value.undoTrash : t.value.undoMove);
@@ -27,6 +27,10 @@ const failed = computed(() => shown.value.filter((a) => syncErrors.value.has(a.i
     <button v-if="lastMove" class="mail-undo" v-tooltip="undoLabel + ' · ' + (lastMove.subject || t.noSubject)" @click="undoMove">
       <MailIcon name="back" :size="13" />{{ undoLabel }}
     </button>
-    <span v-else class="mail-keys">{{ t.keys }}</span>
+    <button v-if="nextSend && compose?.place !== 'panel'" class="mail-undo send-undo" v-tooltip="(compose ? t.work.pause : t.work.cancelEdit) + ' · ' + nextSend.subject" @click="cancelSend(nextSend)">
+      <MailIcon name="back" :size="13" />{{ t.work.cancelSend }} · {{ seconds <= 10 ? seconds : new Date(nextSend.due).toLocaleString(locale) }}
+    </button>
+    <span v-else-if="notice" class="mail-ell" role="status">{{ notice }}</span>
+    <span v-else-if="!lastMove" class="mail-keys">{{ t.keys }}</span>
   </div>
 </template>

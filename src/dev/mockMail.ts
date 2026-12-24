@@ -1,6 +1,6 @@
 // Мок почты для запуска в браузере: учётки, письма и ошибки входа.
 // Включается вместе с mockTauri. ?mockMail=empty — без учёток, пароль "wrong" — отказ.
-import type { MailAccount, MailBody, MailFolder, MailGitRef, MailMessage, MailOutgoing, MailRole } from "@/types/mail";
+import type { MailAccount, MailBody, MailFolder, MailGitRef, MailMessage, MailOutgoing, MailRole, PendingSend, AttachedFile } from "@/types/mail";
 import { MOCK_REPOS, gitstreamCommits } from "./fixtures";
 
 type Args = Record<string, unknown>;
@@ -16,7 +16,23 @@ const account = (id: string, name: string, email: string, color: number): MailAc
   id, name, email, login: "", sender: "Alex Voronin", provider: "imap", color, imap: server("imap.example", 993), smtp: server("smtp.example", 465), days: 90, notify: true, signature: "Alex",
 });
 
-interface Stored extends MailMessage { body: MailBody }
+interface Stored extends MailMessage { body: MailBody; attached?: AttachedFile[] }
+const outbox = new Map<number, PendingSend & { letter: MailOutgoing }>();
+const samplePatch = "Subject: [PATCH] Add Japanese locale\n\ndiff --git a/locales.ts b/locales.ts\n--- a/locales.ts\n+++ b/locales.ts\n@@ -1 +1 @@\n-export const locales = ['en', 'ru'];\n+export const locales = ['en', 'ru', 'ja'];\n";
+function samplePdf() {
+  const page = "BT /F1 18 Tf 48 740 Td (Release checklist) Tj 0 -42 Td (1. Review changes) Tj 0 -28 Td (2. Run tests) Tj ET";
+  return `%PDF-1.4
+1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj
+2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj
+3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >> >> endobj
+4 0 obj << /Length ${page.length} >> stream
+${page}
+endstream
+endobj
+5 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj
+trailer << /Size 6 /Root 1 0 R >>
+%%EOF`;
+}
 const db = { accounts: [] as MailAccount[], folders: new Map<string, MailFolder[]>(), synced: new Map<string, number>(), mail: [] as Stored[], pending: [] as Stored[], uid: 100 };
 
 const P = {
@@ -59,7 +75,7 @@ function seed() {
 }
 
 const list = (a: Args) => db.mail.filter((m) => m.account === a.account && m.folder === a.folder && (a.uids as number[]).includes(m.uid));
-const strip = ({ body: _b, ...m }: Stored): MailMessage => m;
+const strip = ({ body: _b, attached: _files, ...m }: Stored): MailMessage => m;
 
 export function installMockMail(params: URLSearchParams) {
   if (params.get("mockMail") !== "empty") seed();
@@ -145,6 +161,49 @@ export async function handleMail(cmd: string, a: Args, emit: Emit): Promise<unkn
       db.mail.push(...fresh);
       return fresh.map(strip);
     }
+    case "mail_search": return db.mail.flatMap(m => {
+      const names = m.body.attachments.map(f => f.name.toLowerCase());
+      const text = m.body.text.toLowerCase();
+      const hits = (a.terms as string[]).filter(term => term.startsWith("filename:")
+        ? names.some(n => n.includes(term.slice(9))) : text.includes(term) || names.some(n => n.includes(term)));
+      return hits.length ? [[m.account,m.folder,m.uid,hits]] : [];
+    });
+    case "mail_attachment": {
+      const m = db.mail.find(x => x.account === a.account && x.folder === a.folder && x.uid === a.uid && x.message_id === a.messageId);
+      const file = m?.body.attachments.find(f => f.index === a.index);
+      if (!file) throw fail("input", "Missing file");
+      return m?.attached?.[file.index] ?? { name: file.name, data: btoa(file.patch ? samplePatch : samplePdf()) };
+    }
+    case "mail_enqueue": {
+      const id = db.uid++;
+      const letter = JSON.parse(JSON.stringify(a.letter)) as MailOutgoing;
+      outbox.set(id, { id, letter, status: "waiting", account: letter.account, subject: letter.subject,
+        due: Math.max(Number(a.due), Date.now() + 10000), draft: a.draft as PendingSend["draft"] });
+      return id;
+    }
+    case "mail_outbox": return Array.from(outbox.values(), ({ letter: _l, ...o }) => o).sort((a,b) => a.due-b.due);
+    case "mail_pause_send": {
+      const o = outbox.get(Number(a.id));
+      if (!o || o.status !== "waiting") throw fail("input", "Not available");
+      o.status = "paused";
+      return null;
+    }
+    case "mail_cancel_send": {
+      const o = outbox.get(Number(a.id));
+      if (!o || o.status === "sending") throw fail("input","Not available");
+      outbox.delete(o.id);
+      return o.letter;
+    }
+    case "mail_deliver": {
+      const o = outbox.get(Number(a.id));
+      if (!o || o.status !== "waiting" || o.due > Date.now()) throw fail("input","Not due");
+      o.status = "sending";
+      try {
+        await handleMail("mail_send", {letter:o.letter}, emit);
+        outbox.delete(o.id);
+        return null;
+      } catch (e) { o.status = "failed"; throw e; }
+    }
     case "mail_body": {
       await sleep(80);
       const m = db.mail.find((x) => x.account === a.account && x.folder === a.folder && x.uid === a.uid);
@@ -171,7 +230,12 @@ export async function handleMail(cmd: string, a: Args, emit: Emit): Promise<unkn
       await sleep(250);
       if (l.subject === "offline") throw fail("network", "Connection refused");
       const acc = db.accounts.find((x) => x.id === l.account)!;
-      db.mail.push(add(l.account, `out${db.uid}`, { name: acc.sender, email: acc.email }, 0, l.subject, body(l.text, { html: l.html, attachments: l.files.map((f, index) => ({ index, name: f.split("/").pop()!, size: 3000, patch: f.endsWith(".patch") })) }), { role: cmd === "mail_send" ? "sent" : "drafts", to: l.to, cc: l.cc, references: l.references }));
+      const attached = [...l.attached, ...l.files.map(f => ({ name: f.split("/").pop()!, data: btoa(samplePatch) }))];
+      const attachments = attached.map(({name}, index) => ({ index, name, size: 3000, patch: name.endsWith(".patch") }));
+      const b = body(l.text, { html: l.html, bcc: cmd === "mail_send" ? [] : l.bcc, attachments });
+      const stored = add(l.account, `out${db.uid}`, { name: acc.sender, email: acc.email }, 0, l.subject, b,
+        { role: cmd === "mail_send" ? "sent" : "drafts", to: l.to, cc: l.cc, references: l.references });
+      db.mail.push({ ...stored, attached });
       return null;
     }
     case "mail_save_attachment": return a.path ?? "/home/dev/Downloads/file";

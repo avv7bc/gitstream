@@ -133,35 +133,6 @@ function insertAt(nodes: TreeNode[], targetId: string, node: TreeNode, pos: "bef
   return false;
 }
 
-// Папки всегда отображаются по алфавиту. Сортируем рекурсивно и in-place, не
-// трогая позиции репозиториев: переставляем только узлы-папки в занятых ими
-// слотах. Ссылки на объекты узлов сохраняются — expanded/выбор/реактивность
-// не ломаются.
-function sortFolders(nodes: TreeNode[]) {
-  for (const n of nodes) {
-    if (n.type === "folder") sortFolders(n.children);
-  }
-  const slots: number[] = [];
-  const folders: FolderNode[] = [];
-  nodes.forEach((n, i) => {
-    if (n.type === "folder") {
-      slots.push(i);
-      folders.push(n);
-    }
-  });
-  folders.sort((a, b) =>
-    a.name.localeCompare(b.name, undefined, { sensitivity: "base" })
-  );
-  slots.forEach((idx, k) => {
-    nodes[idx] = folders[k];
-  });
-}
-
-function applyFolderSort() {
-  sortFolders(tree.value);
-  saveTree();
-}
-
 // --- Плоский список видимых строк ---
 // Дерево рендерится одним списком строк с глубиной: так вложенные папки
 // любой глубины показывают своё содержимое (шаблон не ограничен двумя
@@ -273,10 +244,7 @@ function onDrop(e: DragEvent, targetNode: TreeNode) {
     insertAt(tree.value, targetNode.id, dragged, dropPosition.value);
   }
 
-  applyFolderSort();
-  draggedId.value = null;
-  dropTargetId.value = null;
-  dropPosition.value = null;
+  onDragEnd();
 }
 
 // --- Drop on root (empty area) ---
@@ -287,10 +255,7 @@ function onDropRoot(e: DragEvent) {
   if (dragged) {
     tree.value.push(dragged);
   }
-  applyFolderSort();
-  draggedId.value = null;
-  dropTargetId.value = null;
-  dropPosition.value = null;
+  onDragEnd();
 }
 
 // --- Drop indicator class ---
@@ -474,7 +439,6 @@ function confirmAddGroup(name: string) {
     tree.value.push(node);
   }
   selectedId.value = id;
-  applyFolderSort();
   showAddGroupDialog.value = false;
   addGroupTargetId.value = null;
 }
@@ -500,7 +464,6 @@ async function refreshRepoNodes(nodes: TreeNode[]) {
 
 onMounted(() => {
   if (tree.value.length > 0) {
-    applyFolderSort();
     refreshRepoNodes(tree.value);
   }
   // Показываем активный источник после смены раскладки.
@@ -582,11 +545,6 @@ function confirmRename(newName: string) {
       if (account) void updateAccount({ ...account, name: newName }).catch(e => fail(i18n.value.mail.failed.save, e));
     } else if (node) {
       node.name = newName;
-      // Rename may change a folder's alphabetical position.
-      applyFolderSort();
-      // Trigger reactivity
-      tree.value = [...tree.value];
-      saveTree();
     }
   }
   showRenameDialog.value = false;

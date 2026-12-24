@@ -325,12 +325,12 @@
 }
 
 /* Счётчик — пилюля сразу за названием; кнопки уезжают вправо */
+:root[data-skin="graphite"] .sidebar-tree .section-header .section-count { margin-right: auto; }
 :root[data-skin="graphite"] .sidebar-tree .section-count {
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
   height: 16px;
-  margin-right: auto;
   padding: 0 6px;
   border-radius: 8px;
   background: var(--gr-raised);

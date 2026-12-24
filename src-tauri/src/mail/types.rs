@@ -154,6 +154,7 @@ pub struct Attachment {
 
 #[derive(Serialize, Clone, Debug)]
 pub struct Body {
+    pub bcc: Vec<Person>,
     /// Очищенный HTML; None — письмо только текстовое.
     pub html: Option<String>,
     pub text: String,
@@ -165,8 +166,16 @@ pub struct Body {
     pub inline_patch: bool,
 }
 
-#[derive(Deserialize, Clone, Debug)]
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct AttachedFile {
+    pub name: String,
+    pub data: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
 pub struct Outgoing {
+    #[serde(default)]
+    pub attached: Vec<AttachedFile>,
     pub account: String,
     pub to: Vec<Person>,
     #[serde(default)]
@@ -278,3 +287,23 @@ pub struct Changes {
     pub folders_changed: bool,
     pub synced: std::collections::HashMap<String, i64>,
 }
+
+#[derive(Serialize, Deserialize, Clone, Debug)]
+pub struct DraftKey {
+    pub account: String,
+    pub folder: String,
+    pub uid: u32,
+    pub message_id: String,
+}
+
+#[derive(Serialize, Debug)]
+pub struct PendingSend {
+    pub id: i64,
+    pub account: String,
+    pub subject: String,
+    pub due: i64,
+    pub status: String,
+    pub draft: Option<DraftKey>,
+}
+
+pub type SearchHit = (String, String, u32, Vec<String>);

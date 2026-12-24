@@ -178,9 +178,15 @@ pub fn safe_name(name: &str) -> String {
     if s.is_empty() { "attachment".into() } else { s }
 }
 
+pub fn searchable(raw: &[u8]) -> (String, String) {
+    let Some(m) = MessageParser::default().parse(raw) else { return Default::default() };
+    let names = attachments(&m).into_iter().map(|a| a.name.to_lowercase()).collect::<Vec<_>>().join("\n");
+    (text_of(&m).to_lowercase(), names)
+}
+
 pub fn body(raw: &[u8], allow_images: bool) -> Body {
     let Some(m) = MessageParser::default().parse(raw) else {
-        return Body { html: None, text: String::from_utf8_lossy(raw).into_owned(), styled: false, blocked_images: 0, attachments: vec![], inline_patch: false };
+        return Body { bcc: vec![], html: None, text: String::from_utf8_lossy(raw).into_owned(), styled: false, blocked_images: 0, attachments: vec![], inline_patch: false };
     };
     let text = text_of(&m);
     // body_html(0) у текстовых писем строится из текста — такие показываем как текст.
@@ -202,6 +208,7 @@ pub fn body(raw: &[u8], allow_images: bool) -> Body {
         None => (None, false, 0),
     };
     Body {
+        bcc: people(m.bcc()),
         inline_patch: is_inline_patch(m.subject().unwrap_or_default(), &text),
         attachments: attachments(&m),
         html,

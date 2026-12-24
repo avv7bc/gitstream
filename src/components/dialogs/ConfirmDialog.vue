@@ -6,6 +6,8 @@ import DialogSubtitle from "./DialogSubtitle.vue";
 
 const props = defineProps<{
   message: string;
+  title?: string;
+  focusCancel?: boolean;
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
@@ -31,13 +33,14 @@ const { i18n } = useI18n();
 // Забираем фокус с элемента под диалогом: иначе Enter активирует его
 // (или кнопку подтверждения) — для quit-диалога это закрывало программу.
 onMounted(() => {
-  dialogRef.value?.focus();
+  if (props.focusCancel) dialogRef.value?.querySelector<HTMLButtonElement>(".dialog-footer .btn-secondary")?.focus();
+  else dialogRef.value?.focus();
 });
 
 // Enter = подтвердить (как в PullDialog). Если фокус на конкретной кнопке
 // (Tab-навигация) — активируется она, иначе срабатывает кнопка подтверждения.
 function onEnterKey(e: KeyboardEvent) {
-  if ((e.target as HTMLElement)?.tagName === "BUTTON") return;
+  if (props.focusCancel || (e.target as HTMLElement)?.tagName === "BUTTON") return;
   e.preventDefault();
   onConfirm();
 }
@@ -52,7 +55,7 @@ function onConfirm() {
   <div class="modal-overlay" @click.self="$emit('close')">
     <div class="modal-dialog confirm-dialog" :style="dragStyle" tabindex="-1" ref="dialogRef" @keydown.enter="onEnterKey">
       <div class="dialog-header" @mousedown="onDragStart">
-        <h3>{{ i18n.dialog.confirm.title }}</h3>
+        <h3>{{ title ?? i18n.dialog.confirm.title }}</h3>
         <DialogSubtitle :text="subtitle || null" :mono="subtitleMono" />
         <button class="close-btn" v-tooltip="i18n.toast.close + ' (Esc)'" :aria-label="i18n.toast.close" @click="$emit('close')">
           <svg width="14" height="14" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.5"/></svg>
@@ -79,10 +82,10 @@ function onConfirm() {
           class="btn"
           :class="danger ? 'btn-danger' : 'btn-primary'"
           :disabled="confirmDisabled"
-          v-tooltip="(confirmLabel || i18n.dialog.confirm.ok) + ' (Enter)'"
+          v-tooltip="(confirmLabel || i18n.dialog.confirm.ok) + (focusCancel ? '' : ' (Enter)')"
           @click="onConfirm"
         >
-          {{ confirmLabel || i18n.dialog.confirm.ok }}<kbd class="btn-kbd" aria-hidden="true">↵</kbd>
+          {{ confirmLabel || i18n.dialog.confirm.ok }}<kbd v-if="!focusCancel" class="btn-kbd" aria-hidden="true">↵</kbd>
         </button>
       </div>
     </div>

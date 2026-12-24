@@ -1,4 +1,6 @@
 //! Почта: команды Tauri поверх Engine. Пароли и токены — в системном хранилище ключей.
+mod actions;
+pub use actions::*;
 mod engine;
 mod gitref;
 mod google;
@@ -359,8 +361,11 @@ fn write_new(dir: &Path, name: &str, data: &[u8]) -> std::io::Result<PathBuf> {
 
 /// Применяет патч из письма (вложение или само письмо) через `git am`.
 #[tauri::command]
-pub async fn mail_apply_patch(state: State<'_, MailState>, account: String, folder: String, uid: u32, index: Option<usize>, repo_path: String) -> Res<String> {
+pub async fn mail_apply_patch(state: State<'_, MailState>, account: String, folder: String, uid: u32, message_id: String, index: Option<usize>, repo_path: String) -> Res<String> {
     let raw = raw(&state, &account, &folder, uid).await?;
+    if parse::meta(&raw).message_id != message_id {
+        return Err(MailError::new("folderChanged", "Message changed"));
+    }
     let patch = match index {
         Some(i) => parse::attachment(&raw, i).ok_or_else(|| MailError::new("input", "No such attachment"))?.1,
         None => raw,

@@ -106,7 +106,7 @@ impl Engine {
                 result => result?,
             };
             if f.role == "inbox" {
-                fresh.extend(lock(&self.store).by_uids(&a.id, &f.path, &added)?.into_iter().filter(|m| m.unread));
+                fresh.extend(lock(&self.store).by_uids(&a.id, &f.path, &added)?);
             }
         }
         Ok(fresh)

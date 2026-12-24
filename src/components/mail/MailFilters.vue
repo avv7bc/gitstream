@@ -11,12 +11,12 @@ import SidebarChevron from "@/components/SidebarChevron.vue";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
 const { repoPath } = useRepo();
-const { prefs, accountOf, foldersFor, sync, mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
+const { tools, showTools, openSmart, outbox, prefs, accountOf, foldersFor, sync, mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
 const ROLES = ["inbox", "sent", "drafts", "archive", "spam", "trash"] as const;
-const SMART_ICON: Record<SmartFilter, MailIconName> = { unread: "mail", starred: "star", attachments: "clip", answer: "reply", people: "user", bots: "bell" };
+const SMART_ICON: Record<SmartFilter, MailIconName> = { unread: "mail", starred: "star", attachments: "clip", answer: "reply", waiting: "sent", people: "user", bots: "bell" };
 const closed = ref(new Set(["acc"]));
 function toggle(k: string) {
   const s = new Set(closed.value);
@@ -87,6 +87,11 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
             <MailIcon :name="r" /><span class="mail-ell">{{ t.folders[r] }}</span><span v-if="count(r)" class="section-count">{{ count(r) }}</span>
           </button>
         </div>
+      </div>
+      <div class="section">
+        <button class="sidebar-item mail-row" v-tooltip="t.work.outbox" @click="showTools('outbox')"><MailIcon name="sent" /><span class="mail-ell">{{ t.work.outbox }}</span><span v-if="outbox.length" class="section-count">{{ outbox.length }}</span></button>
+        <button class="sidebar-item mail-row" v-tooltip="t.work.reminders" @click="showTools('reminders')"><MailIcon name="bell" /><span class="mail-ell">{{ t.work.reminders }}</span><span v-if="tools.reminders.length" class="section-count">{{ tools.reminders.length }}</span></button>
+        <button v-for="view in tools.smart" :key="view.id" class="sidebar-item mail-row" v-tooltip="view.name + ' · ' + view.query" @click="openSmart(view)"><MailIcon name="search" /><span class="mail-ell">{{ view.name }}</span></button>
       </div>
       <div v-if="accounts.length > 1" class="section">
         <button class="section-header" :aria-expanded="!closed.has('acc')" v-tooltip="t.filterAccounts" @click="toggle('acc')">

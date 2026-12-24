@@ -15,8 +15,8 @@ export interface MailThread {
   attachments: boolean;
 }
 
-export type SmartFilter = "unread" | "starred" | "attachments" | "answer" | "people" | "bots";
-export const SMART_FILTERS: SmartFilter[] = ["unread", "starred", "attachments", "answer", "people", "bots"];
+export type SmartFilter = "unread" | "starred" | "attachments" | "answer" | "waiting" | "people" | "bots";
+export const SMART_FILTERS: SmartFilter[] = ["unread", "starred", "attachments", "answer", "waiting", "people", "bots"];
 
 /** Письмо остаётся тем же после перемещения: номер (uid) меняется, Message-ID — нет. */
 export function messageKey(m: MailMessage): string {
@@ -97,7 +97,7 @@ export function buildThreads(messages: MailMessage[], inScope: (m: MailMessage) 
 }
 
 /** Слова запроса плюс from: to: subject: is:unread|starred has:attachment */
-export function matchQuery(m: MailMessage, query: string): boolean {
+export function matchQuery(m: MailMessage, query: string, hits?: Set<string>): boolean {
   const words = query.toLowerCase().split(/\s+/).filter(Boolean);
   return words.every((w) => {
     const i = w.indexOf(":");
@@ -105,13 +105,20 @@ export function matchQuery(m: MailMessage, query: string): boolean {
     const value = w.slice(i + 1);
     const people = (l: MailMessage["to"]) => l.some((p) => `${p.name} ${p.email}`.toLowerCase().includes(value));
     switch (key) {
+      case "filename": return !!value && !!hits?.has(w);
+      case "after":
+      case "before": {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+        const day = Date.parse(value + "T00:00:00") / 1000;
+        return key === "after" ? m.date >= day : m.date < day;
+      }
       case "from": return people([m.from]);
       case "to": return people([...m.to, ...m.cc]);
       case "subject": return m.subject.toLowerCase().includes(value);
       case "is": return value === "unread" ? m.unread : value === "starred" ? m.starred : false;
       case "has": return value.startsWith("att") && m.attachments;
     }
-    return `${m.subject} ${m.snippet} ${m.from.name} ${m.from.email}`.toLowerCase().includes(w);
+    return hits?.has(w) || `${m.subject} ${m.snippet} ${m.from.name} ${m.from.email}`.toLowerCase().includes(w);
   });
 }
 
@@ -122,10 +129,10 @@ export function matchSmart(t: MailThread, f: SmartFilter, myEmails: Set<string>)
     case "attachments": return t.attachments;
     case "people": return !t.last.automated;
     case "bots": return t.last.automated;
-    case "answer": {
-      const sent = t.messages.filter((m) => m.role !== "drafts");
-      const last = sent[sent.length - 1];
-      return !!last && !last.automated && !myEmails.has(last.from.email.toLowerCase());
+    case "answer":
+    case "waiting": {
+      const last = [...t.messages].reverse().find(m => m.role !== "drafts");
+      return !!last && !last.automated && myEmails.has(last.from.email.toLowerCase()) === (f === "waiting");
     }
   }
 }
