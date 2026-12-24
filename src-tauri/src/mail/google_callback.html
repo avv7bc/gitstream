@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="{{lang}}">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GitStream · {{title}}</title>
+  <script>
+    history.replaceState(null, "", "/");
+    window.close();
+  </script>
+  <link rel="icon" href="data:image/png;base64,{{icon}}">
+  <style>
+    :root { color-scheme: light dark; font: 100%/1.5 system-ui, sans-serif; color: #172033; background: #f7f9fc; }
+    body { margin: 0; min-height: 100vh; display: grid; place-items: center; text-align: center; }
+    main { padding: 2rem; }
+    header { display: flex; align-items: center; justify-content: center; gap: .6rem; font-weight: 650; }
+    h1 { margin: 1.5rem 0 .5rem; font-size: clamp(1.5rem, 4vw, 2rem); line-height: 1.2; text-wrap: balance; }
+    p { margin: 0; color: #4a5870; }
+    @media (prefers-color-scheme: dark) {
+      :root { color: #e8edf7; background: #101520; }
+      p { color: #b4bfd4; }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header><img src="data:image/png;base64,{{icon}}" width="32" height="32" alt="">GitStream</header>
+    <h1>{{title}}</h1>
+    <p>{{detail}}</p>
+  </main>
+</body>
+</html>

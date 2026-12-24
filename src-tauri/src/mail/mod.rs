@@ -82,8 +82,14 @@ pub struct ProbeError {
 }
 
 #[tauri::command]
-pub async fn mail_google_login(app: AppHandle, state: State<'_, MailState>, flow: String, import_client: bool) -> Res<String> {
-    state.get()?.google.login(app, flow, import_client).await
+pub async fn mail_google_login(
+    window: tauri::WebviewWindow,
+    state: State<'_, MailState>,
+    flow: String,
+    import_client: bool,
+    locale: String,
+) -> Res<String> {
+    state.get()?.google.login(window, flow, import_client, &locale).await
 }
 
 #[tauri::command]

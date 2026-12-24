@@ -109,9 +109,11 @@ GitStream includes a Google Desktop app client ID. Sign-in requires the matching
 1. Configure the consent screen in [Google Auth Platform](https://console.cloud.google.com/auth/overview). Add the Gmail address under **Audience → Test users** for an external app in testing.
 2. Allow the restricted scope `https://mail.google.com/` under **Data Access**. Gmail IMAP and SMTP require full mailbox access. GitStream also requests `openid email` to identify the selected account.
 3. Create a [Desktop app OAuth client](https://console.cloud.google.com/auth/clients), download the JSON, then select **Choose client JSON** in GitStream. Keep the file outside the repository. After successful authorization GitStream remembers the client in the system keyring.
-4. Approve access in the system browser and return to GitStream. The setup wizard checks IMAP and SMTP before adding the mailbox.
+4. Approve access in the system browser. Google redirects to a temporary address on `127.0.0.1` so GitStream can receive the response. Setup continues automatically. If the tab stays open, you can close it. The wizard checks IMAP and SMTP before adding the mailbox.
 
-To override the client, set `GITSTREAM_GOOGLE_CLIENT_ID` and `GITSTREAM_GOOGLE_CLIENT_SECRET` together at runtime or when compiling Rust. Runtime settings take priority, followed by imported clients and then build defaults. Official releases require the `GITSTREAM_GOOGLE_CLIENT_SECRET` GitHub Actions secret for the built-in ID. Desktop client credentials embedded in a binary are extractable. Use only a Desktop app client. External apps in testing normally require renewed authorization after seven days. Public distribution with Gmail access may require [Google verification](https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification).
+To override the client, set `GITSTREAM_GOOGLE_CLIENT_ID` and `GITSTREAM_GOOGLE_CLIENT_SECRET` together at runtime or when compiling Rust. Runtime settings take priority, followed by imported clients and then build defaults. Official releases require the `GITSTREAM_GOOGLE_CLIENT_SECRET` GitHub Actions secret for the built-in ID. Desktop client credentials embedded in a binary are extractable. Use only a Desktop app client. External apps in testing normally require renewed authorization after seven days.
+
+Google shows an [unverified app warning](https://support.google.com/cloud/answer/7454865) when the public OAuth project lacks approval for the requested Gmail access. See the [verification checklist and demo script](docs/google-oauth-verification.md).
 
 Removing the mailbox clears local data. To revoke access at Google, visit [Google Account connections](https://myaccount.google.com/connections).
 
