@@ -632,7 +632,7 @@ defineExpose({
       </button>
     </div>
     <div
-      ref="treeElement" class="repos-tree"
+      ref="treeElement" class="repos-tree" :class="{ reordering: !!draggedId }"
       @dragover.prevent
       @drop="onDropRoot"
       @selectstart.prevent
@@ -873,6 +873,12 @@ defineExpose({
 }
 .tree-node.dragging {
   opacity: 0.4;
+}
+/* При переходе с текста на край строки не теряем цель перетаскивания. */
+.repos-tree.reordering .tree-node > *,
+.tree-node.drop-before::before,
+.tree-node.drop-after::after {
+  pointer-events: none;
 }
 .tree-node.indented {
   padding-left: 28px;
