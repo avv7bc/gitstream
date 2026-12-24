@@ -285,3 +285,57 @@ it("does not restore stale search hits after another message takes the same UID"
   await mail.reload();
   expect(mail.threads.value).toHaveLength(0);
 });
+
+it("выбирает все переписки текущего отбора, включая не показанные на экране", async () => {
+  const many = Array.from({ length: 400 }, (_, i) => ({ ...letter, uid: i + 1, message_id: `m${i}`, subject: `S${i}` }));
+  const mail = await mailbox(...many, { ...trashed, message_id: "old" });
+  mail.selectAll();
+  expect(mail.checkedThreads.value).toHaveLength(400);
+  mail.query.value = "S399";
+  expect(mail.checkedThreads.value).toHaveLength(0);
+  mail.selectAll();
+  expect(mail.checkedThreads.value.map(t => t.last.uid)).toEqual([400]);
+});
+
+it("очищает папку целиком частями, не трогая другие папки и ящики", async () => {
+  const many = Array.from({ length: 1100 }, (_, i) => ({ ...letter, uid: i + 1, message_id: `m${i}`, subject: `S${i}` }));
+  const mail = await mailbox(...many, { ...letter, account: "home" }, { ...letter, folder: "Sent", role: "sent" });
+  invoke.mockResolvedValueOnce([{ id: "work", email: "", folders: [{ path: "INBOX", role: "inbox", name: "INBOX" }] }])
+    .mockResolvedValueOnce(changes([]));
+  await mail.reload(true);
+  mail.query.value = "S5";
+  mail.requestClear("inbox");
+  expect(mail.clearing.value?.list).toHaveLength(1100);
+  // Одно письмо удалили с другого устройства, пока был открыт диалог.
+  invoke.mockResolvedValueOnce(changes([], [many[0]]));
+  await mail.reload();
+  invoke.mockImplementation(async (cmd: string) => cmd === "mail_move" ? "Trash" : changes([]));
+  await mail.confirmClear();
+  const moves = invoke.mock.calls.filter(c => c[0] === "mail_move").map(c => c[1]);
+  expect(moves.map(m => m.uids.length)).toEqual([500, 500, 99]);
+  expect(moves.every(m => m.account === "work" && m.folder === "INBOX" && m.target === "trash")).toBe(true);
+  expect(mail.clearing.value).toBeNull();
+});
+
+it("после отказа сервера не отправляет остальные части той же папки", async () => {
+  const many = Array.from({ length: 1100 }, (_, i) => ({ ...letter, uid: i + 1, message_id: `m${i}`, subject: `S${i}` }));
+  const mail = await mailbox(...many);
+  mail.selectAll();
+  invoke.mockImplementation(async (cmd: string) => { if (cmd === "mail_move") throw new Error("offline"); return changes([]); });
+  await mail.moveSelection("trash");
+  expect(invoke.mock.calls.filter(c => c[0] === "mail_move")).toHaveLength(1);
+  expect(mail.checkedThreads.value).toHaveLength(1100);
+  expect(toast).toHaveBeenCalledTimes(1);
+});
+
+it("очищает корзину насовсем, даже если открыта другая папка", async () => {
+  const mail = await mailbox(letter, trashed);
+  invoke.mockResolvedValueOnce([{ id: "work", email: "", folders: [{ path: "Trash", role: "trash", name: "Trash" }] }])
+    .mockResolvedValueOnce(changes([]));
+  await mail.reload(true);
+  mail.requestClear("trash");
+  invoke.mockResolvedValueOnce(null).mockResolvedValueOnce(changes([], [trashed]));
+  await mail.confirmClear();
+  expect(invoke).toHaveBeenCalledWith("mail_delete", { account: "work", folder: "Trash", uids: [11] });
+  expect(mail.messages.value.map(m => m.uid)).toEqual([1]);
+});

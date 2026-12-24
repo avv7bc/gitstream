@@ -23,7 +23,7 @@ import MailReader from "./MailReader.vue";
 
 const emit = defineEmits<{ patched: [path: string, oid: string] }>();
 const mail = useMail();
-const { organizer, nextSend, seconds, notice, cancelSend, checkedThreads, clearSelection, moveSelection, moveLetter, showTools, threads, selectedThread, folder, compose, prefs, accounts, accountOf, folderLabel, openThread, archive, trash, toggleStar, toggleUnread, reply, composeNew, moveThread, deleteForever, fail } = mail;
+const { organizer, nextSend, seconds, notice, cancelSend, checkedThreads, clearSelection, selectAll, clearing, confirmClear, moveSelection, moveLetter, showTools, threads, selectedThread, folder, compose, prefs, accounts, accountOf, folderLabel, openThread, archive, trash, toggleStar, toggleUnread, reply, composeNew, moveThread, deleteForever, fail } = mail;
 const { i18n } = useI18n();
 const vFocus = { mounted: (e: HTMLElement) => e.focus() };
 const t = computed(() => i18n.value.mail);
@@ -99,6 +99,25 @@ function confirmRemoval(list: MailThread[], letter?: MailMessage) {
       removing.value = null;
     } };
 }
+const clearLabels = computed(() => {
+  const c = clearing.value;
+  if (!c) return null;
+  const { target, list } = c;
+  const found = typeof target === "string" ? undefined : accountOf(target.account)?.folders.find(f => f.path === target.path);
+  const name = typeof target === "string" ? (t.value.folders as Record<string, string>)[target] : found ? folderLabel(found) : target.path;
+  const permanent = target === "trash";
+  return {
+    title: t.value.work.clearTitle.replace("{name}", () => name).replace("{n}", String(list.length)),
+    message: permanent ? t.value.work.cannotUndo : t.value.work.clearText,
+    confirm: permanent ? t.value.deleteForever : t.value.trashHint,
+    accounts: [...new Set(list.map(m => accountOf(m.account)?.name ?? m.account))].join(" · "),
+  };
+});
+// Фокус переходит в рабочую область, чтобы сразу действовал Delete.
+function selectAllRows() {
+  selectAll();
+  root.value?.focus({ preventScroll: true });
+}
 function removeSelected() {
   if (folder.value === "trash") confirmRemoval(checkedThreads.value);
   else void moveSelection("trash");
@@ -151,13 +170,14 @@ async function applyPatch() {
 const closeComposer = () => window.dispatchEvent(new Event("gitstream:mail-compose-close"));
 
 // Только всплывающие элементы участвуют в стеке Esc и перехвата закрытия приложения.
-const blocking = computed(() => !!(organizer.value || preview.value || menu.value || removing.value || patch.value || compose.value?.place === "panel"));
+const blocking = computed(() => !!(organizer.value || preview.value || menu.value || removing.value || clearing.value || patch.value || compose.value?.place === "panel"));
 const hasOverlay = computed(() => blocking.value || !!compose.value);
 function closeTop() {
   if (preview.value) preview.value = null;
   else if (organizer.value) organizer.value = null;
   else if (menu.value) menu.value = null;
   else if (removing.value) removing.value = null;
+  else if (clearing.value) clearing.value = null;
   else if (patch.value) { if (!patchBusy.value) patch.value = null; }
   else if (compose.value) closeComposer();
 }
@@ -176,7 +196,13 @@ function onKey(e: KeyboardEvent) {
   if (!mail.mailActive.value || e.defaultPrevented || e.isComposing || blocking.value
       || mail.wizardOpen.value || mail.settingsAccount.value
       || document.querySelector(".modal-overlay, .ctx-menu, .fc-overlay, .mail-toolbar .dropdown-menu")) return;
-  if (e.ctrlKey || e.metaKey || el.closest?.("input, textarea, select, [contenteditable=true]")) return;
+  if (el.closest?.("input, textarea, select, [contenteditable=true]")) return;
+  if (e.ctrlKey || e.metaKey) {
+    if (e.code !== "KeyA" || e.shiftKey || e.altKey || !threads.value.length) return;
+    e.preventDefault();
+    selectAllRows();
+    return;
+  }
   if (!e.altKey && e.key === "Escape" && checkedThreads.value.length) { clearSelection(); return; }
   if (!e.altKey && e.key === "Escape" && single.value) { mail.selectedKey.value = null; return; }
   if (!accounts.value.length) return;
@@ -232,7 +258,7 @@ onUnmounted(() => {
 <template>
   <section ref="root" tabindex="-1" class="mail-workspace" :class="{ single, reading: !!selectedThread }" :aria-label="t.title">
     <template v-if="accounts.length">
-      <MailFeed ref="feedRef" :style="{ width: sizes.px('feed') }" @menu="threadMenu" @remove="removeSelected" />
+      <MailFeed ref="feedRef" :style="{ width: sizes.px('feed') }" @menu="threadMenu" @remove="removeSelected" @select-all="selectAllRows" />
       <div class="resize-handle-v" @mousedown="sizes.start($event, 'feed')" />
     </template>
     <MailReader ref="readerRef" @letter-menu="letterMenu" @move-menu="moveMenu" @patch="openPatch" @remove="confirmRemoval([$event])" @preview="(m, index) => preview = { m, index }" />
@@ -270,6 +296,9 @@ onUnmounted(() => {
     <MailOrganizer v-if="organizer" @close="organizer = null" />
     <ConfirmDialog v-if="removing" :title="t.work.permanent.replace('{n}', String(removing.count))" focus-cancel :message="t.work.cannotUndo" :confirm-label="t.deleteForever" :cancel-label="t.cancel" :subtitle="removing.subject" danger @close="removing = null" @confirm="removing.run()">
       <p class="mail-dim" style="overflow-wrap:anywhere">{{ removing.subject }}</p>
+    </ConfirmDialog>
+    <ConfirmDialog v-if="clearLabels" :title="clearLabels.title" focus-cancel :message="clearLabels.message" :confirm-label="clearLabels.confirm" :cancel-label="t.cancel" :subtitle="clearLabels.accounts" danger @close="clearing = null" @confirm="confirmClear">
+      <p class="mail-dim">{{ t.work.clearScope }}</p>
     </ConfirmDialog>
     <div v-if="patch" class="modal-overlay" :inert="!!preview" @click.self="!patchBusy && (patch = null)">
       <form class="modal-dialog mail-patch" role="dialog" :aria-label="t.applyPatchTitle" @submit.prevent="applyPatch">

@@ -91,6 +91,7 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - GitStream keeps a local SQLite cache and syncs changes using IMAP UIDs, CONDSTORE and QRESYNC when available. It refreshes the folder list hourly and checks each active folder in full every 24 hours by default. Servers without CONDSTORE get a separate flag check every 30 minutes. Enable **IMAP IDLE** for immediate inbox updates. Scheduled checks continue during disconnects.
 - **Settings → Mail** also controls the full check interval and offline downloads. The 512 MB default limit covers cached message bodies across all accounts. Headers and previews remain after older bodies are evicted. Offline downloads store whole messages up to 8 MB, with an option to include messages with attachments. Larger messages require a connection.
 - Existing mailboxes start at the top level. Deleting a folder in **Sources** returns its mailboxes there. Use **Remove account** to disconnect an account and clear its local data.
+- To empty a folder, right-click it and choose **Empty folder**. Messages move to Trash; emptying Trash deletes them forever. Only downloaded messages are affected, so mail older than the sync period stays on the server. To delete only what the current search or filters show, press **Ctrl+A** or tick the checkbox next to search, then **Del**.
 - **Search** covers headers and snippets, plus the full text and attachment names of messages downloaded locally. Combine terms with `from:anna has:attachment` or use `filename:pdf after:2026-01-01 before:2026-02-01`. A matching conversation opens at the matching message. Clearing the search keeps the current mailbox.
 - **Reading** keeps the context panel collapsed when there are no related conversations or the window is too narrow. The paperclip in the heading lists attachments across the conversation. Click a file to preview PDF, image, text or patch content. The download button saves a copy. Review the path, branch and working tree status before applying a patch with `git am`.
 - **Selection and deletion** work in the open folder. Click the avatar or Ctrl/Cmd-click a row to select individual conversations. Shift-click selects a range. The selection bar shows both conversation and message counts. The menu on a single message moves only that message. Use **Undo** in the status bar within seven seconds of a reversible move. Deleting from Trash requires confirmation.
@@ -135,7 +136,7 @@ Removing the mailbox clears local data. To revoke access at Google, visit [Googl
 - **Ctrl+P** — command palette (Focus skin; in other skins it toggles the parameters panel)
 - **Ctrl+B** — show/hide the navigator (Focus skin)
 - **Esc** — close only the topmost dialog/window
-- In mail: **J / K** — next / previous conversation, **R** — reply, **C** — new message, **E** — archive, **Del** — delete, **/** — search, **Ctrl+Enter** — send
+- In mail: **J / K** — next / previous conversation, **R** — reply, **C** — new message, **E** — archive, **Ctrl+A** — select all conversations, **Del** — delete, **/** — search, **Ctrl+Enter** — send
 
 ### Skins
 Skins change the whole look of the app — palette, fonts, panel shapes and, for Focus, the panel layout. In **Settings → Appearance**, pick a skin and set **Color Theme** to Light, Dark or Follow OS. Default offers additional color themes in the same menu.

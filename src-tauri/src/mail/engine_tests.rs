@@ -151,6 +151,20 @@ async fn dovecot_full_cycle() {
     e2.sync(&a2.id, Some(&trash), |_, _| {}).await.unwrap();
     assert!(!other_has(&trash) && !other_has("INBOX"));
 
+    // Очистка папки: все письма сразу находятся в корзине под новыми номерами.
+    let batch: Vec<u32> = (20..80).map(|n| uid(n).unwrap().1).collect();
+    e.move_to(id, "INBOX", &batch, "trash").await.unwrap();
+    e2.sync(&a2.id, Some(&trash), |_, _| {}).await.unwrap();
+    for n in 20..80 {
+        let (path, u, ..) = uid(n).unwrap();
+        assert_eq!(path, trash);
+        assert!(e2.messages().unwrap().iter().any(|m| m.folder == trash && m.uid == u && m.message_id == format!("n{n}@acme.io")));
+    }
+    let batch: Vec<u32> = (20..80).map(|n| uid(n).unwrap().1).collect();
+    e.delete(id, &trash, &batch).await.unwrap();
+    e2.sync(&a2.id, Some(&trash), |_, _| {}).await.unwrap();
+    assert!(!e2.messages().unwrap().iter().any(|m| m.folder == trash));
+
     // удаление насовсем
     let (_, u6, ..) = uid(6).unwrap();
     e.delete(id, "INBOX", &[u6]).await.unwrap();

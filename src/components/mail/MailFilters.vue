@@ -11,7 +11,7 @@ import SidebarChevron from "@/components/SidebarChevron.vue";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
 const { repoPath } = useRepo();
-const { tools, showTools, openSmart, outbox, prefs, accountOf, foldersFor, sync, mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
+const { lettersIn, requestClear, tools, showTools, openSmart, outbox, prefs, accountOf, foldersFor, sync, mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -37,6 +37,11 @@ const custom = computed(() => accounts.value.filter((a) => accountOn(a.id)).flat
 const labels = computed(() => t.value.preferences);
 const menu = ref<{ x: number; y: number; target: typeof folder.value; settings: boolean } | null>(null);
 const menuElement = useMenuPosition(menu);
+const clearCount = computed(() => menu.value ? lettersIn(menu.value.target).length : 0);
+function clearFolder() {
+  if (menu.value) requestClear(menu.value.target);
+  menu.value = null;
+}
 const targets = computed(() => menu.value ? foldersFor(menu.value.target) : []);
 type Target = typeof targets.value[number];
 function defaultInterval(x: Target) {
@@ -160,6 +165,8 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
           <button class="ctx-item ctx-item--keyed" role="menuitem" v-tooltip="labels.folderSettings" @click="menu = { ...menu, settings: true }">{{ labels.folderSettings }}<span>›</span></button>
           <div class="ctx-separator" role="separator" />
           <button class="ctx-item" role="menuitem" v-tooltip="labels.resync" @click="refresh(true)">{{ labels.resync }}</button>
+          <div class="ctx-separator" role="separator" />
+          <button class="ctx-item ctx-danger" role="menuitem" :disabled="!clearCount" v-tooltip="t.work.clearFolder" @click="clearFolder">{{ t.work.clearFolder }}…<span v-if="clearCount"> · {{ clearCount }}</span></button>
         </template>
       </div>
     </template>

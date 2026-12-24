@@ -4,7 +4,7 @@
 //! отказе сервера заканчиваются успехом с неполным результатом. Синхронизация по
 //! такому ответу удалила бы письма из кэша, поэтому здесь результат отдаётся только
 //! после явного OK на нашу команду.
-use imap_proto::{AttributeValue, MailboxDatum, NameAttribute, Response, Status};
+use imap_proto::{AttributeValue, MailboxDatum, MessageSection, NameAttribute, Response, SectionPath, Status};
 
 use super::net::{timed, Session, OP_TIMEOUT};
 use super::types::{MailError, Res};
@@ -135,7 +135,7 @@ fn item(r: &Response<'_>) -> Option<Item> {
             AttributeValue::BodyStructure(body) => i.attachments = Some(has_attachments(body)),
             AttributeValue::InternalDate(d) => i.received = parse_date(d),
             AttributeValue::Rfc822Size(n) => i.size = Some(*n),
-            AttributeValue::BodySection { section: None, data: Some(d), .. } => i.body = Some(d.to_vec()),
+            AttributeValue::BodySection { section: None | Some(SectionPath::Full(MessageSection::Header)), data: Some(d), .. } => i.body = Some(d.to_vec()),
             _ => {}
         }
     }
@@ -145,6 +145,11 @@ fn item(r: &Response<'_>) -> Option<Item> {
 
 pub async fn fetch(s: &mut Session, set: &str, query: &str) -> Res<Vec<Item>> {
     run(s, &format!("UID FETCH {set} {query}"), item).await
+}
+
+/// Письма выбранной папки с порядкового номера `first` до конца; в `body` — только Message-ID.
+pub async fn message_ids(s: &mut Session, first: u32) -> Res<Vec<Item>> {
+    run(s, &format!("FETCH {first}:* (UID BODY.PEEK[HEADER.FIELDS (MESSAGE-ID)])"), item).await
 }
 
 pub async fn changes(s: &mut Session, since: u64, qresync: bool) -> Res<(Vec<Item>, Vec<std::ops::RangeInclusive<u32>>)> {
