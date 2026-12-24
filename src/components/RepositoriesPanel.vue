@@ -508,7 +508,7 @@ function deleteNode() {
     }
     const isActiveRepo = node?.type === "repo" && node.path === repoPath.value;
     removeNode(tree.value, ctxTargetId.value);
-    // Удаление группы не должно удалять учётки или скрывать их до перезапуска.
+    // Удаление папки не должно удалять учётки или скрывать их до перезапуска.
     if (node?.type === "folder") {
       function restoreAccounts(group: FolderNode) {
         for (const child of group.children) {
@@ -665,9 +665,7 @@ defineExpose({
           >
             <path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.5"/>
           </svg>
-          <svg width="14" height="14" viewBox="0 0 16 16" class="folder-icon">
-            <path d="M2 4h5l1.5-2H14v10H2V4z" fill="none" stroke="currentColor" stroke-width="1.2"/>
-          </svg>
+          <MailIcon name="custom" class="folder-icon" />
           <span class="node-name">{{ node.name }}</span>
           <span
             class="folder-count"
@@ -697,10 +695,7 @@ defineExpose({
           @contextmenu.stop="onContextMenu($event, node)"
         >
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
-          <svg width="14" height="14" viewBox="0 0 16 16" class="repo-icon" :class="{ changes: node.hasChanges }">
-            <path d="M3 2h10v12H3z" fill="none" stroke="currentColor" stroke-width="1.2"/>
-            <path d="M5 5h6M5 8h6M5 11h4" fill="none" stroke="currentColor" stroke-width="1"/>
-          </svg>
+          <MailIcon name="repo" class="repo-icon" :class="{ changes: node.hasChanges }" />
           <span class="node-name">{{ node.name }}</span>
           <!-- Скобки вокруг ветки рисует CSS (::before/::after), скин может их убрать -->
           <span v-if="unavailable.has(node.path)" class="source-error" role="img" :aria-label="i18n.repos.unavailable">
@@ -770,17 +765,36 @@ defineExpose({
         :style="{ left: ctxMenu.x + 'px', top: ctxMenu.y + 'px' }"
         @click.stop
       >
-        <div v-if="ctxTarget" class="ctx-header ctx-header--name">{{ ctxTarget.name }}</div>
-        <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item"
-          @click="locateTarget">{{ i18n.repos.locate }}</button>
-        <button v-if="ctxTarget?.type === 'mail'" class="ctx-item" v-tooltip="i18n.mail.accountSettingsTitle" @click="editMailbox(ctxTarget.account)">{{ i18n.mail.accountSettings }}</button>
-        <button class="ctx-item" @click="addRepository">{{ i18n.repos.addRepository }}</button>
-        <button class="ctx-item" @click="cloneRepository">{{ i18n.repos.cloneRepository }}</button>
-        <button class="ctx-item" v-tooltip="i18n.mail.addTitle" @click="addMailbox">{{ i18n.mail.addAccount }}</button>
-        <button class="ctx-item" @click="addGroup">{{ i18n.repos.addGroup }}</button>
-        <button v-if="ctxTargetId && !ctxMenu.adding" class="ctx-item" @click="renameNode">{{ i18n.repos.rename }}</button>
-        <div v-if="ctxTargetId && !ctxMenu.adding" class="ctx-separator" />
-        <button v-if="ctxTargetId && !ctxMenu.adding" class="ctx-item ctx-danger" @click="deleteNode">{{ ctxTarget?.type === 'mail' ? i18n.mail.removeAccount : i18n.repos.delete }}</button>
+        <div v-if="ctxTarget" class="ctx-header ctx-header--name">
+          <MailIcon :name="ctxTarget.type === 'folder' ? 'custom' : ctxTarget.type" />{{ ctxTarget.name }}
+        </div>
+        <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item" @click="locateTarget">
+          <MailIcon name="search" />{{ i18n.repos.locate }}
+        </button>
+        <button v-if="ctxTarget?.type === 'mail'" class="ctx-item" v-tooltip="i18n.mail.accountSettingsTitle" @click="editMailbox(ctxTarget.account)">
+          <MailIcon name="settings" />{{ i18n.mail.accountSettings }}
+        </button>
+        <button class="ctx-item" @click="addRepository">
+          <MailIcon name="repo" />{{ i18n.repos.addRepository }}
+        </button>
+        <button class="ctx-item" @click="cloneRepository">
+          <MailIcon name="fetch" />{{ i18n.repos.cloneRepository }}
+        </button>
+        <button class="ctx-item" v-tooltip="i18n.mail.addTitle" @click="addMailbox">
+          <MailIcon name="mail" />{{ i18n.mail.addAccount }}
+        </button>
+        <button class="ctx-item" @click="addGroup">
+          <MailIcon name="custom" />{{ i18n.repos.addGroup }}
+        </button>
+        <template v-if="ctxTargetId && !ctxMenu.adding">
+          <button class="ctx-item" @click="renameNode">
+            <MailIcon name="pen" />{{ i18n.repos.rename }}
+          </button>
+          <div class="ctx-separator" />
+          <button class="ctx-item ctx-danger" @click="deleteNode">
+            <MailIcon name="trash" />{{ ctxTarget?.type === 'mail' ? i18n.mail.removeAccount : i18n.repos.delete }}
+          </button>
+        </template>
       </div>
       <div v-if="ctxMenu" class="ctx-backdrop" @click="closeCtxMenu" @contextmenu.prevent="closeCtxMenu" />
 
@@ -1051,8 +1065,14 @@ defineExpose({
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
   padding: 4px 0;
 }
+.ctx-header .mi {
+  margin: 0 8px 0 4px;
+  vertical-align: middle;
+}
 .ctx-item {
-  display: block;
+  display: flex;
+  align-items: center;
+  gap: 8px;
   width: 100%;
   padding: 6px 12px;
   text-align: left;

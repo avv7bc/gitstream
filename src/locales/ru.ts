@@ -32,7 +32,7 @@ const _ru = {
     branch: "Branch",
     addRepository: "Add Repository",
     cloneRepository: "Clone Repository",
-    addGroup: "Add Group",
+    addGroup: "Add Folder",
   },
   // Строка состояния и бренд тулбара (опциональные элементы скинов).
   statusBar: {
@@ -208,7 +208,7 @@ const _ru = {
     duplicate: "Эта папка уже есть в списке репозиториев",
     addRepository: "Добавить репозиторий…",
     cloneRepository: "Клонировать репозиторий…",
-    addGroup: "Добавить группу…",
+    addGroup: "Добавить папку…",
     rename: "Переименовать",
     delete: "Удалить",
   },
@@ -547,12 +547,12 @@ const _ru = {
       cancel: "Cancel",
     },
     addGroup: {
-      title: "Add Group",
-      hint: "Enter the group name",
-      subhint: "After having created the group, you can move repositories inside it.",
-      label: "Group Name:",
-      add: "Add",
-      cancel: "Cancel",
+      title: "Добавить папку",
+      hint: "Новая папка в «Источниках»",
+      subhint: "Перетащите в неё репозитории, почтовые ящики или другие папки. Файлы на диске останутся на месте.",
+      label: "Название папки",
+      add: "Добавить",
+      cancel: "Отмена",
     },
     addTag: {
       title: "Add Tag",
@@ -582,9 +582,9 @@ const _ru = {
       rename: "Переименовать",
       cancel: "Отмена",
       titleRepo: "Переименовать репозиторий",
-      titleGroup: "Переименовать группу",
+      titleGroup: "Переименовать папку",
       subhintRepo: "Репозиторий",
-      subhintGroup: "Группа",
+      subhintGroup: "Папка",
     },
     discard: {
       title: "Discard",

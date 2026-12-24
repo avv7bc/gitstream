@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, onUnmounted } from "vue";
 import ToolbarSettingsButton from "./ToolbarSettingsButton.vue";
+import MailIcon from "./mail/MailIcon.vue";
 import ToolbarRefreshIcon from "./ToolbarRefreshIcon.vue";
 import { useFiles } from "@/composables/useFiles";
 import { useMail } from "@/composables/useMail";
@@ -160,23 +161,16 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 
         <div v-if="showRepoMenu" class="dropdown-menu" @click.stop>
           <button class="dropdown-item" @click="$emit('cloneRepository'); closeMenus()">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M3 6a2 2 0 0 1 2-2h3l2 2h3a1 1 0 0 1 1 1v5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6z"/>
-              <path d="M8 8v3M6.5 9.5L8 11l1.5-1.5"/>
-            </svg>
+            <MailIcon name="fetch" />
             {{ i18n.toolbar.cloneRepository }}
           </button>
           <div class="dropdown-separator" />
           <button class="dropdown-item" @click="$emit('addGroup'); closeMenus()">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M8 3v10M3 8h10"/>
-            </svg>
+            <MailIcon name="custom" />
             {{ i18n.toolbar.addGroup }}
           </button>
           <button class="dropdown-item" @click="$emit('addRepository'); closeMenus()">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-              <path d="M8 3v10M3 8h10"/>
-            </svg>
+            <MailIcon name="repo" />
             {{ i18n.toolbar.addRepository }}
           </button>
         </div>
