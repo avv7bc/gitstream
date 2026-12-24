@@ -7,7 +7,7 @@ import MailIcon from "./MailIcon.vue";
 
 const props = defineProps<{ email?: string; disabled?: boolean }>();
 const emit = defineEmits<{ signedIn: [email: string, flow: string] }>();
-const { i18n } = useI18n();
+const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail.google);
 const waiting = ref(false);
 const configure = ref(false);
@@ -27,7 +27,7 @@ async function login(importClient = false) {
   waiting.value = true;
   const flow = pending = crypto.getRandomValues(new Uint32Array(4)).join("-");
   try {
-    const email = await invoke<string>("mail_google_login", { flow, importClient }, { silent: true });
+    const email = await invoke<string>("mail_google_login", { flow, importClient, locale: locale.value }, { silent: true });
     if (pending !== flow) return;
     if (props.email && email.toLowerCase() !== props.email.toLowerCase()) {
       error.value = i18n.value.mail.errors.googleAccount;

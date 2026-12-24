@@ -7,6 +7,7 @@ use std::time::{Duration, Instant};
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tauri::{Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
@@ -343,7 +344,34 @@ fn callback(line: &str, state: &str) -> Option<Res<String>> {
     (!code.is_empty()).then(|| Ok(code.into_owned()))
 }
 
-async fn wait_for_code(listener: &TcpListener, state: &str) -> Res<String> {
+fn callback_page(locale: &str, denied: bool) -> String {
+    // Только статические строки. Параметры от Google не попадают в HTML.
+    let (lang, title, detail) = match (locale, denied) {
+        ("ru", true) => ("ru", "Вход отменён", "Эту вкладку можно закрыть."),
+        ("ru", false) => (
+            "ru",
+            "Эту вкладку можно закрыть",
+            "Вход продолжится в GitStream автоматически.",
+        ),
+        (_, true) => ("en", "Sign-in cancelled", "You can close this tab."),
+        (_, false) => (
+            "en",
+            "You can close this tab",
+            "Sign-in will continue automatically in GitStream.",
+        ),
+    };
+    include_str!("google_callback.html")
+        .replace("{{lang}}", lang)
+        .replace("{{title}}", title)
+        .replace("{{detail}}", detail)
+        .replace(
+            "{{icon}}",
+            &base64::engine::general_purpose::STANDARD
+                .encode(include_bytes!("../../icons/32x32.png")),
+        )
+}
+
+async fn wait_for_code(listener: &TcpListener, state: &str, locale: &str) -> Res<String> {
     loop {
         let (mut socket, _) = listener.accept().await?;
         let mut line = String::new();
@@ -353,12 +381,20 @@ async fn wait_for_code(listener: &TcpListener, state: &str) -> Res<String> {
             continue;
         }
         let result = callback(&line, state);
-        let (status, msg) = match &result {
-            Some(Ok(_)) => ("200 OK", "Return to GitStream to finish signing in. · Вернитесь в GitStream, чтобы завершить вход."),
-            Some(Err(_)) => ("200 OK", "Sign-in cancelled. · Вход отменён."),
-            None => ("400 Bad Request", "Invalid request."),
+        let (status, content_type, body) = match &result {
+            Some(code) => ("200 OK", "text/html", callback_page(locale, code.is_err())),
+            None => (
+                "400 Bad Request",
+                "text/plain",
+                "Invalid request.".to_owned(),
+            ),
         };
-        let response = format!("HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: text/plain; charset=utf-8\r\nCache-Control: no-store\r\nReferrer-Policy: no-referrer\r\nContent-Length: {}\r\n\r\n{msg}", msg.len());
+        let response = format!(
+            "HTTP/1.1 {status}\r\nConnection: close\r\nContent-Type: {content_type}; charset=utf-8\r\n\
+             Cache-Control: no-store\r\nReferrer-Policy: no-referrer\r\n\
+             Content-Security-Policy: default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'\r\n\
+             Content-Length: {}\r\n\r\n{body}", body.len()
+        );
         let _ = socket.write_all(response.as_bytes()).await;
         if let Some(result) = result {
             return result;
@@ -366,7 +402,7 @@ async fn wait_for_code(listener: &TcpListener, state: &str) -> Res<String> {
     }
 }
 
-async fn authorize(client: Client) -> Res<Grant> {
+async fn authorize(client: Client, window: &WebviewWindow, locale: &str) -> Res<Grant> {
     let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
     let redirect = format!("http://{}/", listener.local_addr()?);
     let state = random_string()?;
@@ -374,10 +410,19 @@ async fn authorize(client: Client) -> Res<Grant> {
     let url = client.authorization_url(&redirect, &state, &verifier);
     crate::commands::open_url(url.into())
         .map_err(|_| oauth("Could not open the system browser"))?;
-    let code = timeout(Duration::from_secs(180), wait_for_code(&listener, &state))
-        .await
-        .map_err(|_| MailError::new("timeout", "Google OAuth · 180 s"))??;
+    let code = timeout(
+        Duration::from_secs(180),
+        wait_for_code(&listener, &state, locale),
+    )
+    .await
+    .map_err(|_| MailError::new("timeout", "Google OAuth · 180 s"))?;
     drop(listener);
+    // Возвращаем пользователя в окно, из которого начался вход, в том числе при отказе.
+    if window.is_minimized().unwrap_or(false) {
+        let _ = window.unminimize();
+    }
+    let _ = window.set_focus();
+    let code = code?;
     Grant::from_code(client, &redirect, &code, &verifier, TOKEN_URL, PROFILE_URL).await
 }
 
@@ -394,7 +439,13 @@ pub(super) struct Google {
 }
 
 impl Google {
-    pub async fn login(&self, app: tauri::AppHandle, id: String, import: bool) -> Res<String> {
+    pub async fn login(
+        &self,
+        window: WebviewWindow,
+        id: String,
+        import: bool,
+        locale: &str,
+    ) -> Res<String> {
         let (cancel, stopped) = oneshot::channel();
         *self.flow.lock().unwrap() = Some(Flow {
             id: id.clone(),
@@ -402,8 +453,8 @@ impl Google {
             grant: None,
         });
         let login = async {
-            let client = Client::load(app, import).await?;
-            let grant = authorize(client).await?;
+            let client = Client::load(window.app_handle().clone(), import).await?;
+            let grant = authorize(client, &window, locale).await?;
             if import {
                 let json = serde_json::to_string(&grant.client).map_err(|_| config_error())?;
                 let _ = keyring(CLIENT_KEY, move |k| k.set_password(&json)).await;
@@ -577,20 +628,50 @@ mod tests {
             "http://{}/?code=test%2Bcode&state=",
             listener.local_addr().unwrap()
         );
-        let server = tokio::spawn(async move { wait_for_code(&listener, "correct").await });
+        let server = tokio::spawn(async move { wait_for_code(&listener, "correct", "ru").await });
         let http = http().unwrap();
-        assert_eq!(
-            http.get(format!("{url}wrong"))
-                .send()
-                .await
-                .unwrap()
-                .status(),
-            400
-        );
+        let invalid = http.get(format!("{url}wrong")).send().await.unwrap();
+        assert_eq!(invalid.status(), 400);
+        assert!(!invalid.text().await.unwrap().contains("<script"));
         let response = http.get(format!("{url}correct")).send().await.unwrap();
         assert_eq!(response.status(), 200);
-        assert!(!response.text().await.unwrap().contains("test+code"));
+        assert_eq!(
+            response.headers()["content-type"],
+            "text/html; charset=utf-8"
+        );
+        assert_eq!(response.headers()["cache-control"], "no-store");
+        assert_eq!(response.headers()["referrer-policy"], "no-referrer");
+        let page = response.text().await.unwrap();
+        assert!(page.contains("Эту вкладку можно закрыть"));
+        assert!(!page.contains("You can close"));
+        assert!(page.contains("history.replaceState"));
+        assert!(page.contains("window.close()"));
+        assert!(!page.contains("test+code") && !page.contains("test%2Bcode"));
+        assert!(!page.contains("correct"));
         assert_eq!(server.await.unwrap().unwrap(), "test+code");
+    }
+
+    #[tokio::test]
+    async fn denied_callback_returns_a_localized_page_without_google_parameters() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://{}/?error=access_denied&state=expected&error_description=private",
+            listener.local_addr().unwrap()
+        );
+        let server = tokio::spawn(async move { wait_for_code(&listener, "expected", "en").await });
+        let page = http()
+            .unwrap()
+            .get(url)
+            .send()
+            .await
+            .unwrap()
+            .text()
+            .await
+            .unwrap();
+        assert!(page.contains("Sign-in cancelled"));
+        assert!(page.contains("You can close this tab"));
+        assert!(!page.contains("private") && !page.contains("expected"));
+        assert_eq!(server.await.unwrap().unwrap_err().kind, "googleDenied");
     }
 
     #[test]
