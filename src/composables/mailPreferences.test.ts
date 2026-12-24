@@ -112,6 +112,85 @@ it("uses separate cached bodies for blocked and permitted images", async () => {
   expect(calls("mail_body")).toHaveLength(2);
 });
 
+it("checks only the inbox on return from Git and keeps the open view", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.accountOf("work")!.folders = [{ role: "inbox", path: "Inbox", name: "Inbox" }];
+  mail.openAccount("work");
+  mail.openFolder("sent");
+  mail.query.value = "release";
+  mail.selectedKey.value = "letter";
+  mail.mailActive.value = false;
+
+  mail.selectMailSource("work");
+  await vi.advanceTimersByTimeAsync(5_000);
+  mail.selectMailSource("work"); // Re-clicking the active source is not a switch.
+  expect(calls("mail_sync")).toEqual(["work"]);
+  expect(invoke).toHaveBeenCalledWith("mail_sync", expect.objectContaining({ account: "work", folder: "Inbox" }));
+  expect(mail.folder.value).toBe("sent");
+  expect(mail.query.value).toBe("release");
+  expect(mail.selectedKey.value).toBe("letter");
+});
+
+it("throttles switches for five seconds per inbox, including the combined view", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.selectMailSource("work");
+  await vi.advanceTimersByTimeAsync(1_000);
+  mail.selectMailSource(null);
+  await vi.advanceTimersByTimeAsync(3_999);
+  mail.mailActive.value = false;
+  mail.selectMailSource("work");
+  expect(calls("mail_sync")).toEqual(["work", "home"]);
+
+  await vi.advanceTimersByTimeAsync(1);
+  mail.selectMailSource(null);
+  expect(calls("mail_sync")).toEqual(["work", "home", "work"]);
+});
+
+it("skips a busy or recently checked inbox without delaying the other accounts", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  let finish!: () => void;
+  invoke.mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve([]); }));
+  const startup = mail.sync("work", undefined, "startup");
+  await vi.advanceTimersByTimeAsync(6_000);
+  mail.selectMailSource(null);
+  expect(calls("mail_sync")).toEqual(["work", "home"]);
+  finish();
+  await startup;
+  mail.selectMailSource("work");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(calls("mail_sync")).toEqual(["work", "home"]);
+});
+
+it("throttles failed checks on switch but allows an immediate manual retry", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  invoke.mockRejectedValueOnce(new Error("offline"));
+  mail.selectMailSource("work");
+  await vi.advanceTimersByTimeAsync(1_000);
+  expect(mail.syncErrors.value.has("work")).toBe(true);
+  mail.mailActive.value = false;
+  mail.selectMailSource("work");
+  expect(calls("mail_sync")).toEqual(["work"]);
+  await mail.syncSelection();
+  expect(calls("mail_sync")).toEqual(["work", "work"]);
+  expect(mail.syncErrors.value.has("work")).toBe(false);
+});
+
+it("checks mail on switch with background checks off and respects manual-only settings", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.prefs.value.background = false;
+  mail.prefs.value.schedules.home = { minutes: 0 };
+  mail.selectMailSource(null);
+  await vi.advanceTimersByTimeAsync(5_000);
+  mail.prefs.value.auto = false;
+  mail.selectMailSource("work");
+  expect(calls("mail_sync")).toEqual(["work"]);
+});
+
 it("refreshes the selected mailbox once while a request is pending, then all inboxes after switching", async () => {
   const mail = (await import("./useMail")).useMail();
   await mail.reload();

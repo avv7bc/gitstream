@@ -7,7 +7,7 @@ import MailIcon from "./MailIcon.vue";
 
 defineProps<{ canShowContext: boolean }>();
 const {
-  openAccount, mailActive, markAllRead, settingsAccount, accounts, accountFilter, prefs, laneColor, composeNew,
+  selectMailSource, mailActive, markAllRead, settingsAccount, accounts, accountFilter, prefs, laneColor, composeNew,
   accountOf, syncingSelection: busy, syncSelection,
 } = useMail();
 const { i18n } = useI18n();
@@ -38,7 +38,7 @@ function closeMenu() {
 }
 function selectAccount(id: string | null) {
   closeMenu();
-  if (multiple.value || id !== (only.value?.id ?? null)) openAccount(id);
+  selectMailSource(id);
 }
 function onMenuKey(e: KeyboardEvent) {
   if (e.key === "Escape" || e.key === "Tab") return closeMenu();
