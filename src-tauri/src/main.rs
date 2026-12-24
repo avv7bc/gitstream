@@ -66,6 +66,7 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_repo_info,
+            commands::get_worktree_paths,
             commands::get_recovery_entries,
             commands::do_undo_operation,
             commands::get_repo_state,

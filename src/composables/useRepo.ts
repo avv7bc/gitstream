@@ -9,6 +9,7 @@ const repoInfo = ref<RepoInfo | null>(null);
 const onOpenCallbacks: Array<(isCurrent: () => boolean) => Promise<void>> = [];
 let openSeq = 0;
 let infoSeq = 0;
+let validating = false;
 
 interface OpenOptions {
   reuseCurrent?: boolean;
@@ -18,6 +19,13 @@ interface OpenOptions {
 export function useRepo() {
   function cancelPendingOpen() {
     ++openSeq;
+    validating = false;
+  }
+
+  function captureIdleSelection() {
+    const seq = openSeq;
+    const idle = !validating;
+    return () => idle && seq === openSeq;
   }
 
   // false: запрос устарел (смена источника или закрытие). Вызывающий не
@@ -26,6 +34,7 @@ export function useRepo() {
     const seq = ++openSeq;
     const isCurrent = () => seq === openSeq;
     let info: RepoInfo;
+    validating = true;
     try {
       info = await invoke<RepoInfo>("get_repo_info", { repoPath: path });
     } catch (e) {
@@ -36,6 +45,8 @@ export function useRepo() {
         localStorage.removeItem(LAST_REPO_KEY);
       }
       throw e;
+    } finally {
+      if (isCurrent()) validating = false;
     }
     if (!isCurrent()) return false;
     // Публикуем путь и сведения только после успешной проверки. Поздние
@@ -60,17 +71,20 @@ export function useRepo() {
     return isCurrent();
   }
 
-  async function restoreLastRepo() {
+  async function restoreLastRepo(onUnavailable?: (path: string) => Promise<void>) {
     const last = localStorage.getItem(LAST_REPO_KEY);
     if (last) {
+      const seq = openSeq + 1;
       try {
         await openRepo(last);
-      } catch { /* repo may be gone */ }
+      } catch {
+        if (seq === openSeq && repoPath.value !== last) await onUnavailable?.(last);
+      }
     }
   }
 
   function closeRepo() {
-    ++openSeq;
+    cancelPendingOpen();
     ++infoSeq;
     repoPath.value = null;
     repoInfo.value = null;
@@ -92,5 +106,5 @@ export function useRepo() {
     }
   }
 
-  return { repoPath, repoInfo, openRepo, cancelPendingOpen, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
+  return { repoPath, repoInfo, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
 }

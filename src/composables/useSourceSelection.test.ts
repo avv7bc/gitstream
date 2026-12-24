@@ -31,7 +31,7 @@ async function setup() {
   await repo.openRepo("/current");
   sources.selectMail("work");
   mail.query.value = "release";
-  return { repo, mail, node, sources, toasts };
+  return { repo, mail, node, nodes, sources, toasts };
 }
 
 it("keeps mail selected and shows the path when the repository has disappeared", async () => {
@@ -207,4 +207,42 @@ it("ignores an old panel error after the user has returned to mail", async () =>
   await pending;
   expect(mail.mailActive.value).toBe(true);
   expect(toasts.value).toHaveLength(0);
+});
+
+it.each([false, true])("returns to the main source after external removal (saved parent: %s)", async savedParent => {
+  const { repo, node, nodes, sources } = await setup();
+  const worktree = { id: "r3", name: "topic", path: "/wiki/.worktrees/topic", branch: "topic",
+    worktreeParent: savedParent ? node.path : undefined };
+  nodes.push(worktree);
+  invoke.mockResolvedValueOnce(info(worktree.path));
+  await sources.openRepoPath(worktree.path);
+  invoke.mockResolvedValueOnce({ exists: false }).mockResolvedValueOnce([node.path]).mockResolvedValueOnce(info(node.path));
+  await sources.recoverRemovedWorktree(worktree.path, entry => nodes.splice(nodes.findIndex(n => n.id === entry.id), 1), true);
+  expect(nodes).not.toContain(worktree);
+  expect(repo.repoPath.value).toBe(node.path);
+  expect(sources.selectedId.value).toBe(node.id);
+  expect(localStorage.getItem("gitstream:last-repo-path")).toBe(node.path);
+});
+
+it("keeps a still registered linked worktree when its path is unavailable", async () => {
+  const { repo, node, nodes, sources } = await setup();
+  const worktree = { id: "r3", name: "topic", path: "/external/topic", branch: "topic", worktreeParent: node.path };
+  nodes.push(worktree);
+  const remove = vi.fn();
+  invoke.mockResolvedValueOnce({ exists: false }).mockResolvedValueOnce([node.path, worktree.path]);
+  await sources.recoverRemovedWorktree(worktree.path, remove, true);
+  expect(remove).not.toHaveBeenCalled();
+  expect(repo.repoPath.value).toBe("/current");
+});
+
+it("prunes an inactive worktree without replacing the open mailbox", async () => {
+  const { node, nodes, sources, mail } = await setup();
+  const worktree = { id: "r3", name: "topic", path: "/external/topic", branch: "topic", worktreeParent: node.path };
+  nodes.push(worktree);
+  const remove = vi.fn();
+  invoke.mockResolvedValueOnce({ exists: false }).mockResolvedValueOnce([node.path]);
+  await sources.recoverRemovedWorktree(worktree.path, remove, false);
+  expect(remove).toHaveBeenCalledWith(worktree);
+  expect(mail.mailActive.value).toBe(true);
+  expect(mail.query.value).toBe("release");
 });

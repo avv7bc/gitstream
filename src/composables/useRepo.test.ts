@@ -82,6 +82,18 @@ describe("repository lifecycle", () => {
     expect(localStorage.getItem(LAST_REPO_KEY)).toBeNull();
   });
 
+  it("allows recovery of a missing saved worktree through the normal open flow", async () => {
+    const repo = (await import("./useRepo")).useRepo();
+    localStorage.setItem(LAST_REPO_KEY, "/gone");
+    invoke.mockRejectedValueOnce(new Error("Repository not found")).mockResolvedValueOnce(info("/main"));
+    await repo.restoreLastRepo(async path => {
+      expect(path).toBe("/gone");
+      await repo.openRepo("/main");
+    });
+    expect(repo.repoPath.value).toBe("/main");
+    expect(localStorage.getItem(LAST_REPO_KEY)).toBe("/main");
+  });
+
   it("does not let an older opening overwrite the latest selection", async () => {
     const repo = (await import("./useRepo")).useRepo();
     const older = deferred<RepoInfo>();

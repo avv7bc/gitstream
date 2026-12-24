@@ -441,6 +441,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       const info: RepoInfo = { path: s.path, current_branch: s.branch, head_oid: headCommit(s)?.oid ?? "" };
       return info;
     }
+    case "get_worktree_paths": return [st().path];
     case "check_repo_path": {
       const p = String(args.path ?? "");
       return { exists: true, is_git_repo: repos.has(p) || MOCK_REPOS.some((r) => r.path === p), display_name: p.split("/").pop() ?? p };

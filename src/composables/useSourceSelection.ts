@@ -1,7 +1,9 @@
 import { ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
+import type { RepoPathCheck } from "@/types";
 import { useI18n } from "./useI18n";
 import { useMail } from "./useMail";
+import { invoke } from "./useProgress";
 import { useRepo } from "./useRepo";
 import { dismissToast, showToast } from "./useToast";
 
@@ -9,10 +11,17 @@ interface RepoNode {
   id: string;
   path: string;
   branch: string;
+  worktreeParent?: string;
+}
+
+function pathKey(path: string) {
+  const normalized = path.replace(/\\/g, "/").replace(/^\/\/\?\/UNC\//i, "//")
+    .replace(/^\/\/\?\//, "").replace(/\/+$/, "");
+  return /^[a-z]:|^\/\//i.test(normalized) ? normalized.toLowerCase() : normalized;
 }
 
 export function useSourceSelection(repositories: () => RepoNode[]) {
-  const { repoPath, openRepo, cancelPendingOpen } = useRepo();
+  const { repoPath, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo } = useRepo();
   const { mailActive, selectMailSource } = useMail();
   const { i18n } = useI18n();
   const selectedId = ref("");
@@ -70,6 +79,7 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
           validated = true;
           if (node) {
             unavailable.value.delete(node.path);
+            if (node.path !== path) delete node.worktreeParent;
             node.path = path;
             node.branch = info.current_branch;
           }
@@ -96,5 +106,41 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     }
   }
 
-  return { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail };
+  function worktreeParent(node: RepoNode) {
+    if (node.worktreeParent) return node.worktreeParent;
+    // Orca добавляла вложенные worktree до сохранения связи с основным источником.
+    const key = pathKey(node.path);
+    const separator = key.lastIndexOf("/.worktrees/");
+    return separator > 0
+      ? repositories().find(repo => pathKey(repo.path) === key.slice(0, separator))?.path
+      : undefined;
+  }
+
+  async function recoverRemovedWorktree(
+    path: string,
+    remove: (node: RepoNode) => void,
+    switchSource: boolean,
+    canSwitch = captureIdleSelection(),
+  ) {
+    const node = repositories().find(repo => repo.path === path);
+    const parent = node && worktreeParent(node);
+    if (!node || !parent) return;
+    try {
+      const { exists } = await invoke<RepoPathCheck>("check_repo_path", { path }, { silent: true });
+      if (exists) return;
+      const paths = await invoke<string[]>("get_worktree_paths", { repoPath: parent }, { silent: true });
+      if (paths.some(registered => pathKey(registered) === pathKey(path))) return;
+    } catch { return; }
+    if (node.path !== path || !repositories().includes(node)) return;
+    const active = repoPath.value === path;
+    if (active && (!switchSource || !canSwitch())) return;
+    const openParent = switchSource && canSwitch() && !mailActive.value && (active || !repoPath.value);
+    remove(node);
+    unavailable.value.delete(path);
+    if (selectedId.value === node.id) selectedId.value = "";
+    if (active) closeRepo();
+    if (openParent) await openRepoPath(parent);
+  }
+
+  return { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, recoverRemovedWorktree };
 }

@@ -234,6 +234,11 @@ pub fn get_repo_info(repo_path: String) -> Result<RepoInfo, String> {
 }
 
 #[tauri::command]
+pub fn get_worktree_paths(repo_path: String) -> Result<Vec<String>, String> {
+    crate::git::workflows::worktree_paths(Path::new(&repo_path)).map_err(|e| e.to_string())
+}
+
+#[tauri::command]
 pub fn get_recovery_entries(repo_path: String) -> Result<Vec<crate::git::recovery::RecoveryEntry>, String> {
     crate::git::recovery::list(Path::new(&repo_path)).map_err(|error| error.to_string())
 }

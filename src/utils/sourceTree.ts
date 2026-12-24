@@ -5,6 +5,7 @@ export interface RepoNode {
   path: string;
   branch: string;
   hasChanges: boolean;
+  worktreeParent?: string;
 }
 
 export interface FolderNode {

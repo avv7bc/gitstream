@@ -42,6 +42,16 @@ fn worktree_records(output: &str) -> impl Iterator<Item = WorktreeRecord<'_>> {
     })
 }
 
+pub fn worktree_paths(repo: &Path) -> Result<Vec<String>, GitError> {
+    if worktree_root(repo)? != fs::canonicalize(repo).map_err(io_failure)? {
+        return Err(fail("Expected a Git worktree root"));
+    }
+    let output = run_git(repo, &["worktree", "list", "--porcelain", "-z"])?;
+    Ok(worktree_records(&output)
+        .map(|record| record.path.to_owned())
+        .collect())
+}
+
 pub fn branch_worktrees(repo: &Path) -> Result<HashMap<String, BranchWorktree>, GitError> {
     let output = run_git(repo, &["worktree", "list", "--porcelain", "-z"])?;
     Ok(worktree_records(&output)

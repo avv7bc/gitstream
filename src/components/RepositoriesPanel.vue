@@ -51,7 +51,7 @@ const { repoPath, repoInfo, openRepo, closeRepo } = useRepo();
 
 const tree = ref<TreeNode[]>(loadTree());
 
-const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail } =
+const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, recoverRemovedWorktree } =
   useSourceSelection(() => findAllRepos(tree.value));
 const { mailActive, accounts, accountsReady, accountOf, accountFilter, unreadBy, showWizard, newMailbox, settingsAccount,
   syncing, syncErrors, loadError, laneColor, updateAccount, removeAccount, fail } = useMail();
@@ -365,12 +365,15 @@ function findAllRepos(nodes: TreeNode[]): RepoNode[] {
 // Добавляет узел репозитория в дерево (в целевую папку targetId или в корень),
 // подгружает текущую ветку. Возвращает id добавленного узла или существующего
 // при дубликате пути.
-async function addRepoToTree(path: string, name: string, targetId: string | null): Promise<string> {
+async function addRepoToTree(path: string, name: string, targetId: string | null, worktreeParent?: string): Promise<string> {
   const existing = findAllRepos(tree.value).find((r) => r.path === path);
-  if (existing) return existing.id;
+  if (existing) {
+    if (worktreeParent) existing.worktreeParent = worktreeParent;
+    return existing.id;
+  }
 
   const id = `r${nextId++}`;
-  const node: RepoNode = { id, type: "repo", name, path, branch: "", hasChanges: false };
+  const node: RepoNode = { id, type: "repo", name, path, branch: "", hasChanges: false, worktreeParent };
 
   // Load branch info
   try {
@@ -442,28 +445,24 @@ function confirmAddGroup(name: string) {
 }
 
 // --- Refresh repo info on load ---
-async function refreshRepoNodes(nodes: TreeNode[]) {
-  for (const n of nodes) {
-    if (n.type === "repo" && n.path) {
-      const path = n.path;
-      try {
-        const info = await invoke<RepoInfo>("get_repo_info", { repoPath: path });
-        if (n.path !== path) continue;
-        unavailable.value.delete(path);
-        n.branch = info.current_branch;
-      } catch {
-        if (n.path === path) unavailable.value.add(path);
-      }
-    } else if (n.type === "folder") {
-      await refreshRepoNodes(n.children);
+async function refreshRepoNodes() {
+  for (const node of findAllRepos(tree.value)) {
+    const path = node.path;
+    try {
+      const info = await invoke<RepoInfo>("get_repo_info", { repoPath: path });
+      if (node.path !== path) continue;
+      unavailable.value.delete(path);
+      node.branch = info.current_branch;
+    } catch {
+      if (node.path !== path) continue;
+      unavailable.value.add(path);
+      await recoverRemovedWorktree(path, removeRepoNode, false);
     }
   }
 }
 
 onMounted(() => {
-  if (tree.value.length > 0) {
-    refreshRepoNodes(tree.value);
-  }
+  if (repoPath.value) void refreshRepoNodes();
   // Показываем активный источник после смены раскладки.
   if (mailActive.value) revealMailbox();
   else if (repoPath.value) {
@@ -573,9 +572,12 @@ function triggerDeleteNode() {
 
 async function registerAndOpenWorktree(path: string) {
   const active = repoPath.value;
+  if (!active) return;
   const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
   try {
-    const id = await addRepoToTree(path, name, null);
+    const worktrees = await invoke<string[]>("get_worktree_paths", { repoPath: active }, { silent: true })
+      .catch(() => []);
+    const id = await addRepoToTree(path, name, null, worktrees[0] ?? active);
     if (repoPath.value === active) {
       selectedId.value = id;
       await openRepo(path);
@@ -583,6 +585,14 @@ async function registerAndOpenWorktree(path: string) {
   } catch (error) {
     logError(String(error));
   }
+}
+
+function removeRepoNode(node: { id: string }) {
+  removeNode(tree.value, node.id);
+}
+
+function recoverWorktreeSource(path: string, canSwitch?: () => boolean) {
+  return recoverRemovedWorktree(path, removeRepoNode, true, canSwitch);
 }
 
 function unregisterWorktree(path: string) {
@@ -597,6 +607,8 @@ function unregisterWorktree(path: string) {
 defineExpose({
   selectedId,
   openRepoPath,
+  refreshRepoNodes,
+  recoverWorktreeSource,
   registerAndOpenWorktree,
   unregisterWorktree,
   triggerAddRepository,

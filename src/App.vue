@@ -63,7 +63,7 @@ import MailWizard from "./components/mail/MailWizard.vue";
 import MailAccountDialog from "./components/mail/MailAccountDialog.vue";
 import { LAYOUTS, type LayoutAction } from "@/layouts";
 
-const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo } = useRepo();
+const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo, captureIdleSelection } = useRepo();
 const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
 const { refresh: refreshBranches, createTag, stashSave, stashes, branches, remotes } = useBranches();
 const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit } = useLog();
@@ -562,12 +562,14 @@ let pollStopped = false;
 // не по порядку и список веток «прыгает» (мигание).
 async function pollTick() {
   if (pollStopped) return;
-  if (repoPath.value) {
+  const path = repoPath.value;
+  if (path) {
+    const canSwitch = captureIdleSelection();
     try {
       const options = { silent: true };
       await Promise.all([refreshFiles(options), refreshLog(options), refreshBranches(options)]);
     } catch {
-      /* фоновый поллинг не должен ломать UI */
+      await repositoriesPanelRef.value?.recoverWorktreeSource(path, canSwitch);
     }
   }
   if (pollStopped) return;
@@ -587,7 +589,9 @@ onMounted(async () => {
   window.addEventListener("keydown", onKeydownCapture, true);
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("contextmenu", onContextMenu);
-  restoreLastRepo();
+  void restoreLastRepo(async path => {
+    await repositoriesPanelRef.value?.recoverWorktreeSource(path);
+  }).then(() => repositoriesPanelRef.value?.refreshRepoNodes());
   void startMail();
   pollTimer = setTimeout(pollTick, 1000);
   startUpdateChecks();
