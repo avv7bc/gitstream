@@ -32,11 +32,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it("loads remote images by default and respects a saved image policy", () => {
+it("loads remote images by default, including in profiles with the old default", () => {
   expect(parseMailPreferences(null).images).toBe("always");
   expect(parseMailPreferences('{"density":"compact"}').images).toBe("always");
   expect(parseMailPreferences('{"images":"always"}').images).toBe("always");
-  expect(parseMailPreferences('{"images":"ask"}').images).toBe("ask");
+  const upgraded = parseMailPreferences('{"images":"ask","density":"compact"}');
+  expect(upgraded).toMatchObject({ images: "always", density: "compact" });
+  upgraded.images = "ask";
+  expect(parseMailPreferences(JSON.stringify(upgraded)).images).toBe("ask");
 });
 
 it("preserves old appearance choices and blocks remote images on malformed preferences", () => {

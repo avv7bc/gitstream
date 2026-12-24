@@ -217,7 +217,6 @@ const _ru = {
   sidebar: {
     more: "Ещё",
     add: "Добавить",
-    sourceCount: "Источников: {n}",
     changesCount: "Изменённых файлов: {n}",
     localOnly: "локальная",
     localOnlyTitle: "Нет upstream: ветка есть только локально",

@@ -39,7 +39,7 @@ export const SKINS: readonly SkinDef[] = [
   { id: "focus", layout: "focus", defaultVariant: "dark", preview: focusPreview },
 ];
 
-export const DEFAULT_SKIN: SkinId = "default";
+export const DEFAULT_SKIN: SkinId = "graphite";
 
 export function isSkinId(v: unknown): v is SkinId {
   return typeof v === "string" && SKINS.some((s) => s.id === v);

@@ -24,6 +24,7 @@ export interface MailPreferences {
   html: boolean;
   threaded: boolean;
   images: "ask" | "always";
+  imagesVersion: 1;
   trusted: string[];
   schedules: Record<string, MailSchedule>;
   idle: boolean;
@@ -35,8 +36,7 @@ export interface MailPreferences {
 }
 
 export function parseMailPreferences(raw: string | null): MailPreferences {
-  // Only missing settings get the new default. Invalid data must not enable remote requests.
-  let p: Partial<MailPreferences> = { images: "ask" };
+  let p: Partial<MailPreferences> = { images: "ask", imagesVersion: 1 };
   try {
     const saved = JSON.parse(raw ?? "{}");
     if (saved && typeof saved === "object" && !Array.isArray(saved)) p = saved;
@@ -73,7 +73,10 @@ export function parseMailPreferences(raw: string | null): MailPreferences {
     delay: readDelays.includes(p.delay ?? -1) ? p.delay! : 0,
     html: p.html !== false,
     threaded: p.threaded !== false,
-    images: p.images === undefined || p.images === "always" ? "always" : "ask",
+    // Older versions saved "ask" even when users had never changed the image setting.
+    images: p.images === undefined || p.images === "always" ||
+      (p.images === "ask" && p.imagesVersion === undefined) ? "always" : "ask",
+    imagesVersion: 1,
     trusted: Array.isArray(p.trusted) ? p.trusted.filter(s => typeof s === "string" && s.length > 0) : [],
     schedules,
   };

@@ -8,7 +8,7 @@ import { useSourceSelection } from "@/composables/useSourceSelection";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
-import { loadSources, reconcileMail, sourceCount, type RepoNode, type FolderNode, type TreeNode } from "@/utils/sourceTree";
+import { loadSources, reconcileMail, type RepoNode, type FolderNode, type TreeNode } from "@/utils/sourceTree";
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
 import type { RepoInfo } from "@/types";
 import { useSettings } from "@/composables/useSettings";
@@ -665,10 +665,6 @@ defineExpose({
           </svg>
           <MailIcon name="custom" class="folder-icon" />
           <span class="node-name">{{ node.name }}</span>
-          <span
-            class="folder-count"
-            :title="i18n.sidebar.sourceCount.replace('{n}', String(sourceCount(node)))"
-          >{{ sourceCount(node) }}</span>
         </div>
 
         <!-- Repo -->
@@ -984,7 +980,6 @@ defineExpose({
   cursor: pointer;
 }
 .repos-head-add:hover { color: var(--accent); }
-.folder-count { margin-left: auto; font-size: var(--font-size-xs); color: var(--text-muted); }
 
 /* --- Опциональные хуки: скрыты по умолчанию, скин включает их через
    :root[data-skin="<id>"] .класс { display: … } --- */

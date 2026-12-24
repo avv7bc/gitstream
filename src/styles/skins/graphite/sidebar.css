@@ -136,21 +136,6 @@
   content: none;
 }
 
-/* --- число репозиториев в папке: пилюля справа (опциональный хук) --- */
-:root[data-skin="graphite"] .repos-panel .folder-count {
-  display: inline-flex;
-  align-items: center;
-  flex-shrink: 0;
-  height: 16px;
-  margin-left: auto;
-  padding: 0 6px;
-  border-radius: 8px;
-  background: var(--gr-raised);
-  box-shadow: inset 0 0 0 1px var(--gr-line-2);
-  color: var(--text-secondary);
-  font: 500 10.5px/1 var(--font-mono);
-}
-
 /* --- входящие коммиты: моно-чип ↓ --- */
 :root[data-skin="graphite"] .repos-panel .repo-incoming {
   display: inline-flex;

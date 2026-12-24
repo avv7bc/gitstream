@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { loadSources, reconcileMail, sourceCount, type FolderNode } from "./sourceTree";
+import { loadSources, reconcileMail, type FolderNode } from "./sourceTree";
 
 const work = { id: "work", name: "Team" };
 const home = { id: "home", name: "Personal" };
@@ -15,7 +15,6 @@ it("migrates existing mailboxes to root once and preserves mixed ordering after 
   const restored = loadSources(JSON.stringify(tree));
   reconcileMail(restored, [home, work]);
   expect(restored).toEqual(tree);
-  expect(sourceCount(restored[0] as FolderNode)).toBe(2);
 });
 
 it("adds to a nested group and reconciles renamed, duplicate and removed mailboxes", () => {
@@ -27,7 +26,7 @@ it("adds to a nested group and reconciles renamed, duplicate and removed mailbox
   expect(nested.children[1]).toMatchObject({ account: work.id, name: work.name });
   nested.children.push({ ...nested.children[1] });
   reconcileMail([root], [{ ...work, name: "New" }]);
-  expect(sourceCount(root)).toBe(2);
+  expect(nested.children).toHaveLength(2);
   expect(nested.children[1].name).toBe("New");
   reconcileMail([root], []);
   expect(nested.children).toEqual(folder().children);

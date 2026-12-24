@@ -208,7 +208,6 @@ export const en: Translations = {
   sidebar: {
     add: "Add",
     more: "More",
-    sourceCount: "Sources: {n}",
     changesCount: "Changed files: {n}",
     localOnly: "local",
     localOnlyTitle: "No upstream: the branch exists only locally",

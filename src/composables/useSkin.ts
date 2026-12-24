@@ -78,7 +78,7 @@ const resolvedVariant = computed<"light" | "dark">(() => {
 });
 
 const layout = computed<SkinLayout>(() => getSkin(skin.value).layout);
-const isDefaultSkin = computed(() => skin.value === DEFAULT_SKIN);
+const isDefaultSkin = computed(() => skin.value === "default");
 
 document.documentElement.setAttribute("data-skin", skin.value);
 

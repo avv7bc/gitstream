@@ -32,10 +32,6 @@ export function loadSources(raw: string | null): TreeNode[] {
   return raw ? read(JSON.parse(raw)) : [];
 }
 
-export function sourceCount(node: FolderNode): number {
-  return node.children.reduce((sum, n) => sum + (n.type === "folder" ? sourceCount(n) : 1), 0);
-}
-
 // В дереве остаются только ссылки на ящики. Источник истины — успешная загрузка
 // списка учёток. Повторные синхронизации не меняют порядок и раскрытие групп.
 export function reconcileMail(
