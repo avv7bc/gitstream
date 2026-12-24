@@ -89,6 +89,9 @@ export async function handleMail(cmd: string, a: Args, emit: Emit): Promise<unkn
   switch (cmd) {
     case "mail_accounts": return db.accounts.map((x) => ({ ...x, folders: db.folders.get(x.id) ?? [], synced_at: db.synced.get(x.id) ?? null }));
     case "mail_cache_limit": return null;
+    case "mail_notify": return false;
+    case "mail_clear_badge":
+    case "mail_badge":
     case "mail_idle": return null;
     case "mail_changes": {
       const current = new Map<string, string>();

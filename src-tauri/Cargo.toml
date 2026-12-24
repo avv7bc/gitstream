@@ -41,6 +41,7 @@ url = "2"
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+zbus = { version = "4", default-features = false, features = ["tokio"] }
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "tokio", "crypto-rust"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
@@ -48,3 +49,6 @@ keyring = { version = "3", default-features = false, features = ["apple-native"]
 
 [target.'cfg(windows)'.dependencies]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+notify-rust = { version = "4", default-features = false }

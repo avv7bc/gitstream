@@ -21,7 +21,7 @@ beforeEach(() => {
   toast.mockReset();
   invoke.mockReset().mockImplementation(async (cmd: string, args) => {
     if (cmd === "mail_outbox") return [];
-    if (cmd === "mail_accounts") return [...accounts];
+    if (cmd === "mail_accounts") return accounts.map(account => ({ ...account }));
     if (cmd === "mail_changes") return { revision: 1, updates: args.after === null ? letters : [], removed: [], synced: {} };
     if (cmd === "mail_sync") return [letters[0]];
   });
@@ -203,4 +203,95 @@ it("keeps background alerts available while reading Git and batches them per mai
   await mail.sync("work");
   expect(toast).toHaveBeenCalledOnce();
   expect(toast).toHaveBeenCalledWith(expect.objectContaining({ title: expect.stringContaining("2") }));
+});
+
+it.each([true, false])("routes a background delivery to the system once, mailActive=%s", async active => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.mailActive.value = active;
+  invoke.mockResolvedValueOnce(letters)
+    .mockResolvedValueOnce({ revision: 2, updates: [], removed: [], synced: {} })
+    .mockResolvedValueOnce(true);
+  await mail.sync("work");
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === "mail_notify")).toEqual([
+    ["mail_notify", { body: "New messages: 2" }],
+  ]);
+  expect(toast).not.toHaveBeenCalled();
+  expect(mail.notice.value).toBeFalsy();
+});
+
+it("respects global and per-account settings and ignores messages already read", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.prefs.value.notify = false;
+  await mail.sync("work");
+  mail.prefs.value.notify = true;
+  mail.accountOf("work")!.notify = false;
+  await mail.sync("work");
+  mail.accountOf("work")!.notify = true;
+  invoke.mockResolvedValueOnce([{ ...letters[0], unread: false }]);
+  await mail.sync("work");
+  expect(calls("mail_notify")).toHaveLength(0);
+  expect(toast).not.toHaveBeenCalled();
+});
+
+it("falls back to the in-app alert if system notifications fail without failing sync", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  invoke.mockResolvedValueOnce([letters[0]])
+    .mockResolvedValueOnce({ revision: 2, updates: [], removed: [], synced: {} })
+    .mockRejectedValueOnce(new Error("unsupported"));
+  await mail.sync("work");
+  expect(calls("mail_notify")).toHaveLength(1);
+  expect(toast).toHaveBeenCalledOnce();
+  expect(mail.syncErrors.value.size).toBe(0);
+});
+
+it("shows only unread inbox messages across mailboxes on the app icon and clears it at zero", async () => {
+  const mail = (await import("./useMail")).useMail();
+  mail.prefs.value.startup = false;
+  mail.prefs.value.notify = false;
+  await mail.start();
+  await vi.advanceTimersByTimeAsync(0);
+  mail.openAccount("home");
+  mail.query.value = "nothing";
+  const home = { ...letters[0], account: "home" };
+  const sent = { ...home, folder: "Sent", role: "sent" };
+  const read = { ...home, uid: 3, unread: false };
+  invoke.mockResolvedValueOnce({ revision: 2, updates: [home, sent, read], removed: [], synced: {} });
+  await mail.reload();
+  await mail.reload();
+  invoke.mockResolvedValueOnce({ revision: 3, updates: [{ ...home, unread: false }], removed: [], synced: {} });
+  await mail.reload();
+  invoke.mockResolvedValueOnce({ revision: 4, updates: [], removed: letters.map(m => ["work", "INBOX", m.uid]), synced: {} });
+  await mail.reload();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === "mail_badge").map(([, args]) => args.count)).toEqual([2, 3, 2, 0]);
+  expect(calls("mail_notify")).toHaveLength(0);
+});
+
+it("clears the app badge on mark all read and restores it on mark unread without a new delivery", async () => {
+  const mail = (await import("./useMail")).useMail();
+  mail.prefs.value.startup = false;
+  await mail.start();
+  await vi.advanceTimersByTimeAsync(0);
+  mail.openAccount("work");
+  await mail.markAllRead("work");
+  expect(mail.unreadTotal.value).toBe(0);
+  await mail.toggleUnread(mail.threads.value[0]);
+  expect(mail.unreadTotal.value).toBe(1);
+  expect(invoke.mock.calls.filter(([cmd]) => cmd === "mail_badge").map(([, args]) => args.count)).toEqual([2, 0, 1]);
+  expect(calls("mail_notify")).toHaveLength(0);
+});
+
+it("clears the badge once on exit and ignores late updates from sync", async () => {
+  const mail = (await import("./useMail")).useMail();
+  const { clearMailBadge } = await import("./mailBadge");
+  mail.prefs.value.startup = false;
+  await mail.start();
+  await vi.advanceTimersByTimeAsync(0);
+  await Promise.all([clearMailBadge(), clearMailBadge()]);
+  await mail.markAllRead("work");
+  expect(invoke.mock.calls.filter(([cmd]) => cmd.startsWith("mail_") && cmd.endsWith("badge")).map(([cmd]) => cmd))
+    .toEqual(["mail_badge", "mail_clear_badge"]);
 });

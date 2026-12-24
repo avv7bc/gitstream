@@ -6,6 +6,7 @@ mod commands;
 mod desktop_entry;
 mod git;
 mod mail;
+mod mail_desktop;
 mod settings;
 mod shell_env;
 mod updater;
@@ -50,6 +51,12 @@ fn main() {
             }
             app.manage(crate::mail::MailState::open(app.handle()));
             if let Some(window) = app.get_webview_window("main") {
+                #[cfg(target_os = "linux")]
+                window.on_window_event(|event| {
+                    if matches!(event, tauri::WindowEvent::Destroyed) {
+                        crate::desktop_entry::update_mail_icon(0, None);
+                    }
+                });
                 let icon_bytes = include_bytes!("../icons/icon.png");
                 if let Ok(image) = tauri::image::Image::from_bytes(icon_bytes) {
                     let _ = window.set_icon(image);
@@ -149,6 +156,9 @@ fn main() {
             commands::restart_to_update,
             commands::open_url,
             commands::list_system_fonts,
+            mail_desktop::mail_notify,
+            mail_desktop::mail_badge,
+            mail_desktop::mail_clear_badge,
             mail::mail_accounts,
             mail::mail_google_login,
             mail::mail_google_cancel,

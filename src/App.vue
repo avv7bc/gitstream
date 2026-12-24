@@ -54,6 +54,7 @@ import { useSync } from "./composables/useSync";
 import { toggleLog, logError, logNotice } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
 import { useMail } from "@/composables/useMail";
+import { clearMailBadge } from "@/composables/mailBadge";
 import MailToolbar from "./components/mail/MailToolbar.vue";
 import MailFilters from "./components/mail/MailFilters.vue";
 import MailStatusBar from "./components/mail/MailStatusBar.vue";
@@ -573,8 +574,8 @@ function onContextMenu(e: MouseEvent) {
   e.preventDefault();
 }
 
-// Перехват закрытия окна (Alt+F4 / крестик): если открыта модалка — гасим её,
-// а не приложение. Когда модалок нет — preventDefault не вызываем, окно закрывается сразу.
+// Если открыт диалог, Alt+F4 и крестик закрывают только его.
+// Перед закрытием приложения возвращаем обычный значок на панель.
 let unlistenCloseRequested: (() => void) | null = null;
 
 onMounted(async () => {
@@ -586,8 +587,9 @@ onMounted(async () => {
   void startMail();
   pollTimer = setTimeout(pollTick, 1000);
   startUpdateChecks();
-  unlistenCloseRequested = await getCurrentWindow().onCloseRequested((event) => {
+  unlistenCloseRequested = await getCurrentWindow().onCloseRequested(async (event) => {
     if (closeTopModal()) event.preventDefault();
+    else await clearMailBadge();
   });
 });
 onUnmounted(() => {

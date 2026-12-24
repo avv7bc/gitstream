@@ -24,11 +24,7 @@ pub fn prepare_cinnamon_launcher() {
     use std::os::unix::process::CommandExt;
 
     const SAVED_PATH: &str = "GITSTREAM_CINNAMON_APPIMAGE";
-    let desktop = env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-    if !desktop
-        .split(':')
-        .any(|d| d.eq_ignore_ascii_case("X-Cinnamon") || d.eq_ignore_ascii_case("Cinnamon"))
-    {
+    if !is_cinnamon() {
         return;
     }
     let (Some(dir), Ok(exe)) = (env::var_os("APPDIR"), env::current_exe()) else {
@@ -51,6 +47,14 @@ pub fn prepare_cinnamon_launcher() {
             env::remove_var(SAVED_PATH);
         }
     }
+}
+
+#[cfg(target_os = "linux")]
+pub fn is_cinnamon() -> bool {
+    std::env::var("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .split(':')
+        .any(|d| d.eq_ignore_ascii_case("X-Cinnamon") || d.eq_ignore_ascii_case("Cinnamon"))
 }
 
 #[cfg(target_os = "linux")]
@@ -179,6 +183,56 @@ fn exec_quote(path: &str) -> String {
     out.replace('\\', "\\\\")
 }
 
+// При группировке окон Cinnamon берёт иконку из ярлыка и кэширует её по пути.
+// Меняем только поле Icon собственного ярлыка AppImage, сохраняя путь обновления.
+#[cfg(target_os = "linux")]
+pub fn update_mail_icon(count: u32, png: Option<&[u8]>) -> bool {
+    if !is_cinnamon() || std::env::var_os("APPIMAGE").is_none() {
+        return false;
+    }
+    data_home().is_some_and(|home| set_mail_icon(&home, count, png).unwrap_or(false))
+}
+
+#[cfg(target_os = "linux")]
+fn set_mail_icon(home: &std::path::Path, count: u32, png: Option<&[u8]>) -> std::io::Result<bool> {
+    let path = home.join("applications").join(DESKTOP_FILE);
+    let entry = std::fs::read_to_string(&path)?;
+    if !entry.lines().any(|line| line == MARKER) {
+        return Ok(false);
+    }
+    let Some(old) = entry.lines().find_map(|line| line.strip_prefix("Icon=")) else {
+        return Ok(false);
+    };
+    let badge = |n: u32| home.join(format!("gitstream/unread-{n}.png"));
+    let previous = std::path::Path::new(old)
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_prefix("unread-"))
+        .and_then(|n| n.parse().ok())
+        .map(badge)
+        .filter(|file| file == std::path::Path::new(old));
+    if old != "gitstream" && previous.is_none() {
+        return Ok(false);
+    }
+    let icon = match png {
+        Some(bytes) if count > 0 => {
+            let file = badge(count);
+            write_if_changed(&file, bytes)?;
+            file.to_string_lossy().into_owned()
+        }
+        _ => "gitstream".to_owned(),
+    };
+    if icon == old {
+        return Ok(false);
+    }
+    let next = entry.replacen(&format!("\nIcon={old}\n"), &format!("\nIcon={icon}\n"), 1);
+    let changed = write_if_changed(&path, next.as_bytes())?;
+    if let Some(file) = previous.filter(|_| changed) {
+        let _ = std::fs::remove_file(file);
+    }
+    Ok(changed)
+}
+
 #[cfg(target_os = "linux")]
 fn write_if_changed(path: &std::path::Path, bytes: &[u8]) -> std::io::Result<bool> {
     if std::fs::read(path).is_ok_and(|current| current == bytes) {
@@ -214,6 +268,30 @@ mod tests {
         assert!(entry.contains("Exec=\"/home/u/appimage/GitStream_1.2.5_amd64.AppImage\" %U\n"));
         assert!(entry.contains("StartupWMClass=gitstream\n"));
         assert!(entry.contains("Icon=gitstream\n"));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn cinnamon_badge_tracks_the_count_and_leaves_other_launchers_untouched() {
+        let dir = std::env::temp_dir().join(format!("gs-badge-{}", std::process::id()));
+        let path = dir.join("applications/GitStream.desktop");
+        let entry = desktop_entry(std::path::Path::new("/Example.AppImage"));
+        write_if_changed(&path, entry.as_bytes()).unwrap();
+        let icon = |n| dir.join(format!("gitstream/unread-{n}.png"));
+        assert!(set_mail_icon(&dir, 3, Some(b"three")).unwrap());
+        assert_eq!(std::fs::read(icon(3)).unwrap(), b"three");
+        assert!(std::fs::read_to_string(&path)
+            .unwrap()
+            .contains(&format!("Icon={}", icon(3).display())));
+        set_mail_icon(&dir, 1, Some(b"one")).unwrap();
+        assert!(!icon(3).exists());
+        set_mail_icon(&dir, 0, None).unwrap();
+        assert!(!icon(1).exists());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), entry);
+        std::fs::write(&path, "Icon=custom\n").unwrap();
+        assert!(!set_mail_icon(&dir, 3, Some(b"three")).unwrap());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "Icon=custom\n");
+        std::fs::remove_dir_all(dir).unwrap();
     }
 
     #[cfg(target_os = "linux")]

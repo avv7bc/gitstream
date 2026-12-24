@@ -11,6 +11,7 @@ import {
 } from "@/utils/mailThreads";
 import { parseMailPreferences, scheduleFor, syncWindows } from "@/utils/mailPreferences";
 
+import { watchMailBadge } from "./mailBadge";
 import { useMailSearch } from "./mailSearch";
 import { createOutbox } from "./mailOutbox";
 import { matchesRule, resolveReplies, tools, organizer, showTools, type MailLocation, type SmartFolder } from "./mailTools";
@@ -254,7 +255,7 @@ async function runSync(id: string, path: string | undefined, kind: SyncKind) {
       resolveReplies(fresh.filter(m => !isMine(m)));
       await applyRules(fresh);
       const unread = new Set(cachedMessages.value.filter(m => m.role === "inbox" && m.unread).map(physicalKey));
-      announce(id, fresh.filter(m => m.unread && unread.has(physicalKey(m))));
+      await announce(id, fresh.filter(m => m.unread && unread.has(physicalKey(m))));
     }
   } catch (e) {
     syncErrors.value.set(id, mailError(e));
@@ -289,18 +290,20 @@ async function syncSelection() {
   await Promise.all(selectedAccounts.value.map(a => sync(a.id)));
 }
 
-function announce(id: string, fresh: MailMessage[]) {
-  if (!fresh.length || !prefs.value.notify || !accountOf(id)?.notify) return;
+async function announce(id: string, fresh: MailMessage[]) {
+  const account = accountOf(id);
+  if (!fresh.length || !prefs.value.notify || !account?.notify) return;
   const t = i18n.value.mail;
+  const summary = t.newMany.replace("{n}", String(fresh.length));
+  // На экране блокировки не показываем тему, адрес или содержимое письма.
+  const delivered = await invoke<boolean>("mail_notify", { body: summary }).catch(() => false);
+  if (delivered || !accountOf(id)) return;
   if (mailActive.value) {
-    status(t.newMany.replace("{n}", String(fresh.length)));
-    return;
-  }
-  if (fresh.length > 1) {
-    showMailToast({ title: t.newMany.replace("{n}", String(fresh.length)), text: accountOf(id)?.name, action: { label: t.open, run: () => openAccount(id) } });
-    return;
-  }
-  for (const m of fresh) {
+    status(summary);
+  } else if (fresh.length > 1) {
+    showMailToast({ title: summary, text: account.name, action: { label: t.open, run: () => openAccount(id) } });
+  } else {
+    const m = fresh[0];
     showMailToast({ title: m.from.name || m.from.email, text: m.subject || t.noSubject, timeout: 10_000, action: { label: t.openLetter, run: () => openMessage(m) } });
   }
 }
@@ -379,6 +382,7 @@ async function start() {
     }, 500));
   });
   await reload();
+  watchMailBadge(unreadTotal);
   void queue.startOutbox();
   watch([accounts, prefs, mailActive, folder, accountFilter], updateTimers, { deep: true, immediate: true });
   for (const { id } of accounts.value) {
