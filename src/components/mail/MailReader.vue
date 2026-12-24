@@ -59,15 +59,10 @@ defineExpose({ replyTo });
     <div v-else-if="!selectedThread" class="mail-empty"><MailIcon name="open" :size="22" /><b>{{ t.pickLetter }}</b><span>{{ t.pickLetterText }}</span></div>
     <template v-else>
       <div class="mail-reader-head">
-        <div class="panel-title-bar">
+        <div class="mail-actions">
           <button class="toolbar-btn icon-only small mail-to-feed" v-tooltip="t.feed" :aria-label="t.feed" @click="selectedKey = null">
             <MailIcon name="back" :size="16" />
           </button>
-          <h1 class="mail-grow mail-ell" :title="letters[0].subject || t.noSubject">{{ letters[0].subject || t.noSubject }}</h1>
-          <button v-if="selectedThread.attachments" class="toolbar-btn icon-only small" v-tooltip="t.work.threadFiles" :aria-label="t.work.threadFiles" :aria-expanded="filesOpen" @click="filesOpen = !filesOpen"><MailIcon name="clip" :size="16" /></button>
-          <button class="toolbar-btn icon-only small" v-tooltip="(selectedThread.starred ? t.unstar : t.star) + ' (S)'" :aria-label="selectedThread.starred ? t.unstar : t.star" @click="toggleStar(selectedThread)"><MailIcon name="star" :class="{ 'mail-starred': selectedThread.starred }" :fill="selectedThread.starred" :size="16" /></button>
-        </div>
-        <div class="mail-actions">
           <button v-if="replyTo.role === 'drafts'" class="toolbar-btn" v-tooltip="t.continueDraft + ' (R)'" @click="editDraft(replyTo)"><MailIcon name="pen" />{{ t.continueDraft }}</button>
           <button v-else class="toolbar-btn" v-tooltip="`${t.reply} (R)`" @click="reply(replyTo, 'reply')"><MailIcon name="reply" />{{ t.reply }}</button>
           <button v-if="replyTo.role !== 'drafts'" class="toolbar-btn icon-only" v-tooltip="`${t.replyAll} (A)`" :aria-label="t.replyAll" @click="reply(replyTo, 'all')"><MailIcon name="replyAll" /></button>
@@ -80,7 +75,12 @@ defineExpose({ replyTo });
           <button v-else class="toolbar-btn icon-only" v-tooltip="`${trashLabel} (Del)`" :aria-label="trashLabel" @click="trash(selectedThread)"><MailIcon name="trash" /></button>
           <button class="toolbar-btn icon-only" v-tooltip="`${selectedThread.unread ? t.markRead : t.markUnread} (U)`" :aria-label="selectedThread.unread ? t.markRead : t.markUnread" @click="toggleUnread(selectedThread)"><MailIcon name="mail" /></button>
           <button class="toolbar-btn icon-only" v-tooltip="t.move" :aria-label="t.move" @click="emit('moveMenu', $event, selectedThread)"><MailIcon name="custom" /></button>
+          <div class="mail-thread-actions">
+            <button v-if="selectedThread.attachments" class="toolbar-btn icon-only" v-tooltip="t.work.threadFiles" :aria-label="t.work.threadFiles" :aria-expanded="filesOpen" @click="filesOpen = !filesOpen"><MailIcon name="clip" :size="16" /></button>
+            <button class="toolbar-btn icon-only" v-tooltip="(selectedThread.starred ? t.unstar : t.star) + ' (S)'" :aria-label="selectedThread.starred ? t.unstar : t.star" @click="toggleStar(selectedThread)"><MailIcon name="star" :class="{ 'mail-starred': selectedThread.starred }" :fill="selectedThread.starred" :size="16" /></button>
+          </div>
         </div>
+        <h1 class="mail-reader-subject">{{ letters[0].subject || t.noSubject }}</h1>
       </div>
       <MailThreadFiles v-if="filesOpen" :letters="letters" @preview="(m, i) => emit('preview', m, i)" />
       <div ref="scroller" class="mail-scroll mail-letters">

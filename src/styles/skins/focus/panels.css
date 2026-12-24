@@ -567,7 +567,7 @@
 /* ================================================================== */
 /* Детали коммита (инспектор)                                          */
 /* ================================================================== */
-:root[data-skin="focus"] :is(.commit-details, .mail-reader, .mail-context) .panel-title-bar {
+:root[data-skin="focus"] :is(.commit-details, .mail-context) .panel-title-bar {
   height: 38px;
   gap: 8px;
   padding: 0 10px 0 14px;

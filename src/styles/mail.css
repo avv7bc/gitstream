@@ -112,8 +112,18 @@ body:has(.mail-composer) .toast-stack { top: calc(var(--toolbar-height) + 10px);
 /* --- чтение --- */
 .mail-reader { flex: 1; container-type: inline-size; background: var(--bg-primary); }
 .mail-reader-head { flex-shrink: 0; border-bottom: 1px solid var(--border-subtle); }
-.mail-reader-head h1 { margin: 0; font-size: var(--font-size-sm); font-weight: 600; }
-.mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px 6px; }
+.mail-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 2px; padding: 3px 6px; background: var(--bg-secondary); border-bottom: 1px solid var(--border-subtle); }
+.mail-thread-actions { display: flex; margin-inline-start: auto; gap: 2px; }
+.mail-reader-subject {
+  margin: 0;
+  padding: 12px 10px 10px;
+  color: var(--text-primary);
+  font-size: calc(var(--font-size) * 1.25);
+  font-weight: 600;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
 .mail-letters { display: flex; flex-direction: column; padding-bottom: 12px; }
 .mail-letters > * { flex-shrink: 0; }
 .mail-letter { border-bottom: 1px solid var(--border-subtle); }
