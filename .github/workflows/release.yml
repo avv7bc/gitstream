@@ -81,7 +81,9 @@ jobs:
                 librsvg2-dev \
                 libfuse2t64 \
                 file
-          - platform: macos-latest
+          # Очередь Apple Silicon не должна блокировать сборку пакета для этой архитектуры.
+          - platform: macos-15-intel
+            target: aarch64-apple-darwin
             bundles: dmg,app
             deps: echo "no extra deps"
           - platform: windows-latest
@@ -104,6 +106,12 @@ jobs:
         run: rustup toolchain install stable --profile minimal && rustup default stable
         shell: bash
 
+      - name: Install Rust target
+        if: matrix.target
+        env:
+          RUST_TARGET: ${{ matrix.target }}
+        run: rustup target add "$RUST_TARGET"
+
       - name: Cache Rust
         uses: actions/cache@v4
         with:
@@ -123,7 +131,7 @@ jobs:
           GITSTREAM_GOOGLE_CLIENT_SECRET: ${{ secrets.GITSTREAM_GOOGLE_CLIENT_SECRET }}
         with:
           releaseId: ${{ needs.create-release.outputs.release_id }}
-          args: --bundles ${{ matrix.bundles }}
+          args: --bundles ${{ matrix.bundles }} ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
 
   publish:
     needs: [create-release, release]
