@@ -294,7 +294,8 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
 
     <div class="toolbar-group git-actions">
       <div class="menu-button-wrapper" ref="fetchWrapper">
-        <button class="toolbar-btn-action action-green fetch-split" :disabled="mailActive" @click="$emit('fetch')" :title="i18n.toolbar.fetch">
+        <button class="toolbar-btn-action action-green fetch-split" :disabled="mailActive" @click="$emit('fetch')"
+          :title="i18n.toolbar.fetch" :aria-label="i18n.toolbar.fetch" data-shortcut="F5" aria-keyshortcuts="F5">
           <ToolbarRefreshIcon />
           <span>{{ i18n.toolbar.fetch }}</span>
           <span class="fetch-caret" :class="{ open: showFetchMenu }" @click.stop="toggleFetchMenu">
@@ -307,6 +308,7 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
         <div v-if="showFetchMenu" class="dropdown-menu" @click.stop>
           <button class="dropdown-item" @click="$emit('fetch'); closeFetchMenu()">
             {{ i18n.toolbar.fetch }}
+            <span class="dropdown-shortcut">F5</span>
           </button>
           <button class="dropdown-item" @click="$emit('fetchAll', false); closeFetchMenu()">
             {{ i18n.toolbar.fetchAll }}

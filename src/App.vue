@@ -68,7 +68,7 @@ const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } =
 const { refresh: refreshBranches, createTag, stashSave, stashes, branches, remotes } = useBranches();
 const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit } = useLog();
 const { clearDiff } = useDiff();
-const { pull, push, fetchRemote, fetchAll, fetchInBackground } = useRemote();
+const { pull, push, fetchRemote, fetchAll, fetchInBackground, isBusy: remoteBusy } = useRemote();
 const { target: compareTarget, close: closeFileCompare } = useFileCompare();
 const { refresh: refreshConflicts, repoState } = useConflicts();
 const { current: authPrompt } = useAuth();
@@ -83,7 +83,7 @@ const mailToolbar = ref<InstanceType<typeof MailToolbar> | null>(null);
 const mailWorkspace = ref<InstanceType<typeof MailWorkspace> | null>(null);
 const mailWizardDialog = ref<InstanceType<typeof MailWizard> | null>(null);
 const accountDialog = ref<InstanceType<typeof MailAccountDialog> | null>(null);
-const { mailActive, wizardOpen: mailWizard, settingsAccount, accountOf, start: startMail } = useMail();
+const { mailActive, wizardOpen: mailWizard, settingsAccount, accountOf, start: startMail, syncSelection } = useMail();
 const mailSettings = computed(() => (settingsAccount.value ? accountOf(settingsAccount.value) : undefined));
 const mailDialogOpen = computed(() => mailWizard.value || !!mailSettings.value || !!mailWorkspace.value?.blocking);
 
@@ -330,29 +330,25 @@ async function handlePullRequest(request: PullRequest) {
     pullInFlight.value = false;
   }
 }
-function handleFetchRequest(remote: string) {
+async function handleFetchRequest(remote: string) {
   const path = repoPath.value;
   showPullDialog.value = false;
-  requestAnimationFrame(() => {
-    requestAnimationFrame(async () => {
-      if (!path || repoPath.value !== path) return;
-      document.body.style.cursor = "wait";
-      try {
-        if (await fetchRemote(remote) && remote === pickDefaultRemote()) {
-          backgroundFetchErrors.value.delete(path);
-        }
-        if (repoPath.value === path) await refreshAll();
-      } finally {
-        document.body.style.cursor = "";
-      }
-    });
-  });
+  if (!path) return;
+  document.body.style.cursor = "wait";
+  try {
+    if (await fetchRemote(remote) && remote === pickDefaultRemote()) {
+      backgroundFetchErrors.value.delete(path);
+    }
+    if (repoPath.value === path) await refreshAll();
+  } finally {
+    document.body.style.cursor = "";
+  }
 }
-// Fetch из тулбара: тянем remote по умолчанию (upstream → origin → первый).
+// Кнопка Fetch и F5 используют remote по умолчанию (upstream → origin → первый).
 function handleToolbarFetch() {
   const remote = pickDefaultRemote();
   if (!remote) return;
-  handleFetchRequest(remote);
+  return handleFetchRequest(remote);
 }
 function handleFetchAllRequest(prune: boolean) {
   const path = repoPath.value;
@@ -482,8 +478,16 @@ function closeTopModal(): boolean {
   return true;
 }
 
-// Capture phase: runs before per-dialog handlers so the topmost modal swallows Esc.
-function onEscapeCapture(e: KeyboardEvent) {
+// Перехватываем F5 до меню и диалогов, чтобы WebView не перезагрузил приложение.
+function onKeydownCapture(e: KeyboardEvent) {
+  if (e.key === "F5" && !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && !e.defaultPrevented) {
+    e.preventDefault();
+    if (e.repeat || e.isComposing || authPrompt.value || modalRegistry.some(m => m.isOpen())
+        || document.querySelector(".modal-overlay, .fc-overlay, .fx-pal-wrap, .ctx-menu, .toolbar .dropdown-menu")) return;
+    if (mailActive.value) void syncSelection();
+    else if (repoPath.value && !remoteBusy.value) void handleToolbarFetch();
+    return;
+  }
   if (e.key !== "Escape" || authPrompt.value || !closeTopModal()) return;
   // Swallow the event so no other (per-dialog / window) handler closes a second window.
   e.preventDefault();
@@ -580,7 +584,7 @@ let unlistenCloseRequested: (() => void) | null = null;
 
 onMounted(async () => {
   getCurrentWindow().setTitle(`GitStream v${__APP_VERSION__}`);
-  window.addEventListener("keydown", onEscapeCapture, true);
+  window.addEventListener("keydown", onKeydownCapture, true);
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("contextmenu", onContextMenu);
   restoreLastRepo();
@@ -593,7 +597,7 @@ onMounted(async () => {
   });
 });
 onUnmounted(() => {
-  window.removeEventListener("keydown", onEscapeCapture, true);
+  window.removeEventListener("keydown", onKeydownCapture, true);
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("contextmenu", onContextMenu);
   pollStopped = true;

@@ -90,7 +90,7 @@ const ACTIONS: { id: LayoutAction; icon: FxIconName; keys?: string[]; needsRepo:
   { id: "commit", icon: "commit", keys: ["Ctrl", "K"], needsRepo: true },
   { id: "push", icon: "push", keys: ["Alt", "PgUp"], needsRepo: true },
   { id: "pull", icon: "pull", keys: ["Alt", "PgDn"], needsRepo: true },
-  { id: "fetch", icon: "fetch", needsRepo: true },
+  { id: "fetch", icon: "fetch", keys: ["F5"], needsRepo: true },
   { id: "stash", icon: "stash", needsRepo: true },
   { id: "checkout", icon: "checkout", needsRepo: true },
   { id: "create-branch", icon: "branch", keys: ["F7"], needsRepo: true },

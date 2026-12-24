@@ -86,7 +86,7 @@ defineExpose({ accountMenuOpen, closeMenu });
       </template>
     </div>
     <button class="toolbar-btn-action action-green" :disabled="disabled || busy" :aria-busy="busy"
-      v-tooltip="busy ? t.fetching : t.fetchTitle + ' (Alt+PageDown)'" :aria-label="t.fetchTitle" aria-keyshortcuts="Alt+PageDown" @click="syncSelection">
+      v-tooltip="busy ? t.fetching : t.fetchTitle + ' (F5, Alt+PageDown)'" :aria-label="t.fetchTitle" aria-keyshortcuts="F5 Alt+PageDown" @click="syncSelection">
       <ToolbarRefreshIcon :class="{ 'mail-fetching': busy }" /><span>{{ t.fetch }}</span>
     </button>
     <button class="toolbar-btn-action action-red" :disabled="disabled" v-tooltip="t.newLetter + ' (C, Alt+PageUp)'" :aria-label="t.write"

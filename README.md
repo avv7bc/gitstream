@@ -87,7 +87,7 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - Click a mailbox in **Sources** to open it. Drag it between folders or reorder it alongside repositories. The toolbar selector switches between individual mailboxes and **All inboxes**. Click a repository to return to Git.
 - When GitStream is minimized or in the background, system notifications show only the number of new messages. On supported desktops the app icon shows the total number of unread inbox messages across all accounts. The badge disappears at zero.
 - **Settings → Mail** controls automatic checking, notifications, reading delay, conversation grouping, message format, list density and remote images. The default check interval is five minutes. Each mailbox can override the interval, startup and background checks, and sync period. Turning off automatic checking globally pauses scheduled mailbox checks. **Get Mail** remains available.
-- **Get Mail** or **Alt+PageDown** checks the selected inboxes and the open folder for changes. Right-click a folder to refresh it, change its background schedule or run **Resync folder**. Sent and Drafts are checked every 30 and 15 minutes respectively and after sending or saving. Other folders are checked on open unless background checks are enabled. Open folders are checked every five minutes or sooner if configured.
+- **Get Mail**, **F5** or **Alt+PageDown** checks the selected inboxes and the open folder for changes. Right-click a folder to refresh it, change its background schedule or run **Resync folder**. Sent and Drafts are checked every 30 and 15 minutes respectively and after sending or saving. Other folders are checked on open unless background checks are enabled. Open folders are checked every five minutes or sooner if configured.
 - GitStream keeps a local SQLite cache and syncs changes using IMAP UIDs, CONDSTORE and QRESYNC when available. It refreshes the folder list hourly and checks each active folder in full every 24 hours by default. Servers without CONDSTORE get a separate flag check every 30 minutes. Enable **IMAP IDLE** for immediate inbox updates. Scheduled checks continue during disconnects.
 - **Settings → Mail** also controls the full check interval and offline downloads. The 512 MB default limit covers cached message bodies across all accounts. Headers and previews remain after older bodies are evicted. Offline downloads store whole messages up to 8 MB, with an option to include messages with attachments. Larger messages require a connection.
 - Existing mailboxes start at the top level. Deleting a folder in **Sources** returns its mailboxes there. Use **Remove account** to disconnect an account and clear its local data.
@@ -126,6 +126,7 @@ Removing the mailbox clears local data. To revoke access at Google, visit [Googl
 - **Ctrl+G** — checkout the selected remote branch
 - **Alt+Page Down** — open Pull in Git or check the selected mailboxes for new messages
 - **Alt+Page Up** — push in Git or start a new message in mail
+- **F5** — fetch from the current repository’s default remote in Git or check the selected mailboxes in mail
 - **F7** — create branch
 - **Shift+F7** — create tag
 - **Ctrl+A** — select all files in the file panel
