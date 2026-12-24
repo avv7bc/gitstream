@@ -270,3 +270,5 @@ npx vue-tsc --noEmit # TypeScript check without building
 ## License
 
 [MIT](LICENSE)
+
+The [Git logo](https://git-scm.com/community/logos) by [Jason Long](https://bsky.app/profile/jasonlong.me) is licensed under [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). GitStream scales the logo to the icon grid and uses the current theme color.
