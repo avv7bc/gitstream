@@ -62,11 +62,7 @@ pub fn show_main_window(app: AppHandle) {
 
 pub fn restore(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
-        if window.show().is_ok() {
-            let _ = window.unminimize();
-            let _ = window.set_focus();
-            let _ = window.emit("tray-hidden", false);
-        }
+        platform::present(window);
     }
 }
 
@@ -85,6 +81,35 @@ fn quit(app: &AppHandle) {
 mod platform {
     use super::*;
     use ksni::{menu::StandardItem, Icon, MenuItem, TrayMethods};
+
+    pub(super) fn present(window: WebviewWindow) {
+        use gtk::prelude::*;
+
+        // Токен Wayland доступен только в обработчике события ksni.
+        let token = ksni::current_xdg_activation_token();
+        let _ = window.clone().run_on_main_thread(move || {
+            let Ok(native) = window.gtk_window() else {
+                return;
+            };
+            // У скрытого окна present_with_time только меняет видимость.
+            native.show();
+            native.deiconify();
+            if let Some(x11) = native
+                .window()
+                .and_then(|w| w.downcast::<gdkx11::X11Window>().ok())
+            {
+                // Клик пришёл через D-Bus. Время последнего события GTK устарело,
+                // и с ним Cinnamon лишь подсвечивает окно на панели задач.
+                native.present_with_time(gdkx11::functions::x11_get_server_time(&x11));
+            } else {
+                if let Some(token) = token {
+                    native.set_startup_id(&token);
+                }
+                native.present();
+            }
+            let _ = window.emit("tray-hidden", false);
+        });
+    }
 
     pub(super) struct Item {
         app: AppHandle,
@@ -199,6 +224,14 @@ mod platform {
     use super::*;
     use tauri::menu::{Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
+
+    pub(super) fn present(window: WebviewWindow) {
+        if window.show().is_ok() {
+            let _ = window.unminimize();
+            let _ = window.set_focus();
+            let _ = window.emit("tray-hidden", false);
+        }
+    }
 
     pub(super) async fn update(
         app: &AppHandle,
