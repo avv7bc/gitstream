@@ -252,17 +252,6 @@ impl From<async_imap::error::Error> for MailError {
 
 pub type Res<T> = Result<T, MailError>;
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn server_refusal_shows_only_its_text() {
-        let e = MailError::from(async_imap::error::Error::No("code: None, info: Some(\"[AUTHENTICATIONFAILED] Bad login\")".into()));
-        assert_eq!((e.kind, e.message.as_str()), ("server", "[AUTHENTICATIONFAILED] Bad login"));
-    }
-}
-
 /// Параметры запроса. Интервалы папок задаются в минутах, 0 — только при открытии.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default, rename_all = "camelCase")]
@@ -307,3 +296,14 @@ pub struct PendingSend {
 }
 
 pub type SearchHit = (String, String, u32, Vec<String>);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn server_refusal_shows_only_its_text() {
+        let e = MailError::from(async_imap::error::Error::No("code: None, info: Some(\"[AUTHENTICATIONFAILED] Bad login\")".into()));
+        assert_eq!((e.kind, e.message.as_str()), ("server", "[AUTHENTICATIONFAILED] Bad login"));
+    }
+}
