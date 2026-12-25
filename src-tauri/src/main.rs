@@ -9,6 +9,7 @@ mod mail;
 mod mail_desktop;
 mod settings;
 mod shell_env;
+mod tray;
 mod updater;
 
 fn main() {
@@ -25,10 +26,6 @@ fn main() {
     // терминале, даже если приложение запущено из меню.
     shell_env::inherit_login_path();
 
-    // AppImage сам не создаёт ярлык: без него панель не показывает иконку
-    // и не даёт закрепить окно.
-    desktop_entry::integrate_appimage();
-
     #[cfg(target_os = "linux")]
     {
         // WebKitGTK 2.44+ DMA-buf renderer fails to init EGL via GBM on some systems
@@ -37,11 +34,22 @@ fn main() {
         }
     }
 
+    use tauri_plugin_window_state::StateFlags;
     tauri::Builder::default()
-        .plugin(tauri_plugin_window_state::Builder::new().build())
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            tray::restore(app)
+        }))
+        .manage(tray::TrayState::default())
+        .plugin(
+            tauri_plugin_window_state::Builder::new()
+                .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
+                .build(),
+        )
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             use tauri::Manager;
+            // Только первый экземпляр может перезаписать ярлык и его счётчик.
+            desktop_entry::integrate_appimage();
             crate::app_log::init(app.handle().clone());
             match crate::askpass::start(app.handle().clone()) {
                 Ok(state) => {
@@ -147,6 +155,9 @@ fn main() {
             commands::do_delete_remote_branch,
             settings::get_settings,
             settings::set_settings,
+            tray::update_tray,
+            tray::hide_to_tray,
+            tray::show_main_window,
             commands::check_repo_path,
             commands::do_init,
             commands::do_clone,
@@ -192,6 +203,13 @@ fn main() {
             mail::mail_format_patch,
             mail::mail_repo_slugs,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|_app, _event| {
+            // Клик по Dock у уже запущенного приложения не создаёт новый процесс.
+            #[cfg(target_os = "macos")]
+            if matches!(_event, tauri::RunEvent::Reopen { .. }) {
+                tray::restore(_app);
+            }
+        });
 }

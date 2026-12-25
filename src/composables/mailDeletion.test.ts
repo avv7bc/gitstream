@@ -339,3 +339,21 @@ it("очищает корзину насовсем, даже если откры
   expect(invoke).toHaveBeenCalledWith("mail_delete", { account: "work", folder: "Trash", uids: [11] });
   expect(mail.messages.value.map(m => m.uid)).toEqual([1]);
 });
+
+it("waits for draft saving on tray quit and keeps an editor open after a failed save", async () => {
+  const mail = await mailbox(letter);
+  mail.composeNew();
+  const discardHandler = mail.registerComposer(async () => {});
+  expect(await mail.closeComposer()).toBe(false);
+  expect(mail.compose.value).not.toBeNull();
+
+  const detach = mail.registerComposer(async () => {
+    await Promise.resolve();
+    mail.compose.value = null;
+  });
+  discardHandler();
+  expect(await mail.closeComposer()).toBe(true);
+  detach();
+  mail.composeNew();
+  expect(await mail.closeComposer()).toBe(false);
+});

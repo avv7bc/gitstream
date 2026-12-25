@@ -2,6 +2,8 @@ import { ref, watch } from "vue";
 import type { MailMessage, MailRole } from "@/types/mail";
 import type { SmartFilter } from "@/utils/mailThreads";
 import { useI18n } from "./useI18n";
+import { invoke } from "./useProgress";
+import { inTray } from "./tray";
 import { showMailToast } from "./useToast";
 
 export type MailLocation = Exclude<MailRole, "custom"> | { account: string; path: string };
@@ -74,6 +76,10 @@ export function checkReminders(now: number) {
   if (!due.length) return;
   for (const r of due) r.notified = true;
   const t = i18n.value.mail;
+  if (inTray.value) {
+    // Тема письма не должна попадать на экран блокировки.
+    void invoke("mail_notify", { body: `${t.work.reminders} (${due.length})` }).catch(() => {});
+  }
   showMailToast({ title: t.work.reminders, text: due.length === 1 ? due[0].subject : String(due.length),
     action: { label: t.open, run: () => showTools("reminders") }, timeout: 12000 });
 }

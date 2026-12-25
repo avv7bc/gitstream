@@ -10,7 +10,7 @@ import MailLetter from "./MailLetter.vue";
 import MailThreadFiles from "./MailThreadFiles.vue";
 
 const emit = defineEmits<{ letterMenu: [e: MouseEvent, m: MailMessage]; moveMenu: [e: MouseEvent, t: MailThread]; patch: [m: MailMessage, index: number | null]; remove: [t: MailThread]; preview: [m: MailMessage, index: number | null] }>();
-const { accounts, selectedThread, selectedKey, folder, compose, isMine, reply, editDraft, archive, trash, moveThread, toggleStar, toggleUnread, showWizard } = useMail();
+const { accounts, selectedThread, selectedKey, folder, compose, closeComposer, isMine, reply, editDraft, archive, trash, moveThread, toggleStar, toggleUnread, showWizard } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -23,7 +23,7 @@ const filesOpen = ref(false);
 const scroller = ref<HTMLElement | null>(null);
 watch(() => selectedThread.value?.key, (_, old) => {
   // Перешли к другому письму с недописанным ответом — он сохранится в черновиках.
-  if (old && compose.value?.place === "inline") window.dispatchEvent(new Event("gitstream:mail-compose-close"));
+  if (old && compose.value?.place === "inline") void closeComposer();
   filesOpen.value = false;
   opened.value = new Set(letters.value.filter((m) => m.unread || m === main.value).map(messageKey));
   void nextTick(() => {

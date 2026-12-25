@@ -1,15 +1,16 @@
-import { watch, type Ref } from "vue";
+import { shallowRef, watch, type Ref } from "vue";
 import { invoke } from "./useProgress";
 import iconUrl from "../../src-tauri/icons/128x128.png";
+
+export const trayBadge = shallowRef<{ count: number; png: string | null }>({ count: 0, png: null });
 
 let baseIcon: HTMLImageElement | undefined;
 let stopWatching: (() => void) | undefined;
 let closing: Promise<void> | undefined;
 
-// Windows накладывает отдельную метку, в Linux нужен значок окна целиком.
-async function badgePng(count: number) {
-  if (!count || typeof document === "undefined" || navigator.userAgent.includes("Macintosh")) return null;
-  const overlay = navigator.userAgent.includes("Windows");
+// В трее всегда нужен целый значок. Панель задач Windows принимает только метку.
+async function badgePng(count: number, overlay = false) {
+  if (!count || typeof document === "undefined") return null;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 128;
   const ctx = canvas.getContext("2d");
@@ -44,7 +45,12 @@ export function watchMailBadge(unread: Ref<number>) {
     let stale = false;
     onCleanup(() => { stale = true; });
     const png = await badgePng(count).catch(() => null);
-    if (!stale) await invoke("mail_badge", { count, png }).catch(() => {});
+    if (stale) return;
+    if (trayBadge.value.count !== count) trayBadge.value = { count, png };
+    const agent = typeof navigator === "undefined" ? "" : navigator.userAgent;
+    const taskbar = agent.includes("Windows") ? await badgePng(count, true).catch(() => null)
+      : agent.includes("Macintosh") ? null : png;
+    if (!stale) await invoke("mail_badge", { count, png: taskbar }).catch(() => {});
   }, { immediate: true });
 }
 

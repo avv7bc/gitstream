@@ -344,6 +344,8 @@ it("shows only unread inbox messages across mailboxes on the app icon and clears
   mail.prefs.value.notify = false;
   await mail.start();
   await vi.advanceTimersByTimeAsync(0);
+  const { trayBadge } = await import("./mailBadge");
+  expect(trayBadge.value.count).toBe(2);
   mail.openAccount("home");
   mail.query.value = "nothing";
   const home = { ...letters[0], account: "home" };
@@ -357,6 +359,7 @@ it("shows only unread inbox messages across mailboxes on the app icon and clears
   invoke.mockResolvedValueOnce({ revision: 4, updates: [], removed: letters.map(m => ["work", "INBOX", m.uid]), synced: {} });
   await mail.reload();
   await vi.advanceTimersByTimeAsync(0);
+  expect(trayBadge.value).toEqual({ count: 0, png: null });
   expect(invoke.mock.calls.filter(([cmd]) => cmd === "mail_badge").map(([, args]) => args.count)).toEqual([2, 3, 2, 0]);
   expect(calls("mail_notify")).toHaveLength(0);
 });
@@ -385,4 +388,34 @@ it("clears the badge once on exit and ignores late updates from sync", async () 
   await mail.markAllRead("work");
   expect(invoke.mock.calls.filter(([cmd]) => cmd.startsWith("mail_") && cmd.endsWith("badge")).map(([cmd]) => cmd))
     .toEqual(["mail_badge", "mail_clear_badge"]);
+});
+
+it("checks all accounts from the tray without changing the open view or duplicating a busy check", async () => {
+  const mail = (await import("./useMail")).useMail();
+  await mail.reload();
+  mail.openAccount("home");
+  mail.query.value = "release";
+  mail.mailActive.value = false;
+  const pending = mail.sync("home", undefined, "startup");
+  await mail.syncAll();
+  await pending;
+  expect(calls("mail_sync")).toEqual(["home", "work"]);
+  invoke.mockClear();
+  await mail.syncAll();
+  expect(calls("mail_sync")).toEqual(["work", "home"]);
+  expect(mail.mailActive.value).toBe(false);
+  expect(mail.query.value).toBe("release");
+  expect(mail.selectedAccounts.value.map(a => a.id)).toEqual(["home"]);
+});
+
+it("sends a private system reminder in the tray without exposing the subject", async () => {
+  const { tools, checkReminders } = await import("./mailTools");
+  const { inTray } = await import("./tray");
+  inTray.value = true;
+  tools.value.reminders.push({ key: "a", account: "work", due: 50, subject: "secret", notified: false });
+  checkReminders(50);
+  checkReminders(60);
+  const notices = invoke.mock.calls.filter(([cmd]) => cmd === "mail_notify");
+  expect(notices).toHaveLength(1);
+  expect(notices[0][1].body).not.toContain("secret");
 });

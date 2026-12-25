@@ -541,7 +541,7 @@ pub async fn install() -> Result<(), String> {
 
 /// Запускает установленную новую версию отдельным процессом. Выход из
 /// текущего — на стороне вызывающего (`app.exit`).
-pub fn spawn_new_version() -> Result<(), String> {
+pub fn spawn_new_version(app: &tauri::AppHandle) -> Result<(), String> {
     let ready = lock(&READY).clone().ok_or("No update is ready.")?;
     if !ready.installed {
         return Err("The update is not installed yet.".into());
@@ -567,6 +567,12 @@ pub fn spawn_new_version() -> Result<(), String> {
             Ok(())
         });
     }
+    if !target.is_file() {
+        return Err(format!("Executable not found: {}", target.display()));
+    }
+    // Новый процесс стартует до app.exit(). Освобождаем имя на D-Bus,
+    // иначе он может только показать старое окно и тут же завершиться.
+    tauri_plugin_single_instance::destroy(app);
     cmd.spawn()
         .map(|_| ())
         .map_err(|e| format!("Could not start {}: {e}", target.display()))

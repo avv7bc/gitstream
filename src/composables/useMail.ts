@@ -301,6 +301,11 @@ async function syncSelection() {
   await Promise.all(selectedAccounts.value.map(a => sync(a.id)));
 }
 
+// Трей относится ко всем ящикам независимо от фильтра в открытой ленте.
+async function syncAll() {
+  await Promise.all(accounts.value.filter(a => !syncing.value.has(a.id)).map(a => sync(a.id)));
+}
+
 async function announce(id: string, fresh: MailMessage[]) {
   const account = accountOf(id);
   if (!fresh.length || !prefs.value.notify || !account?.notify) return;
@@ -845,6 +850,19 @@ export interface Compose {
   draft: MailMessage | null;
 }
 const compose = ref<Compose | null>(null);
+
+// Один активный редактор (панель или ответ в ленте). При выходе из трея
+// дожидаемся сохранения черновика. Занятый редактор или ошибка отменяют выход.
+let leaveComposer: (() => Promise<void>) | undefined;
+function registerComposer(leave: () => Promise<void>) {
+  leaveComposer = leave;
+  return () => { if (leaveComposer === leave) leaveComposer = undefined; };
+}
+async function closeComposer() {
+  if (compose.value) await leaveComposer?.();
+  return !compose.value;
+}
+
 let composeSeq = 0;
 // При переходе между письмами неудачное автосохранение может завершиться
 // уже после открытия другого редактора. Не заменяем набираемое письмо.
@@ -976,8 +994,8 @@ export function useMail() {
     ...queue, recoverCompose, contact, related, tools, organizer, showTools, applyRules, openSmart, notice, status, attachment,
     matches, searching, searchError, clearSearch, checked, selectRow, checkedThreads, clearSelection, selectAll, moveSelection, clearing, lettersIn, requestClear, confirmClear, moveLetter,
     accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, prefs,
-    myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose,
-    selectedAccounts, syncingSelection, syncSelection,
+    myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, registerComposer, closeComposer,
+    selectedAccounts, syncingSelection, syncSelection, syncAll,
     accountOf, isMine, laneColor, folderLabel, foldersFor, start, reload, sync, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, lastMove, undoMove, markAllRead,
     addAccount, savingDays, setDefaultDays, updateAccount, reconnectGoogle, setPassword, removeAccount, composeNew, reply, editDraft, send, saveDraft, discardCompose, fail,

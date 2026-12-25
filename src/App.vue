@@ -35,6 +35,8 @@ import FileCompareDialog from "./components/dialogs/FileCompareDialog.vue";
 import AddTagDialog from "./components/dialogs/AddTagDialog.vue";
 import StashSaveDialog from "./components/dialogs/StashSaveDialog.vue";
 import RecoveryDialog from "./components/dialogs/RecoveryDialog.vue";
+import { listen } from "@tauri-apps/api/event";
+import { invoke } from "@tauri-apps/api/core";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useUpdate } from "@/composables/useUpdate";
 import type { CommitInfo, StashEntry, StashPreviewMode } from "@/types";
@@ -54,7 +56,8 @@ import { useSync } from "./composables/useSync";
 import { toggleLog, logError, logNotice } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
 import { useMail } from "@/composables/useMail";
-import { clearMailBadge } from "@/composables/mailBadge";
+import { createRepoPoll, handleWindowClose, inTray } from "@/composables/tray";
+import { clearMailBadge, trayBadge } from "@/composables/mailBadge";
 import MailToolbar from "./components/mail/MailToolbar.vue";
 import MailFilters from "./components/mail/MailFilters.vue";
 import MailStatusBar from "./components/mail/MailStatusBar.vue";
@@ -83,7 +86,7 @@ const mailToolbar = ref<InstanceType<typeof MailToolbar> | null>(null);
 const mailWorkspace = ref<InstanceType<typeof MailWorkspace> | null>(null);
 const mailWizardDialog = ref<InstanceType<typeof MailWizard> | null>(null);
 const accountDialog = ref<InstanceType<typeof MailAccountDialog> | null>(null);
-const { mailActive, wizardOpen: mailWizard, settingsAccount, accountOf, start: startMail, syncSelection } = useMail();
+const { mailActive, wizardOpen: mailWizard, settingsAccount, accountOf, start: startMail, syncSelection, syncAll, accounts, closeComposer } = useMail();
 const mailSettings = computed(() => (settingsAccount.value ? accountOf(settingsAccount.value) : undefined));
 const mailDialogOpen = computed(() => mailWizard.value || !!mailSettings.value || !!mailWorkspace.value?.blocking);
 
@@ -169,7 +172,7 @@ function pickDefaultRemote(): string | null {
   return upRemote ?? (list.includes("origin") ? "origin" : list[0]);
 }
 
-const { backgroundFetchMinutes } = useSettings();
+const { backgroundFetchMinutes, closeToTray, flushSettings } = useSettings();
 const autoFetchedRepos = new Set<string>();
 const backgroundFetchErrors = ref(new Set<string>());
 
@@ -190,7 +193,7 @@ async function runBackgroundFetch(path: string) {
     backgroundFetchErrors.value.add(path);
     return;
   }
-  if (repoPath.value === path) await refreshAll().catch(() => undefined);
+  if (!inTray.value && repoPath.value === path) await refreshAll().catch(() => undefined);
 }
 
 watch([repoPath, backgroundFetchMinutes], ([path, minutes], _, onCleanup) => {
@@ -554,14 +557,8 @@ function onKeydown(e: KeyboardEvent) {
     toggleLog();
   }
 }
-let pollTimer: ReturnType<typeof setTimeout> | null = null;
-let pollStopped = false;
 
-// Самопланирующийся поллинг: следующий цикл стартует только после того,
-// как завершился предыдущий. Иначе перекрывающиеся обновления резолвятся
-// не по порядку и список веток «прыгает» (мигание).
 async function pollTick() {
-  if (pollStopped) return;
   const path = repoPath.value;
   if (path) {
     const canSwitch = captureIdleSelection();
@@ -572,17 +569,18 @@ async function pollTick() {
       await repositoriesPanelRef.value?.recoverWorktreeSource(path, canSwitch);
     }
   }
-  if (pollStopped) return;
-  pollTimer = setTimeout(pollTick, 1000);
 }
 
 function onContextMenu(e: MouseEvent) {
   e.preventDefault();
 }
 
-// Если открыт диалог, Alt+F4 и крестик закрывают только его.
-// Перед закрытием приложения возвращаем обычный значок на панель.
-let unlistenCloseRequested: (() => void) | null = null;
+let poll: ReturnType<typeof createRepoPoll>;
+const unlisten: (() => void)[] = [];
+
+async function prepareExit() {
+  await Promise.all([flushSettings(), clearMailBadge()]);
+}
 
 onMounted(async () => {
   getCurrentWindow().setTitle(`GitStream v${__APP_VERSION__}`);
@@ -593,20 +591,40 @@ onMounted(async () => {
     await repositoriesPanelRef.value?.recoverWorktreeSource(path);
   }).then(() => repositoriesPanelRef.value?.refreshRepoNodes());
   void startMail();
-  pollTimer = setTimeout(pollTick, 1000);
+  poll = createRepoPoll(pollTick);
   startUpdateChecks();
-  unlistenCloseRequested = await getCurrentWindow().onCloseRequested(async (event) => {
-    if (closeTopModal()) event.preventDefault();
-    else await clearMailBadge();
-  });
+  const main = getCurrentWindow();
+  unlisten.push(await listen<boolean>("tray-hidden", ({ payload }) => {
+    inTray.value = payload;
+    if (payload) poll.pause();
+    else poll.resume();
+  }));
+  unlisten.push(await listen("tray-fetch", () => void syncAll()));
+  unlisten.push(await listen("tray-quit", async () => {
+    if (!await closeComposer()) {
+      await invoke("show_main_window");
+      return;
+    }
+    await prepareExit();
+    await main.destroy();
+  }));
+  unlisten.push(await main.onCloseRequested(event => handleWindowClose(
+    event, closeTopModal(), closeToTray.value, () => invoke<boolean>("hide_to_tray"), prepareExit,
+  )));
+  // Изменение языка и первая загрузка ящиков могут совпасть с созданием значка.
+  let updating = Promise.resolve();
+  unlisten.push(watch([i18n, trayBadge, () => accounts.value.length > 0], ([t, badge, hasMail]) => {
+    const menu = { ...t.tray, fetch: t.mail.fetchTitle, hasMail };
+    updating = updating.then(() => invoke<void>("update_tray", { menu, ...badge }))
+      .catch(error => console.warn("Tray unavailable", error));
+  }, { immediate: true }));
 });
 onUnmounted(() => {
   window.removeEventListener("keydown", onKeydownCapture, true);
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("contextmenu", onContextMenu);
-  pollStopped = true;
-  if (pollTimer) clearTimeout(pollTimer);
-  unlistenCloseRequested?.();
+  poll?.pause();
+  unlisten.forEach(stop => stop());
 });
 
 // --- Раскладка панелей ---

@@ -148,6 +148,12 @@ Skins change the whole look of the app — palette, fonts, panel shapes and, for
 - **Graphite** — dense graphite interface: hairline dividers, blue accent, monospaced SHAs and tinted ref chips
 - **Focus** — minimal chrome: icon rail with a slide-out navigator (**Ctrl+B**), diff as a bottom sheet, command palette (**Ctrl+P**) for actions, branches, commits and files
 
+### System tray
+
+Closing the main window hides GitStream in the system tray by default. Click the icon or launch GitStream again to restore the window. The minimize button still sends the window to the taskbar. To exit on close, turn off **Settings → Appearance → Minimize to the system tray on close**. If the desktop has no supported tray, closing the window exits GitStream.
+
+The tray icon shows the total unread inbox count. Right-click it to open GitStream, check all mail accounts, or quit. Scheduled mail checks, notifications and background Fetch continue according to your settings. GitStream pauses the one-second repository refresh until you reopen the window.
+
 ### Interface
 - Toolbar with **Repository**, **Local**, and **Branch** menus and quick access to **Fetch**, **Pull**, and **Push**
 - **Git output** window — timestamped log of executed git commands and their errors

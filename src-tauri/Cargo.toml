@@ -9,6 +9,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = ["image-png"] }
+tauri-plugin-single-instance = "~2.4.5"
 tauri-plugin-window-state = "2"
 tauri-plugin-dialog = "2"
 serde = { version = "1", features = ["derive"] }
@@ -41,6 +42,8 @@ url = "2"
 libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
+# tray-icon в Linux не передаёт левый клик. Используем StatusNotifierItem напрямую.
+ksni = { version = "0.3.9", default-features = false, features = ["async-io"] }
 zbus = { version = "4", default-features = false, features = ["tokio"] }
 keyring = { version = "3", default-features = false, features = ["async-secret-service", "tokio", "crypto-rust"] }
 
@@ -51,4 +54,5 @@ keyring = { version = "3", default-features = false, features = ["apple-native"]
 keyring = { version = "3", default-features = false, features = ["windows-native"] }
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
 notify-rust = { version = "4", default-features = false }

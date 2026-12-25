@@ -350,10 +350,13 @@ export const en: Translations = {
     binaryFile: "Binary file",
     binaryAbsent: "—",
   },
+  tray: { open: "Open GitStream", quit: "Quit" },
   settings: {
     title: "Settings",
     searchPlaceholder: "Search settings",
     language: "Язык / Language",
+    closeToTray: "Minimize to the system tray on close",
+    closeToTrayDesc: "GitStream will keep running in the background. Select Quit from the tray menu to exit.",
     languageDesc: "Application interface language.",
     clearFilter: "Clear filter",
     filter: "Filter",

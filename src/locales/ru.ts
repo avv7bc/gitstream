@@ -359,10 +359,13 @@ const _ru = {
     binaryFile: "Двоичный файл",
     binaryAbsent: "—",
   },
+  tray: { open: "Открыть GitStream", quit: "Выход" },
   settings: {
     title: "Параметры",
     searchPlaceholder: "Параметры поиска",
     language: "Язык / Language",
+    closeToTray: "При закрытии сворачивать в трей",
+    closeToTrayDesc: "GitStream продолжит работать в фоне. Для завершения выберите «Выход» в меню значка в трее.",
     languageDesc: "Язык интерфейса приложения.",
     clearFilter: "Очистить фильтр",
     filter: "Фильтр",

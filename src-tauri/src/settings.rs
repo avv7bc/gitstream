@@ -25,6 +25,9 @@ fn default_editor_font_family() -> String {
 fn default_editor_font_size() -> u8 {
     DEFAULT_EDITOR_FONT_SIZE
 }
+fn default_close_to_tray() -> bool {
+    true
+}
 fn default_language() -> String {
     DEFAULT_LANGUAGE.to_string()
 }
@@ -35,6 +38,8 @@ pub struct AppSettings {
     pub network_timeout_secs: u64,
     #[serde(default)]
     pub background_fetch_minutes: u64,
+    #[serde(default = "default_close_to_tray")]
+    pub close_to_tray: bool,
     #[serde(default = "default_workbench_font_family")]
     pub workbench_font_family: String,
     #[serde(default = "default_workbench_font_size")]
@@ -56,6 +61,7 @@ impl Default for AppSettings {
         AppSettings {
             network_timeout_secs: DEFAULT_NETWORK_TIMEOUT_SECS,
             background_fetch_minutes: 0,
+            close_to_tray: default_close_to_tray(),
             workbench_font_family: DEFAULT_WORKBENCH_FONT_FAMILY.to_string(),
             workbench_font_size: DEFAULT_WORKBENCH_FONT_SIZE,
             editor_font_family: DEFAULT_EDITOR_FONT_FAMILY.to_string(),
@@ -147,6 +153,7 @@ mod tests {
         let s = AppSettings {
             network_timeout_secs: 42,
             background_fetch_minutes: 5,
+            close_to_tray: false,
             workbench_font_family: DEFAULT_WORKBENCH_FONT_FAMILY.to_string(),
             workbench_font_size: DEFAULT_WORKBENCH_FONT_SIZE,
             editor_font_family: DEFAULT_EDITOR_FONT_FAMILY.to_string(),
@@ -171,6 +178,18 @@ mod tests {
         let parsed: AppSettings = serde_json::from_str(&raw).unwrap();
         assert_eq!(parsed, AppSettings::default());
         fs::remove_file(&p).ok();
+    }
+
+    #[test]
+    fn close_to_tray_defaults_on_and_respects_opt_out() {
+        let old: AppSettings = serde_json::from_str(r#"{"language":"ru"}"#).unwrap();
+        let off: AppSettings = serde_json::from_str(r#"{"close_to_tray":false}"#).unwrap();
+        for (settings, expected) in [(AppSettings::default(), true), (old, true), (off, false)] {
+            assert_eq!(
+                serde_json::to_value(settings).unwrap()["close_to_tray"],
+                expected
+            );
+        }
     }
 
     #[test]
@@ -200,6 +219,7 @@ mod tests {
         let s = AppSettings {
             network_timeout_secs: 10,
             background_fetch_minutes: 0,
+            close_to_tray: default_close_to_tray(),
             workbench_font_family: "Segoe UI, sans-serif".to_string(),
             workbench_font_size: 14,
             editor_font_family: "Fira Code, monospace".to_string(),

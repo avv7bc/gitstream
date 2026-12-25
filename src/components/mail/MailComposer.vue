@@ -13,7 +13,7 @@ import MailHtml from "./MailHtml.vue";
 import MailIcon from "./MailIcon.vue";
 
 const props = defineProps<{ draft: Compose }>();
-const { tools, accounts, recoverCompose, compose, knownPeople, accountOf, laneColor, send, saveDraft, discardCompose, fail } = useMail();
+const { tools, accounts, recoverCompose, compose, registerComposer, knownPeople, accountOf, laneColor, send, saveDraft, discardCompose, fail } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -230,16 +230,15 @@ function clickBlank() {
   // Щелчок по свободному месту в новом письме ставит каретку над подписью.
   if (!props.draft.draft && !props.draft.restored && textEl.value?.innerHTML === props.draft.html) focusStart();
 }
-const onLeave = () => void leave();
+const detachComposer = registerComposer(leave);
 onMounted(async () => {
-  window.addEventListener("gitstream:mail-compose-close", onLeave);
   textEl.value!.innerHTML = props.draft.html;
   await nextTick();
   if (!f.to.length) inputs.to?.focus();
   else focusStart();
 });
 onBeforeUnmount(() => {
-  window.removeEventListener("gitstream:mail-compose-close", onLeave);
+  detachComposer();
   // Раздел закрыли или начали другое письмо, а это не отправлено: сохраняем в черновики.
   // Не вышло — открываем редактор снова с тем же текстом.
   if (busy.value && !closed) interrupted = snapshot();

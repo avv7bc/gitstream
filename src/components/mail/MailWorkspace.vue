@@ -23,7 +23,7 @@ import MailReader from "./MailReader.vue";
 
 const emit = defineEmits<{ patched: [path: string, oid: string] }>();
 const mail = useMail();
-const { organizer, nextSend, seconds, notice, cancelSend, checkedThreads, clearSelection, selectAll, clearing, confirmClear, moveSelection, moveLetter, showTools, threads, selectedThread, folder, compose, prefs, accounts, accountOf, folderLabel, openThread, archive, trash, toggleStar, toggleUnread, reply, composeNew, moveThread, deleteForever, fail } = mail;
+const { organizer, nextSend, seconds, notice, cancelSend, closeComposer, checkedThreads, clearSelection, selectAll, clearing, confirmClear, moveSelection, moveLetter, showTools, threads, selectedThread, folder, compose, prefs, accounts, accountOf, folderLabel, openThread, archive, trash, toggleStar, toggleUnread, reply, composeNew, moveThread, deleteForever, fail } = mail;
 const { i18n } = useI18n();
 const vFocus = { mounted: (e: HTMLElement) => e.focus() };
 const t = computed(() => i18n.value.mail);
@@ -167,7 +167,6 @@ async function applyPatch() {
     patchBusy.value = false;
   }
 }
-const closeComposer = () => window.dispatchEvent(new Event("gitstream:mail-compose-close"));
 
 // Только всплывающие элементы участвуют в стеке Esc и перехвата закрытия приложения.
 const blocking = computed(() => !!(organizer.value || preview.value || menu.value || removing.value || clearing.value || patch.value || compose.value?.place === "panel"));
@@ -179,7 +178,7 @@ function closeTop() {
   else if (removing.value) removing.value = null;
   else if (clearing.value) clearing.value = null;
   else if (patch.value) { if (!patchBusy.value) patch.value = null; }
-  else if (compose.value) closeComposer();
+  else if (compose.value) void closeComposer();
 }
 defineExpose({ closeTop, blocking, hasOverlay, hasContextRoom });
 

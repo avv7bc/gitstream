@@ -376,6 +376,7 @@ function situationFixture(st: RepoState): Situation {
 let settings: Record<string, unknown> = {
   network_timeout_secs: 10,
   background_fetch_minutes: 0,
+  close_to_tray: true,
   workbench_font_family: "",
   workbench_font_size: 15,
   editor_font_family: "",
@@ -423,6 +424,8 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       return true;
 
     // --- Настройки / окружение ---
+    case "update_tray": return null;
+    case "hide_to_tray": return false;
     case "get_settings": return { ...settings };
     case "set_settings": settings = { ...(args.settings as Args) }; return null;
     case "list_system_fonts": return [...SYSTEM_FONTS];

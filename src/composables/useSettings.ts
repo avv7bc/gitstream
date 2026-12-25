@@ -5,6 +5,7 @@ import { useI18n, type Lang } from "@/composables/useI18n";
 interface AppSettings {
   network_timeout_secs: number;
   background_fetch_minutes: number;
+  close_to_tray: boolean;
   workbench_font_family: string;
   workbench_font_size: number;
   editor_font_family: string;
@@ -35,6 +36,7 @@ function primaryFont(fontFamily: string): string {
 const networkTimeoutSecs = ref<number>(DEFAULT_TIMEOUT);
 export const backgroundFetchIntervals = [0, 1, 5, 15, 30, 60];
 const backgroundFetchMinutes = ref(0);
+const closeToTray = ref(true);
 const workbenchFontFamily = ref<string>(DEFAULT_WB_FONT_FAMILY);
 const workbenchFontSize = ref<number>(DEFAULT_WB_FONT_SIZE);
 const editorFontFamily = ref<string>(DEFAULT_ED_FONT_FAMILY);
@@ -97,23 +99,29 @@ function applyCssFonts() {
 }
 
 function scheduleSave() {
-  const { locale } = useI18n();
   if (persistTimer) clearTimeout(persistTimer);
-  persistTimer = setTimeout(() => {
-    invoke("set_settings", {
-      settings: {
-        network_timeout_secs: networkTimeoutSecs.value,
-        background_fetch_minutes: backgroundFetchMinutes.value,
-        workbench_font_family: workbenchFontFamily.value,
-        workbench_font_size: workbenchFontSize.value,
-        editor_font_family: editorFontFamily.value,
-        editor_font_size: editorFontSize.value,
-        language: locale.value,
-        files_tree_view: filesTreeView.value,
-        files_show_all: filesShowAll.value,
-      },
-    }).catch(() => {});
-  }, 400);
+  persistTimer = setTimeout(flushSettings, 400);
+}
+
+async function flushSettings() {
+  if (!persistTimer) return;
+  clearTimeout(persistTimer);
+  persistTimer = null;
+  const { locale } = useI18n();
+  await invoke("set_settings", {
+    settings: {
+      network_timeout_secs: networkTimeoutSecs.value,
+      background_fetch_minutes: backgroundFetchMinutes.value,
+      close_to_tray: closeToTray.value,
+      workbench_font_family: workbenchFontFamily.value,
+      workbench_font_size: workbenchFontSize.value,
+      editor_font_family: editorFontFamily.value,
+      editor_font_size: editorFontSize.value,
+      language: locale.value,
+      files_tree_view: filesTreeView.value,
+      files_show_all: filesShowAll.value,
+    },
+  }).catch(() => {});
 }
 
 async function loadSettings() {
@@ -126,6 +134,7 @@ async function loadSettings() {
     if (backgroundFetchIntervals.includes(s.background_fetch_minutes)) {
       backgroundFetchMinutes.value = s.background_fetch_minutes;
     }
+    closeToTray.value = s.close_to_tray !== false;
     const migrate = !fontMigrationDone();
     workbenchFontFamily.value = normalizeFamily(s.workbench_font_family, LEGACY_WB_DEFAULT, migrate);
     workbenchFontSize.value = clampFontSize(s.workbench_font_size, 11, 20, DEFAULT_WB_FONT_SIZE);
@@ -166,6 +175,7 @@ watch(editorFontSize, (v) => {
 watch(filesTreeView, () => scheduleSave());
 watch(filesShowAll, () => scheduleSave());
 watch(backgroundFetchMinutes, () => scheduleSave());
+watch(closeToTray, scheduleSave);
 
 void loadSettings();
 
@@ -173,6 +183,8 @@ export function useSettings() {
   return {
     networkTimeoutSecs,
     backgroundFetchMinutes,
+    closeToTray,
+    flushSettings,
     workbenchFontFamily,
     workbenchFontSize,
     editorFontFamily,

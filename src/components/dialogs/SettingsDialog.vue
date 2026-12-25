@@ -33,7 +33,7 @@ const variantOptions = computed(() => [
   { value: "light" as const, label: i18n.value.settings.variantLight },
   { value: "dark" as const, label: i18n.value.settings.variantDark },
 ]);
-const { networkTimeoutSecs, backgroundFetchMinutes, workbenchFontFamily, workbenchFontSize, editorFontFamily, editorFontSize, scheduleSave } = useSettings();
+const { networkTimeoutSecs, backgroundFetchMinutes, closeToTray, workbenchFontFamily, workbenchFontSize, editorFontFamily, editorFontSize, scheduleSave } = useSettings();
 const { i18n, locale, setLocale } = useI18n();
 
 const systemFonts = ref<string[]>([]);
@@ -90,6 +90,13 @@ const settingItems = computed((): SettingItem[] => [
     category: "appearance",
     label: i18n.value.settings.language,
     description: i18n.value.settings.languageDesc,
+  },
+  {
+    id: "close-to-tray",
+    category: "appearance",
+    label: i18n.value.settings.closeToTray,
+    description: i18n.value.settings.closeToTrayDesc,
+    keywords: "tray close exit крестик закрыть выход",
   },
   {
     id: "color-theme",
@@ -235,7 +242,11 @@ watch(locale, () => scheduleSave());
             :key="s.id"
             class="vs-setting"
           >
-            <div class="vs-setting-header">
+            <label v-if="s.id === 'close-to-tray'" class="vs-setting-header vs-setting-label">
+              <input v-model="closeToTray" type="checkbox" />
+              {{ s.label }}
+            </label>
+            <div v-else class="vs-setting-header">
               <span class="vs-setting-label">{{ s.label }}</span>
             </div>
             <div v-if="s.description" class="vs-setting-desc">{{ s.description }}</div>

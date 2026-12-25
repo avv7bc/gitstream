@@ -1103,7 +1103,7 @@ pub async fn install_update() -> Result<(), String> {
 /// Запуск новой версии и выход из текущей.
 #[tauri::command]
 pub fn restart_to_update(app: tauri::AppHandle) -> Result<(), String> {
-    crate::updater::spawn_new_version()?;
+    crate::updater::spawn_new_version(&app)?;
     app.exit(0);
     Ok(())
 }
