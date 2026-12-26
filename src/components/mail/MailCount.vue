@@ -10,7 +10,7 @@ const hint = computed(() => i18n.value.mail.messageCount
 </script>
 
 <template>
-  <span class="mail-count" :title="hint">
+  <span v-if="count.total > 0" class="mail-count" :title="hint">
     <span><strong v-if="count.unread">{{ count.unread }}/</strong>{{ count.total }}</span>
   </span>
 </template>
