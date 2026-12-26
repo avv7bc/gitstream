@@ -587,8 +587,8 @@ onMounted(async () => {
   window.addEventListener("keydown", onKeydownCapture, true);
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("contextmenu", onContextMenu);
-  void restoreLastRepo(async path => {
-    await repositoriesPanelRef.value?.recoverWorktreeSource(path);
+  void restoreLastRepo(async (path, parent) => {
+    await repositoriesPanelRef.value?.recoverWorktreeSource(path, undefined, parent);
   }).then(() => repositoriesPanelRef.value?.refreshRepoNodes());
   void startMail();
   poll = createRepoPoll(pollTick);
@@ -694,7 +694,7 @@ function onLayoutAction(action: LayoutAction) {
           @branches-changed="refreshAll()"
           @tags-changed="refreshAll()"
           @create-tag="openAddTag(null)"
-          @worktree-created="repositoriesPanelRef?.registerAndOpenWorktree($event)"
+          @worktree-opened="repositoriesPanelRef?.openWorktree($event)"
           @worktree-removed="repositoriesPanelRef?.unregisterWorktree($event)"
           @stash-preview="showStashPreview"
         />

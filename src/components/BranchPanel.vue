@@ -34,7 +34,7 @@ const emit = defineEmits<{
   branchesChanged: [];
   tagsChanged: [];
   createTag: [];
-  worktreeCreated: [path: string];
+  worktreeOpened: [path: string];
   worktreeRemoved: [path: string];
   stashPreview: [stash: StashEntry, mode: StashPreviewMode];
 }>();
@@ -250,7 +250,7 @@ async function openBranchWorktree(branch: BranchInfo, allowCreate: boolean) {
       if (!destination || repoPath.value !== path) return;
       worktree = await invoke<string | null>("do_open_worktree", { ...args, destination });
     }
-    if (worktree && repoPath.value === path) emit("worktreeCreated", worktree);
+    if (worktree && repoPath.value === path) emit("worktreeOpened", worktree);
   } catch (error) {
     logError(String(error));
   } finally {

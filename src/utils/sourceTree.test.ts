@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { loadSources, reconcileMail, type FolderNode } from "./sourceTree";
+import { loadSources, reconcileMail, removeLinkedWorktreeSources, type FolderNode } from "./sourceTree";
 
 const work = { id: "work", name: "Team" };
 const home = { id: "home", name: "Personal" };
@@ -30,4 +30,16 @@ it("adds to a nested group and reconciles renamed, duplicate and removed mailbox
   expect(nested.children[1].name).toBe("New");
   reconcileMail([root], []);
   expect(nested.children).toEqual(folder().children);
+});
+
+it("removes old automatic worktree sources and preserves explicit sources", () => {
+  const group = folder();
+  const linked = { type: "repo" as const, id: "r2", name: "topic", path: "/external/topic",
+    branch: "topic", hasChanges: false, worktreeParent: "/client" };
+  const explicit = { ...linked, id: "r3", path: "/explicit", worktreeParent: undefined };
+  const main = { ...linked, id: "r4", path: "/main", worktreeParent: "/main" };
+  group.children.push(linked, explicit, main);
+  const tree = loadSources(JSON.stringify([group]));
+  expect(removeLinkedWorktreeSources(tree)).toEqual([linked]);
+  expect(tree).toEqual([{ ...group, children: [group.children[0], explicit, main] }]);
 });

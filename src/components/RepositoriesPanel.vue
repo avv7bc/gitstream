@@ -8,7 +8,7 @@ import { useSourceSelection } from "@/composables/useSourceSelection";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
-import { loadSources, reconcileMail, type RepoNode, type FolderNode, type TreeNode } from "@/utils/sourceTree";
+import { loadSources, reconcileMail, removeLinkedWorktreeSources, type RepoNode, type FolderNode, type TreeNode } from "@/utils/sourceTree";
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
 import type { RepoInfo } from "@/types";
 import { useSettings } from "@/composables/useSettings";
@@ -47,11 +47,11 @@ function saveTree() {
 }
 
 // --- State ---
-const { repoPath, repoInfo, openRepo, closeRepo } = useRepo();
+const { repoPath, repoInfo, rememberLastWorktreeParent, closeRepo } = useRepo();
 
 const tree = ref<TreeNode[]>(loadTree());
 
-const { selectedId, unavailable, selectRepo, openRepoPath, locateRepo, selectMail, recoverRemovedWorktree } =
+const { activeSource, selectedId, unavailable, selectRepo, openRepoPath, openWorktreePath, locateRepo, selectMail, recoverRemovedWorktree } =
   useSourceSelection(() => findAllRepos(tree.value));
 const { mailActive, accounts, accountsReady, accountOf, accountFilter, unreadBy, showWizard, newMailbox, settingsAccount,
   syncing, syncErrors, loadError, laneColor, updateAccount, removeAccount, fail } = useMail();
@@ -168,7 +168,7 @@ function toggleFolder(node: FolderNode) {
 
 // При выборе папки оставляем подсветку открытого репозитория.
 function isActiveRepo(node: TreeNode): boolean {
-  return !mailActive.value && node.type === "repo" && !!repoPath.value && node.path === repoPath.value;
+  return !mailActive.value && node === activeSource.value;
 }
 
 // Активная сетевая операция репозитория (fetch/pull/push) — крутилка со
@@ -273,6 +273,10 @@ const menuElement = useMenuPosition(ctxMenu);
 
 let nextId = Number(localStorage.getItem(TREE_NEXT_ID_KEY)) || 100;
 
+const legacyWorktrees = removeLinkedWorktreeSources(tree.value);
+for (const node of legacyWorktrees) rememberLastWorktreeParent(node.path, node.worktreeParent);
+if (legacyWorktrees.length) saveTree();
+
 watch(tree, saveTree, { deep: true });
 watch([accountsReady, accounts], () => {
   if (!accountsReady.value) return;
@@ -365,15 +369,12 @@ function findAllRepos(nodes: TreeNode[]): RepoNode[] {
 // Добавляет узел репозитория в дерево (в целевую папку targetId или в корень),
 // подгружает текущую ветку. Возвращает id добавленного узла или существующего
 // при дубликате пути.
-async function addRepoToTree(path: string, name: string, targetId: string | null, worktreeParent?: string): Promise<string> {
+async function addRepoToTree(path: string, name: string, targetId: string | null): Promise<string> {
   const existing = findAllRepos(tree.value).find((r) => r.path === path);
-  if (existing) {
-    if (worktreeParent) existing.worktreeParent = worktreeParent;
-    return existing.id;
-  }
+  if (existing) return existing.id;
 
   const id = `r${nextId++}`;
-  const node: RepoNode = { id, type: "repo", name, path, branch: "", hasChanges: false, worktreeParent };
+  const node: RepoNode = { id, type: "repo", name, path, branch: "", hasChanges: false };
 
   // Load branch info
   try {
@@ -465,19 +466,11 @@ onMounted(() => {
   if (repoPath.value) void refreshRepoNodes();
   // Показываем активный источник после смены раскладки.
   if (mailActive.value) revealMailbox();
-  else if (repoPath.value) {
-    const active = findAllRepos(tree.value).find((r) => r.path === repoPath.value);
-    if (active) selectedId.value = active.id;
-  }
 });
 
-// Watch for repo changes from outside (e.g. restoreLastRepo)
-watch(repoPath, (path) => {
-  if (path) {
-    const active = findAllRepos(tree.value).find((r) => r.path === path);
-    if (active) selectedId.value = active.id;
-  }
-});
+watch(activeSource, (node) => {
+  if (!mailActive.value && node) selectedId.value = node.id;
+}, { immediate: true });
 
 // Держим ярлык ветки активного репозитория в дереве в актуальном состоянии:
 // repoInfo обновляется после checkout/мутаций (refreshInfo), а узел дерева
@@ -503,7 +496,7 @@ function deleteNode() {
       closeCtxMenu();
       return;
     }
-    const isActiveRepo = node?.type === "repo" && node.path === repoPath.value;
+    const closesRepo = !!node && node === activeSource.value;
     removeNode(tree.value, ctxTargetId.value);
     // Удаление папки не должно удалять учётки или скрывать их до перезапуска.
     if (node?.type === "folder") {
@@ -518,7 +511,7 @@ function deleteNode() {
     if (selectedId.value === ctxTargetId.value) {
       selectedId.value = "";
     }
-    if (isActiveRepo) {
+    if (closesRepo) {
       closeRepo();
     }
   }
@@ -570,18 +563,9 @@ function triggerDeleteNode() {
   }
 }
 
-async function registerAndOpenWorktree(path: string) {
-  const active = repoPath.value;
-  if (!active) return;
-  const name = path.split(/[\\/]/).filter(Boolean).pop() ?? path;
+async function openWorktree(path: string) {
   try {
-    const worktrees = await invoke<string[]>("get_worktree_paths", { repoPath: active }, { silent: true })
-      .catch(() => []);
-    const id = await addRepoToTree(path, name, null, worktrees[0] ?? active);
-    if (repoPath.value === active) {
-      selectedId.value = id;
-      await openRepo(path);
-    }
+    await openWorktreePath(path);
   } catch (error) {
     logError(String(error));
   }
@@ -591,8 +575,8 @@ function removeRepoNode(node: { id: string }) {
   removeNode(tree.value, node.id);
 }
 
-function recoverWorktreeSource(path: string, canSwitch?: () => boolean) {
-  return recoverRemovedWorktree(path, removeRepoNode, true, canSwitch);
+function recoverWorktreeSource(path: string, canSwitch?: () => boolean, restoredParent?: string | null) {
+  return recoverRemovedWorktree(path, removeRepoNode, true, canSwitch, restoredParent);
 }
 
 function unregisterWorktree(path: string) {
@@ -609,7 +593,7 @@ defineExpose({
   openRepoPath,
   refreshRepoNodes,
   recoverWorktreeSource,
-  registerAndOpenWorktree,
+  openWorktree,
   unregisterWorktree,
   triggerAddRepository,
   triggerCloneRepository,

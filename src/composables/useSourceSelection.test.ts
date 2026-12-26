@@ -246,3 +246,26 @@ it("prunes an inactive worktree without replacing the open mailbox", async () =>
   expect(mail.mailActive.value).toBe(true);
   expect(mail.query.value).toBe("release");
 });
+
+it("opens a linked worktree through its main source and recovers after restart", async () => {
+  const { repo, node, nodes, sources } = await setup();
+  const worktree = "/external/topic";
+  invoke.mockResolvedValueOnce(info(node.path));
+  await sources.selectRepo(node);
+  invoke.mockResolvedValueOnce([node.path, worktree]).mockResolvedValueOnce(info(worktree));
+  expect(await sources.openWorktreePath(worktree)).toBe(true);
+  expect(repo.repoPath.value).toBe(worktree);
+  expect(sources.selectedId.value).toBe(node.id);
+  expect(nodes.map(source => source.path)).toEqual([node.path, "/other"]);
+
+  vi.resetModules();
+  const restoredRepo = (await import("./useRepo")).useRepo();
+  const restoredSources = (await import("./useSourceSelection")).useSourceSelection(() => nodes);
+  const remove = vi.fn();
+  invoke.mockRejectedValueOnce("missing").mockResolvedValueOnce({ exists: false })
+    .mockResolvedValueOnce([node.path]).mockResolvedValueOnce(info(node.path));
+  await restoredRepo.restoreLastRepo((path, parent) =>
+    restoredSources.recoverRemovedWorktree(path, remove, true, undefined, parent));
+  expect(restoredRepo.repoPath.value).toBe(node.path);
+  expect(remove).not.toHaveBeenCalled();
+});

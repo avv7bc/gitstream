@@ -33,6 +33,22 @@ export function loadSources(raw: string | null): TreeNode[] {
   return raw ? read(JSON.parse(raw)) : [];
 }
 
+export function removeLinkedWorktreeSources(tree: TreeNode[]) {
+  const removed: Array<RepoNode & { worktreeParent: string }> = [];
+  function walk(nodes: TreeNode[]) {
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const node = nodes[i];
+      if (node.type === "folder") walk(node.children);
+      else if (node.type === "repo" && node.worktreeParent && node.worktreeParent !== node.path) {
+        removed.push({ ...node, worktreeParent: node.worktreeParent });
+        nodes.splice(i, 1);
+      }
+    }
+  }
+  walk(tree);
+  return removed;
+}
+
 // В дереве остаются только ссылки на ящики. Источник истины — успешная загрузка
 // списка учёток. Повторные синхронизации не меняют порядок и раскрытие групп.
 export function reconcileMail(

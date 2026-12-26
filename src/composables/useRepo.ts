@@ -3,8 +3,10 @@ import { invoke } from "@/composables/useProgress";
 import type { RepoInfo } from "@/types";
 
 const LAST_REPO_KEY = "gitstream:last-repo-path";
+const LAST_WORKTREE_PARENT_KEY = "gitstream:last-worktree-parent";
 
 const repoPath = ref<string | null>(null);
+const worktreeParentPath = ref<string | null>(null);
 const repoInfo = ref<RepoInfo | null>(null);
 const onOpenCallbacks: Array<(isCurrent: () => boolean) => Promise<void>> = [];
 let openSeq = 0;
@@ -13,6 +15,7 @@ let validating = false;
 
 interface OpenOptions {
   reuseCurrent?: boolean;
+  worktreeParent?: string | null;
   onValidated?: (info: RepoInfo) => void;
 }
 
@@ -43,6 +46,7 @@ export function useRepo() {
       // Ошибка загрузки панелей после успешного открытия сюда не попадает.
       if (localStorage.getItem(LAST_REPO_KEY) === path && repoPath.value !== path) {
         localStorage.removeItem(LAST_REPO_KEY);
+        localStorage.removeItem(LAST_WORKTREE_PARENT_KEY);
       }
       throw e;
     } finally {
@@ -53,9 +57,14 @@ export function useRepo() {
     // refreshInfo предыдущей сессии больше не могут перезаписать сведения.
     const reuse = options.reuseCurrent && repoPath.value === path;
     ++infoSeq;
+    if (options.worktreeParent !== undefined || !reuse) {
+      worktreeParentPath.value = options.worktreeParent ?? null;
+    }
     repoPath.value = path;
     repoInfo.value = info;
     localStorage.setItem(LAST_REPO_KEY, path);
+    if (worktreeParentPath.value) localStorage.setItem(LAST_WORKTREE_PARENT_KEY, worktreeParentPath.value);
+    else localStorage.removeItem(LAST_WORKTREE_PARENT_KEY);
     options.onValidated?.(info);
     // При возврате из почты сохраняем состояние панелей уже открытого репозитория.
     if (reuse) return true;
@@ -71,14 +80,19 @@ export function useRepo() {
     return isCurrent();
   }
 
-  async function restoreLastRepo(onUnavailable?: (path: string) => Promise<void>) {
+  function rememberLastWorktreeParent(path: string, parent: string) {
+    if (localStorage.getItem(LAST_REPO_KEY) === path) localStorage.setItem(LAST_WORKTREE_PARENT_KEY, parent);
+  }
+
+  async function restoreLastRepo(onUnavailable?: (path: string, parent: string | null) => Promise<void>) {
     const last = localStorage.getItem(LAST_REPO_KEY);
     if (last) {
       const seq = openSeq + 1;
+      const parent = localStorage.getItem(LAST_WORKTREE_PARENT_KEY);
       try {
-        await openRepo(last);
+        await openRepo(last, { worktreeParent: parent });
       } catch {
-        if (seq === openSeq && repoPath.value !== last) await onUnavailable?.(last);
+        if (seq === openSeq && repoPath.value !== last) await onUnavailable?.(last, parent);
       }
     }
   }
@@ -87,8 +101,10 @@ export function useRepo() {
     cancelPendingOpen();
     ++infoSeq;
     repoPath.value = null;
+    worktreeParentPath.value = null;
     repoInfo.value = null;
     localStorage.removeItem(LAST_REPO_KEY);
+    localStorage.removeItem(LAST_WORKTREE_PARENT_KEY);
   }
 
   async function refreshInfo() {
@@ -106,5 +122,5 @@ export function useRepo() {
     }
   }
 
-  return { repoPath, repoInfo, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
+  return { repoPath, repoInfo, worktreeParentPath, rememberLastWorktreeParent, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
 }
