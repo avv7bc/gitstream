@@ -53,12 +53,30 @@ fn text_of(m: &Mime<'_>) -> String {
     m.body_text(0).map(|t| t.replace("\r\n", "\n")).unwrap_or_default()
 }
 
+fn box_rule(text: &str) -> bool {
+    let mut chars = text.chars();
+    let Some(first @ ('─' | '━' | '═')) = chars.next() else { return false };
+    chars.as_str().len() >= 2 * first.len_utf8() && chars.all(|ch| ch == first)
+}
+
+pub(super) fn clean_cached_snippet(text: String) -> String {
+    let is_rule = |word: &str| box_rule(word.strip_suffix('…').unwrap_or(word));
+    if !text.split_whitespace().any(is_rule) {
+        return text;
+    }
+    text.split_whitespace().filter(|word| !is_rule(word)).collect::<Vec<_>>().join(" ")
+}
+
+pub(super) fn snippet_from_raw(raw: &[u8]) -> Option<String> {
+    MessageParser::default().parse(raw).map(|m| snippet(&text_of(&m)))
+}
+
 /// Начало письма без цитат и подписи — для строки списка.
 pub fn snippet(text: &str) -> String {
     let mut out = String::new();
     for line in text.lines() {
         let l = line.trim();
-        if l.starts_with('>') {
+        if l.starts_with('>') || box_rule(l) {
             continue;
         }
         if line == "-- " || line == "--" {
@@ -356,6 +374,14 @@ MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=b\r\n\r\n\
         assert_eq!(m.date, Some(1797937920));
         assert_eq!(m.snippet, "Привет! Смотри патч.");
         assert!(m.attachments && !m.automated && m.git.is_none());
+    }
+
+    #[test]
+    fn preview_skips_box_drawing_rules_before_truncating() {
+        let rule = "─".repeat(200);
+        let raw = format!("Content-Type: text/plain; charset=utf-8\r\n\r\n{rule}\r\nНачало письма\r\n{rule}\r\nПродолжение\r\n-- \r\nПодпись");
+        assert_eq!(meta(raw.as_bytes()).snippet, "Начало письма Продолжение");
+        assert!(body(raw.as_bytes(), false).text.starts_with(&rule));
     }
 
     #[test]

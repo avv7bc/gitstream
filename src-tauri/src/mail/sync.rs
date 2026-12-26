@@ -344,9 +344,9 @@ impl Engine {
                 }
                 let got = wire::fetch(&mut c.session, &item.uid.to_string(), "(UID BODY.PEEK[])").await?;
                 if let Some(raw) = got.into_iter().find(|f| f.uid == item.uid).and_then(|f| f.body) {
-                    let attachments = !parse::body(&raw, false).attachments.is_empty();
+                    let body = parse::body(&raw, false);
                     lock(&self.store).atomic(|st| {
-                        st.set_raw(&a.id, folder, item.uid, &raw, attachments)?;
+                        st.set_raw(&a.id, folder, item.uid, &raw, &body)?;
                         st.trim_cache()
                     })?;
                 }

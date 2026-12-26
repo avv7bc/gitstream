@@ -5,8 +5,8 @@ use std::path::Path;
 
 use rusqlite::{params, Connection, OptionalExtension};
 
-use super::parse::Meta;
-use super::types::{Changes, Folder, MailError, Message, Res};
+use super::parse::{self, Meta};
+use super::types::{Body, Changes, Folder, MailError, Message, Res};
 
 pub struct Store {
     db: Connection,
@@ -27,6 +27,7 @@ CREATE TABLE IF NOT EXISTS messages(
 CREATE INDEX IF NOT EXISTS messages_date ON messages(date DESC);
 ";
 const VERSION: i64 = 2;
+const SNIPPET_RULE_GLOB: &str = "*[─━═][─━═][─━═]*";
 
 #[derive(Default, Debug)]
 pub struct Checkpoint {
@@ -49,7 +50,7 @@ fn message(r: &rusqlite::Row<'_>) -> rusqlite::Result<Message> {
         account: r.get(0)?, folder: r.get(1)?, role: r.get(2)?, uid: r.get(3)?, message_id: r.get(4)?,
         references: from_json(r.get(5)?), subject: r.get(6)?, from: from_json(r.get(7)?),
         to: from_json(r.get(8)?), cc: from_json(r.get(9)?), date: r.get(10)?, unread: r.get(11)?, starred: r.get(12)?,
-        snippet: r.get(13)?, attachments: r.get(14)?, automated: r.get(15)?, git: r.get::<_, Option<String>>(16)?.and_then(|s| serde_json::from_str(&s).ok()),
+        snippet: parse::clean_cached_snippet(r.get(13)?), attachments: r.get(14)?, automated: r.get(15)?, git: r.get::<_, Option<String>>(16)?.and_then(|s| serde_json::from_str(&s).ok()),
     })
 }
 
@@ -114,6 +115,22 @@ impl Store {
               CREATE TABLE folder_lists(account TEXT PRIMARY KEY, refreshed_at INTEGER NOT NULL);")?;
             tx.pragma_update(None, "user_version", VERSION)?;
         }
+        // Старый лимит мог отсечь начало письма, поэтому удалять черту из выдержки недостаточно.
+        let legacy = {
+            let mut query = tx.prepare("SELECT rowid FROM messages WHERE raw IS NOT NULL AND snippet GLOB ?1")?;
+            let rows = query.query_map([SNIPPET_RULE_GLOB], |r| r.get::<_, i64>(0))?;
+            rows.collect::<Result<Vec<_>, _>>()?
+        };
+        if !legacy.is_empty() {
+            let mut read = tx.prepare("SELECT raw FROM messages WHERE rowid=?1")?;
+            let mut write = tx.prepare("UPDATE messages SET snippet=?2 WHERE rowid=?1")?;
+            for rowid in legacy {
+                let raw: Vec<u8> = read.query_row([rowid], |r| r.get(0))?;
+                if let Some(snippet) = parse::snippet_from_raw(&raw) {
+                    write.execute(params![rowid, snippet])?;
+                }
+            }
+        }
         tx.commit()?;
         // Журнал живёт только в этом процессе. На запуске UI получает снимок,
         // затем по ревизии запрашивает только изменившиеся ключи, в том числе после MOVE.
@@ -129,8 +146,8 @@ impl Store {
             INSERT INTO changes(account,folder,uid) VALUES(old.account,old.folder,old.uid);
             INSERT INTO changes(account,folder,uid) VALUES(new.account,new.folder,new.uid);
           END;
-          CREATE TEMP TRIGGER edited AFTER UPDATE OF unread,starred,attachments ON messages
-          WHEN old.unread != new.unread OR old.starred != new.starred OR old.attachments != new.attachments BEGIN
+          CREATE TEMP TRIGGER edited AFTER UPDATE OF unread,starred,attachments,snippet ON messages
+          WHEN old.unread != new.unread OR old.starred != new.starred OR old.attachments != new.attachments OR old.snippet != new.snippet BEGIN
             INSERT INTO changes(account,folder,uid) VALUES(new.account,new.folder,new.uid);
           END;
           CREATE TEMP TRIGGER checked AFTER UPDATE OF synced_at ON folders WHEN new.synced_at IS NOT NULL BEGIN
@@ -296,10 +313,12 @@ impl Store {
         Ok(v.flatten())
     }
 
-    pub fn set_raw(&self, account: &str, folder: &str, uid: u32, raw: &[u8], attachments: bool) -> Res<()> {
+    pub fn set_raw(&self, account: &str, folder: &str, uid: u32, raw: &[u8], body: &Body) -> Res<()> {
         self.db.execute(
-            "UPDATE messages SET raw=?4, attachments=?5 WHERE account=?1 AND folder=?2 AND uid=?3",
-            params![account, folder, uid, raw, attachments],
+            "UPDATE messages SET raw=?4, attachments=?5,
+                snippet=CASE WHEN snippet GLOB ?6 THEN ?7 ELSE snippet END
+             WHERE account=?1 AND folder=?2 AND uid=?3",
+            params![account, folder, uid, raw, !body.attachments.is_empty(), SNIPPET_RULE_GLOB, parse::snippet(&body.text)],
         )?;
         Ok(())
     }
@@ -485,6 +504,32 @@ mod tests {
         s.check_validity("a", "INBOX", 43).unwrap();
         let p = s.checkpoint("a", "INBOX").unwrap();
         assert_eq!((p.checked, p.modseq, p.next), (None, None, None));
+    }
+
+    #[test]
+    fn repairs_legacy_previews_from_cached_or_fetched_bodies() {
+        let path = std::env::temp_dir().join(format!("gitstream-preview-{}.db", std::process::id()));
+        let mut st = Store::open(&path).unwrap();
+        st.set_folders("a", &[folder("INBOX", "inbox")]).unwrap();
+        let mut old = meta("approval");
+        old.snippet = "────── Approval ──────…".into();
+        let raw = "Content-Type: text/plain; charset=utf-8\r\n\r\n──────\r\nApproval\r\n──────\r\nA decision was made.".as_bytes();
+        st.insert("a", "INBOX", 1, &old, 1, false, false, Some(raw), None).unwrap();
+        st.insert("a", "INBOX", 2, &old, 2, false, false, None, None).unwrap();
+
+        drop(st);
+        let st = Store::open(&path).unwrap();
+        let messages = st.messages().unwrap();
+        assert_eq!(messages[0].snippet, "Approval");
+        assert_eq!(messages[1].snippet, "Approval A decision was made.");
+        let revision = st.changes(None).unwrap().revision;
+
+        st.set_raw("a", "INBOX", 2, raw, &parse::body(raw, false)).unwrap();
+        let changes = st.changes(Some(revision)).unwrap();
+        assert_eq!(changes.updates.len(), 1);
+        assert_eq!(changes.updates[0].snippet, "Approval A decision was made.");
+        drop(st);
+        std::fs::remove_file(path).unwrap();
     }
 
     #[test]

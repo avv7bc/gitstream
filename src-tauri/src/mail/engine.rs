@@ -357,9 +357,9 @@ impl Engine {
         match r {
             Ok(raw) => {
                 if raw.len() <= MAX_CACHED {
-                    let attachments = !parse::body(&raw, false).attachments.is_empty();
+                    let body = parse::body(&raw, false);
                     lock(&self.store).atomic(|st| {
-                        st.set_raw(id, folder, uid, &raw, attachments)?;
+                        st.set_raw(id, folder, uid, &raw, &body)?;
                         st.trim_cache()
                     })?;
                 }
