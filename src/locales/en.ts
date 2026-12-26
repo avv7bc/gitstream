@@ -712,6 +712,7 @@ export const en: Translations = {
     newAccount: "New account",
     accountsCount: "Accounts: {n}",
     unreadCount: "Unread: {n}",
+    messageCount: "Total messages: {total} · Unread: {unread}",
     updatedAt: "Updated at {t}",
     neverUpdated: "Not updated yet",
     loadingProgress: "{name}: {done} of {total} loaded",

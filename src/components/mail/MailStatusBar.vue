@@ -4,11 +4,11 @@ import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import MailIcon from "./MailIcon.vue";
 
-const { nextSend, seconds, cancelSend, compose, notice, selectedAccounts: shown, syncing, syncErrors, unreadBy, laneColor, lastMove, undoMove } = useMail();
+const { nextSend, seconds, cancelSend, compose, notice, selectedAccounts: shown, syncing, syncErrors, inboxCount, laneColor, lastMove, undoMove } = useMail();
 const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail);
 const undoLabel = computed(() => lastMove.value?.copies[0].role === "trash" ? t.value.undoTrash : t.value.undoMove);
-const unread = computed(() => shown.value.reduce((n, a) => n + (unreadBy.value.get(a.id) ?? 0), 0));
+const unread = computed(() => shown.value.reduce((n, a) => n + inboxCount(a.id).unread, 0));
 const busy = computed(() => shown.value.flatMap((a) => { const s = syncing.value.get(a.id); return s ? [{ id: a.id, ...s, text: s.total ? t.value.loadingProgress.replace("{name}", a.name).replace("{done}", String(s.done)).replace("{total}", String(s.total)) : t.value.loadingAccount.replace("{name}", a.name) }] : []; }));
 const updated = computed(() => {
   const times = shown.value.map((a) => a.synced_at).filter((x): x is number => !!x);

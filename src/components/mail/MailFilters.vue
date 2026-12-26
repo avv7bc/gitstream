@@ -8,10 +8,11 @@ import { useMail } from "@/composables/useMail";
 import { useI18n } from "@/composables/useI18n";
 import { matchSmart, SMART_FILTERS, type SmartFilter } from "@/utils/mailThreads";
 import SidebarChevron from "@/components/SidebarChevron.vue";
+import MailCount from "./MailCount.vue";
 import MailIcon, { type MailIconName } from "./MailIcon.vue";
 
 const { repoPath } = useRepo();
-const { lettersIn, requestClear, tools, showTools, openSmart, outbox, prefs, accountOf, foldersFor, sync, mailActive, accounts, folderThreads, messages, accountFilter, folder, smart, unreadBy, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
+const { lettersIn, requestClear, tools, showTools, openSmart, outbox, prefs, accountOf, foldersFor, sync, mailActive, accounts, folderThreads, accountFilter, folder, smart, inboxCount, folderCount, hasFilters, myEmails, laneColor, folderLabel, toggleAccount, toggleSmart, openFolder, resetFilters } = useMail();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.mail);
 
@@ -24,8 +25,6 @@ function toggle(k: string) {
   closed.value = s;
 }
 const accountOn = (id: string) => !accountFilter.value || accountFilter.value.has(id);
-const count = (role: string) =>
-  role === "inbox" ? messages.value.filter((m) => m.role === "inbox" && m.unread && accountOn(m.account)).length : role === "drafts" ? messages.value.filter((m) => m.role === "drafts" && accountOn(m.account)).length : 0;
 
 // Сколько переписок пройдёт каждый отбор — считаем по текущей папке и учёткам.
 const smartCount = computed(() => {
@@ -89,7 +88,8 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
         </button>
         <div v-if="!closed.has('fold')" class="section-items">
           <button v-for="r in ROLES" :key="r" class="sidebar-item mail-row" :class="{ selected: folder === r }" :aria-current="folder === r" v-tooltip="t.open + ' · ' + t.folders[r]" @click="openFolder(r)" @contextmenu.prevent.stop="showMenu($event, r)">
-            <MailIcon :name="r" /><span class="mail-ell">{{ t.folders[r] }}</span><span v-if="count(r)" class="section-count">{{ count(r) }}</span>
+            <MailIcon :name="r" /><span class="mail-ell">{{ t.folders[r] }}</span>
+            <MailCount class="section-count" :count="folderCount(r)" />
           </button>
         </div>
       </div>
@@ -107,7 +107,7 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
             <button class="sidebar-item mail-row mail-grow" role="checkbox" :aria-checked="accountOn(a.id)" v-tooltip="a.email" @click="toggleAccount(a.id)">
               <span class="mail-cb" :class="{ on: accountOn(a.id) }"><MailIcon v-if="accountOn(a.id)" name="check" :size="10" /></span>
               <span class="mail-dot" :style="{ background: laneColor(a.id) }" /><span class="mail-ell">{{ a.name }}</span>
-              <span v-if="unreadBy.get(a.id)" class="section-count">{{ unreadBy.get(a.id) }}</span>
+              <MailCount class="section-count" :count="inboxCount(a.id)" />
             </button>
           </div>
         </div>
@@ -135,6 +135,7 @@ watch([accountFilter, mailActive, folder], () => { menu.value = null; });
             v-tooltip="t.open + ' · ' + folderLabel(c.folder)" @click="openFolder({ account: c.account, path: c.folder.path })"
           >
             <span class="mail-dot" :style="{ background: laneColor(c.account) }" /><span class="mail-ell">{{ folderLabel(c.folder) }}</span>
+            <MailCount class="section-count" :count="folderCount({ account: c.account, path: c.folder.path })" />
           </button>
         </div>
       </div>

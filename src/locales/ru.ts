@@ -721,6 +721,7 @@ const _ru = {
     newAccount: "Новая учётка",
     accountsCount: "Учёток: {n}",
     unreadCount: "Непрочитанных: {n}",
+    messageCount: "Всего писем: {total} · Непрочитанных: {unread}",
     updatedAt: "Обновлено в {t}",
     neverUpdated: "Ещё не обновлялась",
     loadingProgress: "{name}: загружено {done} из {total}",

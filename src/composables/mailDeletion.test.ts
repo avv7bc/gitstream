@@ -35,6 +35,30 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it("считает письма по ящикам и папкам независимо от группировки и поиска", async () => {
+  const unread = { ...next, unread: true, references: ["one"] };
+  const third = { ...next, uid: 3, message_id: "third" };
+  const other = { ...letter, account: "home", unread: true };
+  const custom: MailMessage = { ...unread, folder: "News", role: "custom" };
+  const mail = await mailbox(letter, unread, third, other, custom, { ...custom, account: "home" });
+  mail.query.value = "несуществующая тема";
+  expect(mail.inboxCount("work")).toEqual({ total: 3, unread: 1 });
+  expect(mail.inboxCount("home")).toEqual({ total: 1, unread: 1 });
+  expect(mail.folderCount("inbox")).toEqual({ total: 3, unread: 1 });
+  expect(mail.folderCount({ account: "work", path: "News" })).toEqual({ total: 1, unread: 1 });
+  expect(mail.folderCount({ account: "home", path: "News" })).toEqual({ total: 0, unread: 0 });
+  expect(mail.folderCount("sent")).toEqual({ total: 0, unread: 0 });
+
+  mail.resetFilters();
+  expect(mail.folderCount("inbox")).toEqual({ total: 4, unread: 2 });
+  expect(mail.folderCount({ account: "home", path: "News" })).toEqual({ total: 1, unread: 1 });
+
+  invoke.mockResolvedValueOnce(null).mockResolvedValueOnce(changes([{ ...unread, unread: false }]));
+  await mail.setFlags([unread], { unread: false });
+  expect(mail.inboxCount("work")).toEqual({ total: 3, unread: 0 });
+  expect(mail.folderCount("inbox")).toEqual({ total: 4, unread: 1 });
+});
+
 it("переносит в корзину только письма открытой папки, без уведомления, и отменяет по новому UID", async () => {
   const sent: MailMessage = { ...next, folder: "Sent", role: "sent", references: ["one"] };
   const oldCopy = { ...trashed, uid: 10 };
@@ -43,12 +67,16 @@ it("переносит в корзину только письма открыт�
   await mail.trash(mail.threads.value[0]);
   expect(invoke).toHaveBeenCalledWith("mail_move", { account: "work", folder: "INBOX", uids: [1], target: "trash" });
   expect(mail.threads.value).toHaveLength(0);
+  expect(mail.inboxCount("work")).toEqual({ total: 0, unread: 0 });
+  expect(mail.folderCount("trash")).toEqual({ total: 2, unread: 0 });
   expect(toast).not.toHaveBeenCalled();
   expect(mail.lastMove.value?.subject).toBe(letter.subject);
   invoke.mockResolvedValueOnce("INBOX").mockResolvedValueOnce(changes([{ ...letter, uid: 3 }], [trashed]));
   await mail.undoMove();
   expect(invoke).toHaveBeenCalledWith("mail_move", { account: "work", folder: "Trash", uids: [11], target: "INBOX" });
   expect(mail.threads.value[0].last.uid).toBe(3);
+  expect(mail.inboxCount("work")).toEqual({ total: 1, unread: 0 });
+  expect(mail.folderCount("trash")).toEqual({ total: 1, unread: 0 });
   expect(mail.lastMove.value).toBeUndefined();
 });
 

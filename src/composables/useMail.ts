@@ -129,12 +129,43 @@ function selectAll() {
   selectionVersion++;
   checked.value = new Set(threads.value.map(t => t.key));
 }
-const unreadBy = computed(() => {
-  const n = new Map<string, number>();
-  for (const m of messages.value) if (m.unread && m.role === "inbox") n.set(m.account, (n.get(m.account) ?? 0) + 1);
-  return n;
+type MessageCount = { total: number; unread: number };
+const emptyCount: Readonly<MessageCount> = { total: 0, unread: 0 };
+
+function countMessage(counts: Map<string, MessageCount>, key: string, message: MailMessage) {
+  let count = counts.get(key);
+  if (!count) {
+    count = { total: 0, unread: 0 };
+    counts.set(key, count);
+  }
+  count.total++;
+  if (message.unread) count.unread++;
+}
+
+const inboxCounts = computed(() => {
+  const counts = new Map<string, MessageCount>();
+  for (const m of messages.value) {
+    if (m.role === "inbox") countMessage(counts, m.account, m);
+  }
+  return counts;
 });
-const unreadTotal = computed(() => [...unreadBy.value.values()].reduce((a, b) => a + b, 0));
+const inboxCount = (account: string) => inboxCounts.value.get(account) ?? emptyCount;
+const unreadTotal = computed(() => [...inboxCounts.value.values()].reduce((n, count) => n + count.unread, 0));
+
+const folderCounts = computed(() => {
+  const counts = new Map<string, MessageCount>();
+  const filter = accountFilter.value;
+  for (const m of messages.value) {
+    if (filter && !filter.has(m.account)) continue;
+    const key = m.role === "custom" ? rowKey(m.account, m.folder, 0) : m.role;
+    countMessage(counts, key, m);
+  }
+  return counts;
+});
+function folderCount(location: MailLocation) {
+  const key = typeof location === "string" ? location : rowKey(location.account, location.path, 0);
+  return folderCounts.value.get(key) ?? emptyCount;
+}
 const hasFilters = computed(() => !!accountFilter.value || smart.value.size > 0 || !!query.value.trim());
 
 /** Адресаты для подсказок: с кем уже переписывались. */
@@ -994,7 +1025,7 @@ export function useMail() {
     ...queue, recoverCompose, contact, related, tools, organizer, showTools, applyRules, openSmart, notice, status, attachment,
     matches, searching, searchError, clearSearch, checked, selectRow, checkedThreads, clearSelection, selectAll, moveSelection, clearing, lettersIn, requestClear, confirmClear, moveLetter,
     accounts, messages, mailActive, accountFilter, folder, smart, query, selectedKey, syncing, syncErrors, loadError, accountsReady, wizardOpen, showWizard, newMailbox, settingsAccount, prefs,
-    myEmails, folderThreads, threads, selectedThread, unreadBy, unreadTotal, hasFilters, knownPeople, compose, registerComposer, closeComposer,
+    myEmails, folderThreads, threads, selectedThread, inboxCount, folderCount, unreadTotal, hasFilters, knownPeople, compose, registerComposer, closeComposer,
     selectedAccounts, syncingSelection, syncSelection, syncAll,
     accountOf, isMine, laneColor, folderLabel, foldersFor, start, reload, sync, resetFilters, openAccount, selectMailSource, toggleAccount, toggleSmart, openFolder, openThread, openMessage,
     loadBody, setFlags, toggleStar, toggleUnread, archive, trash, moveThread, deleteForever, lastMove, undoMove, markAllRead,

@@ -3,6 +3,7 @@ import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
 import MailIcon from "./mail/MailIcon.vue";
+import MailCount from "./mail/MailCount.vue";
 import { useMail, explain } from "@/composables/useMail";
 import { useSourceSelection } from "@/composables/useSourceSelection";
 import { useRepo } from "@/composables/useRepo";
@@ -53,7 +54,7 @@ const tree = ref<TreeNode[]>(loadTree());
 
 const { activeSource, selectedId, unavailable, selectRepo, openRepoPath, openWorktreePath, locateRepo, selectMail, recoverRemovedWorktree } =
   useSourceSelection(() => findAllRepos(tree.value));
-const { mailActive, accounts, accountsReady, accountOf, accountFilter, unreadBy, showWizard, newMailbox, settingsAccount,
+const { mailActive, accounts, accountsReady, accountOf, accountFilter, inboxCount, showWizard, newMailbox, settingsAccount,
   syncing, syncErrors, loadError, laneColor, updateAccount, removeAccount, fail } = useMail();
 const removing = ref<string | null>(null);
 const activeAccount = computed(() => mailActive.value && accountFilter.value?.size === 1 ? [...accountFilter.value][0] : null);
@@ -739,8 +740,7 @@ defineExpose({
           <span class="node-name">{{ node.name }}</span>
           <span v-if="syncing.has(node.account)" class="mail-spin" :title="i18n.mail.fetching" />
           <span v-else-if="syncErrors.has(node.account)" class="source-error" :title="explain(syncErrors.get(node.account)!)"><MailIcon name="alert" :size="13" /></span>
-          <span v-if="unreadBy.get(node.account)" class="repo-incoming"
-            :title="i18n.mail.unreadCount.replace('{n}', String(unreadBy.get(node.account)))">{{ unreadBy.get(node.account) }}</span>
+          <MailCount class="repo-incoming" :count="inboxCount(node.account)" />
         </div>
       </template>
       <div v-if="loadError" class="mail-note bad">{{ loadError }}</div>
