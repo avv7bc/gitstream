@@ -6,9 +6,9 @@ import { dateGroup, shortDate, type MailThread } from "@/utils/mailThreads";
 import MailAvatar from "./MailAvatar.vue";
 import MailIcon from "./MailIcon.vue";
 
-const emit = defineEmits<{ menu: [e: MouseEvent, t: MailThread]; remove: []; selectAll: [] }>();
+const emit = defineEmits<{ open: [thread: MailThread]; menu: [e: MouseEvent, t: MailThread]; remove: []; selectAll: [] }>();
 const { settingsAccount, accounts, threads, selectedThread, folder, smart, query, accountFilter, syncing, syncErrors, prefs, hasFilters, isMine, accountOf, laneColor, folderLabel,
-  openThread, toggleAccount, toggleSmart, toggleStar, toggleUnread, archive, trash, clearSearch, sync, searching, searchError, showTools, checked, selectRow,
+  toggleAccount, toggleSmart, toggleStar, toggleUnread, archive, trash, clearSearch, sync, searching, searchError, showTools, checked, selectRow,
   checkedThreads, clearSelection, moveSelection, setFlags } = useMail();
 const { i18n, locale } = useI18n();
 const t = computed(() => i18n.value.mail);
@@ -60,7 +60,7 @@ function names(x: MailThread): string {
 const selectedLetters = computed(() => checkedThreads.value.flatMap(x => x.scope));
 function choose(e: MouseEvent, x: MailThread) {
   if (e.shiftKey || e.ctrlKey || e.metaKey) selectRow(x, e.shiftKey, e.ctrlKey || e.metaKey);
-  else openThread(x);
+  else emit("open", x);
 }
 const allChecked = computed(() => !!threads.value.length && checkedThreads.value.length === threads.value.length);
 function trashHint(x: MailThread) {

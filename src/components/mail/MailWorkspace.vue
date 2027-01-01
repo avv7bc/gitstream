@@ -182,13 +182,18 @@ function closeTop() {
 }
 defineExpose({ closeTop, blocking, hasOverlay, hasContextRoom });
 
+function openRow(thread: MailThread) {
+  // Строка исчезает при удалении, а в узком окне — уже при открытии письма.
+  root.value?.focus({ preventScroll: true });
+  openThread(thread);
+}
+
 // --- клавиши: по коду, чтобы работали и в русской раскладке
 function step(d: number) {
   const l = threads.value;
   if (!l.length) return;
   const i = l.findIndex((x) => x.key === selectedThread.value?.key);
-  root.value?.focus({ preventScroll: true });
-  openThread(l[i < 0 ? 0 : Math.max(0, Math.min(l.length - 1, i + d))]);
+  openRow(l[i < 0 ? 0 : Math.max(0, Math.min(l.length - 1, i + d))]);
 }
 function onKey(e: KeyboardEvent) {
   const el = e.target as HTMLElement;
@@ -257,7 +262,7 @@ onUnmounted(() => {
 <template>
   <section ref="root" tabindex="-1" class="mail-workspace" :class="{ single, reading: !!selectedThread }" :aria-label="t.title">
     <template v-if="accounts.length">
-      <MailFeed ref="feedRef" :style="{ width: sizes.px('feed') }" @menu="threadMenu" @remove="removeSelected" @select-all="selectAllRows" />
+      <MailFeed ref="feedRef" :style="{ width: sizes.px('feed') }" @open="openRow" @menu="threadMenu" @remove="removeSelected" @select-all="selectAllRows" />
       <div class="resize-handle-v" @mousedown="sizes.start($event, 'feed')" />
     </template>
     <MailReader ref="readerRef" @letter-menu="letterMenu" @move-menu="moveMenu" @patch="openPatch" @remove="confirmRemoval([$event])" @preview="(m, index) => preview = { m, index }" />
