@@ -1245,6 +1245,7 @@ export const en: Translations = {
     error: "SQL error",
     testSsh: "Test SSH",
     sshRequired: "Complete the required SSH fields.",
+    sshUnchecked: "SSH connection not tested.",
     sshConnected: "SSH connection verified.",
     databaseConnected: "Database connection verified.",
     testing: "Connecting…",

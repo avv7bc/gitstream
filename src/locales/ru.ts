@@ -1254,6 +1254,7 @@ const _ru = {
     error: "Ошибка SQL",
     testSsh: "Проверить SSH",
     sshRequired: "Заполните обязательные поля SSH.",
+    sshUnchecked: "SSH-подключение не проверено.",
     sshConnected: "SSH-подключение установлено.",
     databaseConnected: "Подключение к базе данных установлено.",
     testing: "Подключение…",

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import { open, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { forgetSqlLog, useSqlLog } from "@/composables/useSqlLog";
 import { useDraggable } from "@/composables/useDraggable";
@@ -37,6 +37,14 @@ const sshKey = ref(existing?.ssh?.keyPath ?? "");
 const forwardOnly = ref(existing?.ssh?.forwardOnly ?? false);
 const tab = ref<"database" | "ssh">("database");
 const testing = ref<"ssh" | "database" | null>(null);
+const sshStatus = ref<"unchecked" | "success" | "error">("unchecked");
+const sshLabel = computed(() => {
+  const sql = i18n.value.sql;
+  if (testing.value === "ssh") return sql.testing;
+  if (sshStatus.value === "success") return sql.sshConnected;
+  if (sshStatus.value === "error") return sql.sshFailed;
+  return sql.sshUnchecked;
+});
 const saving = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 let pending: string | null = null;
@@ -49,6 +57,11 @@ const databaseValid = computed(() => isFile.value ? !!path.value.trim()
   : !!host.value.trim() && validPort(port.value) && !!database.value.trim() && !!user.value.trim());
 const sshValid = computed(() => !!sshHost.value.trim() && validPort(sshPort.value)
   && !!sshUser.value.trim() && (sshAuth.value !== "key" || !!sshKey.value.trim()));
+
+watch([sshEnabled, sshHost, sshPort, sshUser, sshAuth, sshKey, forwardOnly, engine], () => {
+  sshStatus.value = "unchecked";
+  if (pending) cancelProbe();
+}, { flush: "sync" });
 
 function setEngine() {
   createIfMissing.value = false;
@@ -66,6 +79,7 @@ function setSecurity() {
 
 function sshSettings(): NonNullable<SqlProfile["ssh"]> | null {
   if (!sshValid.value) {
+    sshStatus.value = "error";
     tab.value = "ssh";
     log.notify({ kind: "warning", title: i18n.value.sql.sshRequired });
     return null;
@@ -130,19 +144,27 @@ async function testConnection(target: "ssh" | "database") {
   testing.value = target;
   try {
     if (target === "ssh") {
+      sshStatus.value = "unchecked";
       const ssh = sshSettings();
       if (!ssh) return;
       await probeSsh(ssh, requestId);
-      if (current === generation) log.notify({ kind: "success", title: i18n.value.sql.sshConnected });
+      if (current !== generation) return;
+      sshStatus.value = "success";
+      log.notify({ kind: "success", title: i18n.value.sql.sshConnected });
     } else {
       const settings = profile(false);
       if (!settings) return;
       await executeSql(settings, { kind: "probe", createIfMissing: settings.createIfMissing },
         requestId, { password: password.value || undefined });
-      if (current === generation) log.notify({ kind: "success", title: i18n.value.sql.databaseConnected });
+      if (current !== generation) return;
+      if (settings.ssh) sshStatus.value = "success";
+      log.notify({ kind: "success", title: i18n.value.sql.databaseConnected });
     }
   } catch (error) {
     if (current !== generation) return;
+    if (target === "ssh" || (sshEnabled.value && String(error).startsWith("SSH: "))) {
+      sshStatus.value = "error";
+    }
     log.notify({ kind: "error", title: target === "ssh" ? i18n.value.sql.sshFailed : i18n.value.sql.databaseFailed, text: String(error) });
   } finally {
     if (current === generation) {
@@ -192,7 +214,9 @@ onUnmounted(() => {
       <div class="panel-title-bar">
         <div class="panel-tabs sql-settings-tabs" role="group" :aria-label="i18n.sql.settings">
           <button type="button" class="panel-tab" :class="{ active: tab === 'database' }" :aria-pressed="tab === 'database'" @click="tab = 'database'">{{ i18n.sql.connection }}</button>
-          <button type="button" class="panel-tab" :class="{ active: tab === 'ssh' }" :aria-pressed="tab === 'ssh'" @click="tab = 'ssh'">SSH<span v-if="sshEnabled" class="sql-dot" aria-hidden="true" /></button>
+          <button type="button" class="panel-tab" :class="{ active: tab === 'ssh' }" :aria-pressed="tab === 'ssh'" @click="tab = 'ssh'">
+            SSH<span v-if="sshEnabled" class="sql-dot" :data-status="sshStatus" role="img" :aria-label="sshLabel" />
+          </button>
         </div>
       </div>
       <div class="dialog-body sql-settings-fields">
@@ -286,7 +310,9 @@ onUnmounted(() => {
 
 <style scoped>
 .sql-settings { width: min(540px, calc(100vw - 28px)); }
-.sql-dot { display: inline-block; margin-left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--green); vertical-align: middle; }
+.sql-dot { display: inline-block; margin-left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--text-muted); vertical-align: middle; }
+.sql-dot[data-status="success"] { background: var(--green); }
+.sql-dot[data-status="error"] { background: var(--red); }
 .sql-settings-fields { display: grid; align-content: start; gap: 10px; min-height: 0; }
 .sql-settings-fields label { min-width: 0; }
 .sql-settings-fields label:not(.checkbox-label) { display: grid; align-content: start; }
