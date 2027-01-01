@@ -4,6 +4,7 @@ import type { Page } from "@/utils/sqlPage";
 import { useI18n } from "@/composables/useI18n";
 import { nullMarkers, visibleSqlRows } from "@/utils/sqlRows";
 import { editableRow, type TableData, type Row, type DataAction } from "@/utils/sqlData";
+import SqlValuePanel from "./SqlValuePanel.vue";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import type { SqlRows } from "@/composables/useSqlSources";
 
@@ -24,6 +25,47 @@ const pageSize = 100;
 const visible = computed(() => visibleSqlRows(props.result.rows, filter.value, sort.value));
 const pageCount = computed(() => Math.max(1, Math.ceil(visible.value.length / pageSize)));
 const pageRows = computed(() => visible.value.slice(page.value * pageSize, (page.value + 1) * pageSize));
+
+const showValue = defineModel<boolean>("showValue", { default: true });
+const rowOffset = computed(() => props.server ? props.server.index * props.server.size : page.value * pageSize);
+const selectedRow = ref(0);
+const selectedColumn = ref(0);
+const current = computed(() => pageRows.value[selectedRow.value]?.[selectedColumn.value]);
+const hasValues = computed(() => !props.structure && current.value !== undefined);
+const valueToggle = ref<HTMLButtonElement>();
+
+function closePanel() {
+  showValue.value = false;
+  valueToggle.value?.focus();
+}
+
+watch(pageRows, (rows, previous) => {
+  const index = rows.indexOf(previous[selectedRow.value]);
+  selectedRow.value = index < 0 ? 0 : index;
+  if (selectedColumn.value >= props.result.columns.length) selectedColumn.value = 0;
+});
+
+function selectCell(row: number, column: number) {
+  selectedRow.value = row;
+  selectedColumn.value = column;
+}
+
+function navigate(event: KeyboardEvent) {
+  if (props.structure || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const cell = event.currentTarget as HTMLTableCellElement;
+  const row = cell.parentElement as HTMLTableRowElement;
+  let next: Element | null | undefined;
+  switch (event.key) {
+    case "ArrowUp": next = row.previousElementSibling?.children[cell.cellIndex]; break;
+    case "ArrowDown": next = row.nextElementSibling?.children[cell.cellIndex]; break;
+    case "ArrowLeft": next = cell.previousElementSibling; break;
+    case "ArrowRight": next = cell.nextElementSibling; break;
+    case "Enter": inspectCell(current.value ?? null); break;
+    default: return;
+  }
+  event.preventDefault();
+  if (next instanceof HTMLElement && next.matches(".sql-cell")) next.focus();
+}
 
 const filters = ref<Record<string,string>>(Object.fromEntries(props.server?.filters.map(f=>[f.name,f.value]) ?? []));
 const expanded = ref(!!props.server?.filters.length);
@@ -52,7 +94,7 @@ watch(filter, () => { page.value = 0; });
 </script>
 
 <template>
-  <div class="sql-grid">
+  <div class="sql-grid" @keydown.f7.prevent="hasValues && (showValue = !showValue)">
     <div v-if="result.columns.length" class="sql-grid-actions">
       <template v-if="data">
         <button v-if="data.engine !== 'clickhouse'" class="btn btn-secondary grid-edit" @click="emit('grid')">{{ i18n.studio.inline }}</button>
@@ -67,40 +109,48 @@ watch(filter, () => { page.value = 0; });
       <button v-if="!structure" class="btn btn-secondary" @click="emit('export', visible, marker)">{{ i18n.sql.csv }}</button>
       <button v-if="stream" class="btn btn-secondary stream" :title="i18n.studio.replay" @click="emit('all',marker)">{{ i18n.studio.fullCsv }}</button>
     </div>
-    <div v-if="result.columns.length" class="sql-grid-scroll" tabindex="0" :aria-label="i18n.sql.results">
-      <table>
-        <thead>
-          <tr>
-            <th scope="col">#<button v-if="expanded && server" class="apply-filters" @click="applyFilters">↵</button></th>
-            <th v-if="data?.keys.length" scope="col">{{ i18n.studio.actions }}</th>
-            <th v-if="related" scope="col">{{i18n.second.related}}</th>
-            <th v-for="(column, index) in result.columns" :key="index" scope="col"
-              :aria-sort="sort?.index === index ? (sort.descending ? 'descending' : 'ascending') : undefined">
-              <button :title="server ? 'Shift + click · ORDER BY' : column.dataType ?? undefined" @click="sortBy(index,$event.shiftKey)">
-                {{ column.name }}
-                <template v-for="(key,n) in server?.sort" :key="key.name"><span v-if="key.name === column.name">{{ n+1 }}{{ key.desc ? "↓" : "↑" }}</span></template>
-                <span v-if="sort?.index === index" aria-hidden="true">{{ sort.descending ? "↓" : "↑" }}</span>
-              </button>
-              <div v-if="server && expanded">
-                <input v-model="filters[column.name]" class="sql-field filter-value" :aria-label="column.name" @keydown.enter="applyFilters" />
-              </div>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          <tr v-for="(row, index) in pageRows" :key="index">
-            <th scope="row">{{ (server ? server.index * server.size : page * pageSize) + index + 1 }}</th>
-            <td v-if="data?.keys.length" class="row-edit">
-              <template v-if="data && editableRow(data,row)">
-                <button :title="i18n.studio.update" :aria-label="i18n.studio.update" @click="emit('change','update',row)"><MailIcon name="pen" :size="13" /></button>
-                <button :title="i18n.studio.delete" :aria-label="i18n.studio.delete" @click="emit('change','delete',row)"><MailIcon name="trash" :size="13" /></button>
-              </template>
-            </td>
-            <td v-if="related" class="row-edit"><button class="related-row" :title="i18n.second.related" :aria-label="i18n.second.related" @click="emit('related',row)">↗</button></td>
-            <td v-for="(cell, column) in row" :key="column" :title="cell?.slice(0,512)" @dblclick="inspectCell(cell)" :class="{ 'sql-null': cell === null }">{{ cell ?? "NULL" }}</td>
-          </tr>
-        </tbody>
-      </table>
+    <div v-if="result.columns.length" class="sql-grid-body">
+      <div class="sql-grid-scroll" :tabindex="hasValues ? undefined : 0" :aria-label="i18n.sql.results">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">#<button v-if="expanded && server" class="apply-filters" @click="applyFilters">↵</button></th>
+              <th v-if="data?.keys.length" scope="col">{{ i18n.studio.actions }}</th>
+              <th v-if="related" scope="col">{{i18n.second.related}}</th>
+              <th v-for="(column, index) in result.columns" :key="index" scope="col"
+                :aria-sort="sort?.index === index ? (sort.descending ? 'descending' : 'ascending') : undefined">
+                <button :title="server ? 'Shift + click · ORDER BY' : column.dataType ?? undefined" @click="sortBy(index,$event.shiftKey)">
+                  {{ column.name }}
+                  <template v-for="(key,n) in server?.sort" :key="key.name"><span v-if="key.name === column.name">{{ n+1 }}{{ key.desc ? "↓" : "↑" }}</span></template>
+                  <span v-if="sort?.index === index" aria-hidden="true">{{ sort.descending ? "↓" : "↑" }}</span>
+                </button>
+                <div v-if="server && expanded">
+                  <input v-model="filters[column.name]" class="sql-field filter-value" :aria-label="column.name" @keydown.enter="applyFilters" />
+                </div>
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="(row, index) in pageRows" :key="index">
+              <th scope="row">{{ rowOffset + index + 1 }}</th>
+              <td v-if="data?.keys.length" class="row-edit">
+                <template v-if="data && editableRow(data,row)">
+                  <button :title="i18n.studio.update" :aria-label="i18n.studio.update" @click="emit('change','update',row)"><MailIcon name="pen" :size="13" /></button>
+                  <button :title="i18n.studio.delete" :aria-label="i18n.studio.delete" @click="emit('change','delete',row)"><MailIcon name="trash" :size="13" /></button>
+                </template>
+              </td>
+              <td v-if="related" class="row-edit"><button class="related-row" :title="i18n.second.related" :aria-label="i18n.second.related" @click="emit('related',row)">↗</button></td>
+              <td v-for="(cell, column) in row" :key="column" :title="cell?.slice(0,512)"
+                :class="{ 'sql-null': cell === null, 'sql-cell': !structure }"
+                :tabindex="structure ? undefined : selectedRow === index && selectedColumn === column ? 0 : -1"
+                @focus="selectCell(index, column)" @click="selectCell(index, column)"
+                @keydown="navigate" @dblclick="inspectCell(cell)">{{ cell ?? "NULL" }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <SqlValuePanel v-if="hasValues && showValue" :column="result.columns[selectedColumn]"
+        :row="rowOffset + selectedRow + 1" :value="current ?? null" @close="closePanel" />
     </div>
     <dialog ref="viewer" class="full-cell" @close="fullValue = ''">
       <button class="btn btn-secondary" @click="viewer?.close()">×</button>
@@ -122,6 +172,10 @@ watch(filter, () => { page.value = 0; });
         {{ page + 1 }} / {{ pageCount }}
         <button class="btn btn-secondary" :disabled="page + 1 === pageCount" :aria-label="i18n.sql.next" @click="page++">›</button>
       </div>
+      <button v-if="!structure && result.columns.length" ref="valueToggle" class="value-toggle" :aria-pressed="showValue" :disabled="!hasValues"
+        :title="i18n.studio.value + ' (F7)'" aria-keyshortcuts="F7" @click="showValue = !showValue">
+        <MailIcon name="sidebar" :size="14" />{{ i18n.studio.value }}
+      </button>
     </footer>
   </div>
 </template>
@@ -138,7 +192,13 @@ watch(filter, () => { page.value = 0; });
 .row-edit button { padding: 2px 6px; color: var(--text-secondary); }
 .row-edit button:hover { color: var(--accent); }
 .sql-grid-actions input { flex: 1 1 7em; max-width: 15em; text-overflow: ellipsis; }
-.sql-grid-scroll { min-height: 0; flex: 1; overflow: auto; }
+.sql-grid-body { display: flex; flex: 1; min-height: 0; }
+.sql-cell { cursor: cell; scroll-margin-top: var(--gr-row-h, 24px); }
+.sql-cell[tabindex="0"] { background: var(--bg-active); outline: 1px solid var(--accent); outline-offset: -1px; }
+.value-toggle { display: inline-flex; align-items: center; gap: 5px; margin-left: auto; padding: 3px 6px; border-radius: 3px; }
+.value-toggle:hover { background: var(--bg-hover); }
+.value-toggle[aria-pressed="true"] { color: var(--accent); background: var(--bg-active); }
+.sql-grid-scroll { min-width: 0; min-height: 0; flex: 1; overflow: auto; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--font-mono); font-size: var(--font-size-sm); }
 th, td { height: var(--gr-row-h, 24px); padding: 2px 8px; line-height: 1.25; white-space: nowrap; max-width: 450px; text-align: left; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
 thead th { position: sticky; top: 0; background: var(--bg-tertiary); font-weight: 600; }

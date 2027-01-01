@@ -56,6 +56,7 @@ const dock = ref<InstanceType<typeof SqlDock>>();
 const queries = computed(() => new Map(view.tabs.map(tab => [tab.id, tab])));
 const available = computed(() => view.connected && !view.connectRequest);
 const selectedKey = computed(() => view.selected && objectKey(view.selected));
+const showValue = ref(true);
 const editTable = ref(false);
 const dropping = ref<SqlObject>();
 function submitTable(sql:string,execute:boolean) {
@@ -790,7 +791,7 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
           <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
           <SqlGridEditor v-else-if="activeTab.draft" :draft="activeTab.draft" :disabled="!available"
             @reset="activeTab.draft=undefined" @apply="applyGrid" />
-          <SqlResultTable v-else-if="activeTab.result" @grid="startGrid" :result="activeTab.result" :data="editableData" @export="exportCsv" :key="activeTab.id"
+          <SqlResultTable v-else-if="activeTab.result" v-model:show-value="showValue" @grid="startGrid" :result="activeTab.result" :data="editableData" @export="exportCsv" :key="activeTab.id"
             :server="activeTab.preview && activeTab.sql === previewSql(activeTab.preview,activeTab.page) ? activeTab.page : undefined"
             :stream="!activeTab.transaction && /^\s*(select|with|values)\b/i.test(activeTab.executed ?? '')"
             :related="!!activeTab.preview && activeTab.preview.kind==='table' && engine!=='clickhouse'"
