@@ -5,13 +5,15 @@ const COLORS: u32 = 6;
 /// Назначает каждому коммиту колонку (`column`) и набор линий (`lines`)
 /// для отрисовки lane-графа. Коммиты ожидаются в порядке `git log`
 /// (новейшие первыми, топологически согласовано).
+pub fn assign_lanes(commits: &mut [CommitInfo]) {
+    extend_lanes(commits, &mut Vec::new());
+}
+
 // Индексы lanes нужны: внутри циклов мы и читаем, и мутируем `lanes[i]` (снять
 // lane после мержа/прохода), и сравниваем номера колонок i/col между собой —
 // итераторный вариант ломает borrow и теряет смысл алгоритма колонок.
 #[allow(clippy::needless_range_loop)]
-pub fn assign_lanes(commits: &mut [CommitInfo]) {
-    let mut lanes: Vec<Option<String>> = Vec::new();
-
+pub(super) fn extend_lanes(commits: &mut [CommitInfo], lanes: &mut Vec<Option<String>>) {
     for idx in 0..commits.len() {
         let oid = commits[idx].oid.clone();
         let parents = commits[idx].parents.clone();

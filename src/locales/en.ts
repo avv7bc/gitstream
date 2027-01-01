@@ -144,6 +144,8 @@ export const en: Translations = {
     none: "No shared files",
   },
   commitGraph: {
+    loadingPage: "Loading more…",
+    retryPage: "Retry loading history",
     search: "Search history",
     searchHint: "Search local and remote branches and tags. Enter a SHA, branch, tag or revision like HEAD~3 to open a commit.",
     searching: "Searching…",

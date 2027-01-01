@@ -333,6 +333,31 @@ pub fn list_files_at(repo_path: String, oid: String) -> Result<Vec<String>, Stri
 }
 
 #[tauri::command]
+pub async fn open_graph_history(
+    app: tauri::AppHandle,
+    repo_path: Option<String>,
+    request_id: u64,
+) -> Result<Option<u64>, String> {
+    use tauri::Manager;
+    tokio::task::spawn_blocking(move || {
+        app.state::<crate::git::graph_history::GraphHistory>()
+            .open(request_id, repo_path.as_deref().map(Path::new))
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_graph_page(
+    app: tauri::AppHandle,
+    id: u64,
+    offset: usize,
+) -> Result<crate::git::graph_history::Page, String> {
+    use tauri::Manager;
+    tokio::task::spawn_blocking(move || {
+        app.state::<crate::git::graph_history::GraphHistory>().page(id, offset)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
 pub async fn search_history(
     search: tauri::State<'_, crate::git::history_search::HistorySearch>,
     repo_path: Option<String>,

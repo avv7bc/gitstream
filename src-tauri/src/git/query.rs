@@ -309,7 +309,7 @@ pub(super) fn parse_commit_record(
 
 // Незапушенные («исходящие») коммиты: достижимы из локальных веток, но не из
 // какого-либо remote-tracking ref-а. Нет remote'ов → не запушено всё.
-fn unpushed_set(repo_path: &Path) -> std::collections::HashSet<String> {
+pub(super) fn unpushed_set(repo_path: &Path) -> std::collections::HashSet<String> {
     run_git(repo_path, &["rev-list", "--branches", "--not", "--remotes"])
         .map(|o| o.split_whitespace().map(|s| s.to_string()).collect())
         .unwrap_or_default()
@@ -338,14 +338,7 @@ fn upstream_refs(repo_path: &Path) -> Vec<String> {
         .unwrap_or_default()
 }
 
-pub fn log(repo_path: &Path, limit: usize) -> Result<Vec<CommitInfo>, GitError> {
-    // Пустой репозиторий (`git init` без коммитов): HEAD ещё не существует,
-    // `git log` падает с кодом 128. Это не ошибка — лог просто пуст.
-    // Проверка через rev-parse не зависит от локали git.
-    if run_git(repo_path, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_err() {
-        return Ok(Vec::new());
-    }
-    let limit_str = format!("-{}", limit);
+pub(super) fn graph_log_args(repo_path: &Path) -> Vec<String> {
     // --branches: локальные ветки. Плюс upstream'ы локальных веток (см.
     // upstream_refs) — чтобы «входящие» (fetched, но не влитые) коммиты попали
     // в граф выше HEAD и подсветились приглушённо.
@@ -368,6 +361,18 @@ pub fn log(repo_path: &Path, limit: usize) -> Result<Vec<CommitInfo>, GitError> 
     let mut args: Vec<String> = vec!["log".into(), "--branches".into(), "HEAD".into()];
     args.extend(upstream_refs(repo_path));
     args.push("--topo-order".into());
+    args
+}
+
+pub fn log(repo_path: &Path, limit: usize) -> Result<Vec<CommitInfo>, GitError> {
+    // Пустой репозиторий (`git init` без коммитов): HEAD ещё не существует,
+    // `git log` падает с кодом 128. Это не ошибка — лог просто пуст.
+    // Проверка через rev-parse не зависит от локали git.
+    if run_git(repo_path, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_err() {
+        return Ok(Vec::new());
+    }
+    let limit_str = format!("-{}", limit);
+    let mut args = graph_log_args(repo_path);
     args.push(format!("--format={}", LOG_FORMAT));
     args.push(limit_str);
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();

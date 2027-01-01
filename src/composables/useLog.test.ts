@@ -41,7 +41,9 @@ afterEach(() => {
 describe("history search", () => {
   it("opens a revision outside the loaded graph and preserves its details during refresh", async () => {
     invoke.mockImplementation((name: string) => Promise.resolve(
-      name === "search_history" ? result("old") : [row("new")],
+      name === "search_history" ? result("old")
+        : name === "get_graph_page" ? { commits: [row("new")], has_more: false }
+        : 10,
     ));
     await log.refresh();
     log.setHistoryQuery("HEAD~500");
@@ -88,6 +90,47 @@ describe("history search", () => {
     log.openHistoryResult();
     await vi.advanceTimersByTimeAsync(10);
     expect(log.selectedCommit.value).toBe("match");
-    expect(invoke).toHaveBeenCalledTimes(1);
+    expect(invoke.mock.calls.filter(([name]) => name === "search_history")).toHaveLength(1);
+  });
+});
+
+
+describe("graph pagination", () => {
+  it("requests only the next offset and skips pages when refs are unchanged", async () => {
+    const page = (offset: number) => ({
+      commits: Array.from({ length: 500 }, (_, i) => row(String(i + offset))),
+      has_more: offset === 0,
+    });
+    invoke.mockImplementation((name: string, args: { offset?: number }) =>
+      Promise.resolve(name === "get_graph_page" ? page(args.offset!) : 40),
+    );
+    await log.refresh();
+    await log.loadMore();
+    await log.refresh();
+    expect(invoke.mock.calls.filter(([name]) => name === "get_graph_page").map(([, args]) => args.offset))
+      .toEqual([0, 500]);
+    expect(new Set(log.commits.value.map(c => c.oid)).size).toBe(1000);
+  });
+
+  it("keeps the selection on refresh and ignores a pending page from the previous snapshot", async () => {
+    const oldPage = deferred<{ commits: CommitInfo[]; has_more: boolean }>();
+    let id = 40;
+    const initial = Array.from({ length: 500 }, (_, i) => row(String(i)));
+    invoke.mockImplementation((name: string, args: { id?: number; offset?: number }) => {
+      if (name !== "get_graph_page") return Promise.resolve(id);
+      if (args.id === 40 && args.offset === 500) return oldPage.promise;
+      return Promise.resolve({ commits: initial, has_more: true });
+    });
+    await log.refresh();
+    log.selectedCommit.value = "250";
+    const pending = log.loadMore();
+    id = 41;
+    await log.refresh();
+    oldPage.resolve({ commits: [row("stale")], has_more: false });
+    await pending;
+    expect(log.commits.value.length).toBe(500);
+    expect(log.selectedCommit.value).toBe("250");
+    expect(log.hasMore.value).toBe(true);
+    expect(log.isLoadingMore.value).toBe(false);
   });
 });

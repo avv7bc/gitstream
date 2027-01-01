@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, onMounted, onUnmounted } from "vue";
+import { computed, nextTick, ref, watch, onMounted, onUnmounted } from "vue";
 import { useLog } from "@/composables/useLog";
 import { useCommitOverlap } from "@/composables/useCommitOverlap";
 import { logError } from "@/composables/useProgress";
@@ -11,6 +11,7 @@ import { useRepo } from "@/composables/useRepo";
 import type { RefLabel, GraphLine } from "@/types";
 import { highlight } from "@/utils/highlight";
 import { useI18n } from "@/composables/useI18n";
+import { GRAPH_ROW_HEIGHT, commitRow, visibleGraphRows } from "@/utils/graphWindow";
 
 const emit = defineEmits<{
   commit: [];
@@ -23,7 +24,7 @@ const emit = defineEmits<{
 }>();
 
 const {
-  commits, selectedCommit, hasMore, isLoadingMore, loadMore, resetTo, revertCommit, cherryPick,
+  commits, selectedCommit, hasMore, isLoadingMore, loadMore, graphPageError, replacingGraph, refresh, resetTo, revertCommit, cherryPick,
   historyQuery, historyResults, historyPending, historyAmbiguous, historyError, historyOffset,
   historyActive, setHistoryQuery, openHistoryResult, clearSearch, loadMoreHistoryResults, revealCommit,
 } = useLog();
@@ -100,7 +101,7 @@ function isCurrentBranchRow(c: { refs: { kind: string }[] }): boolean {
 const GRAPH_PALETTE = ["--lane-1", "--lane-2", "--lane-3", "--lane-4", "--lane-5", "--lane-6"];
 const GRAPH_COL_W = 14;
 const GRAPH_PAD = 8;
-const GRAPH_ROW_H = 24;
+const GRAPH_ROW_H = GRAPH_ROW_HEIGHT;
 // Кап видимых lane (аналог --graph-lane-limit в git log --graph): колонки за
 // пределом клампятся к последней позиции и рисуются приглушённо — ветвистый
 // участок в глубине истории не должен раздувать колонку графа для всех строк.
@@ -171,10 +172,7 @@ const wtInline = computed(() => !historyActive.value && headIdx.value > 0);
 const wtAtTop = computed(() => !historyActive.value && headIdx.value <= 0);
 // Колонка для WT, когда он наверху: либо колонка HEAD (если headIdx === 0),
 // либо колонка самого первого коммита (detached/нет HEAD в списке).
-const wtCol = computed(() => {
-  if (headIdx.value === 0) return filteredCommits.value[0]?.column ?? 0;
-  return filteredCommits.value[0]?.column ?? 0;
-});
+const wtCol = computed(() => filteredCommits.value[Math.max(0, headIdx.value)]?.column ?? 0);
 // Lane-ы, рисуемые сквозь WT-строку между commits[headIdx-1] и commits[headIdx].
 // Берём из `lines` HEAD-коммита: straight и merge-* идут из верхней половины
 // ячейки → lane был активен над HEAD → рисуем full-vertical через WT.
@@ -468,15 +466,72 @@ function onGlobalKeyDown(e: KeyboardEvent): void {
 }
 
 const graphBodyRef = ref<HTMLElement | null>(null);
+const graphHeaderRef = ref<HTMLElement | null>(null);
 const loadMoreSentinelRef = ref<HTMLElement | null>(null);
+const firstVisibleRow = ref(0);
+const viewportHeight = ref(0);
+let resizeObserver: ResizeObserver | undefined;
 let infiniteIO: IntersectionObserver | null = null;
+let graphScrollTop = 0;
+
+const worktreeIndex = computed(() => historyActive.value ? -1 : Math.max(0, headIdx.value));
+const rowCount = computed(() => filteredCommits.value.length + Number(worktreeIndex.value >= 0));
+const rowWindow = computed(() =>
+  visibleGraphRows(firstVisibleRow.value * GRAPH_ROW_H, viewportHeight.value + GRAPH_ROW_H, rowCount.value),
+);
+const virtualRows = computed(() => {
+  const { start, end } = rowWindow.value;
+  const worktree = worktreeIndex.value;
+  const rows = filteredCommits.value;
+  return Array.from({ length: end - start }, (_, i) => {
+    const row = start + i;
+    const idx = row - Number(worktree >= 0 && row > worktree);
+    const commit = row === worktree ? null : rows[idx];
+    return { idx, commit, key: commit?.oid ?? "__worktree__" };
+  });
+});
+
+function measureGraph() {
+  const body = graphBodyRef.value;
+  if (!body) return;
+  firstVisibleRow.value = Math.floor(body.scrollTop / GRAPH_ROW_H);
+  viewportHeight.value = Math.max(0, body.clientHeight - (graphHeaderRef.value?.offsetHeight ?? 0));
+}
+
+function goToScrollTop(top: number) {
+  if (!graphBodyRef.value) return;
+  graphBodyRef.value.scrollTop = top;
+  measureGraph();
+}
+
+watch(historyActive, async (active) => {
+  if (active) graphScrollTop = graphBodyRef.value?.scrollTop ?? 0;
+  await nextTick();
+  goToScrollTop(active ? 0 : graphScrollTop);
+});
+
+watch(repoPath, () => {
+  graphScrollTop = 0;
+  goToScrollTop(0);
+  rangeAnchor.value = null;
+  closeCtxMenu();
+});
+
+async function retryGraphPage() {
+  try {
+    await refresh({ silent: true });
+    await loadMore();
+  } catch (error) {
+    logError(String(error));
+  }
+}
 
 // Догрузка истории при прокрутке: следим за sentinel-элементом в конце
 // списка и подтягиваем следующую страницу, когда он попадает в поле
 // зрения. Фильтр пропускаем — при пустом результате наблюдатель сорвался
 // бы в цикл «грузим всё подряд».
 function shouldAutoLoad(): boolean {
-  return hasMore.value && !isLoadingMore.value && !historyActive.value;
+  return hasMore.value && !isLoadingMore.value && !historyActive.value && !graphPageError.value && !replacingGraph.value;
 }
 
 async function onSentinelIntersect() {
@@ -509,14 +564,20 @@ function setupInfiniteScroll() {
 // Sentinel может скрываться/появляться (v-if по hasMore/фильтру) — на
 // каждое его пересоздание нужен новый observe, иначе старый DOM-узел
 // уйдёт в утиль и догрузка больше не сработает.
-watch(loadMoreSentinelRef, () => setupInfiniteScroll(), { flush: "post" });
+watch([loadMoreSentinelRef, replacingGraph], setupInfiniteScroll, { flush: "post" });
 
 onMounted(() => {
   window.addEventListener("keydown", onGlobalKeyDown);
   setupInfiniteScroll();
+  resizeObserver = new ResizeObserver(measureGraph);
+  if (graphBodyRef.value) resizeObserver.observe(graphBodyRef.value);
+  if (graphHeaderRef.value) resizeObserver.observe(graphHeaderRef.value);
+  measureGraph();
+  scrollToSelection();
 });
 onUnmounted(() => {
   window.removeEventListener("keydown", onGlobalKeyDown);
+  resizeObserver?.disconnect();
   infiniteIO?.disconnect();
   infiniteIO = null;
 });
@@ -529,9 +590,17 @@ function reveal(oid: string) {
 defineExpose({ focus: () => graphBodyRef.value?.focus(), reveal });
 
 function scrollToSelection() {
-  if (!selectedCommit.value || selectedCommit.value === "__worktree__") return;
-  const el = graphBodyRef.value?.querySelector<HTMLElement>(".graph-row.selected");
-  el?.scrollIntoView({ block: "nearest" });
+  const body = graphBodyRef.value;
+  const oid = selectedCommit.value;
+  if (!body || !oid) return;
+  const idx = oid === "__worktree__" ? worktreeIndex.value : filteredCommits.value.findIndex(row => row.oid === oid);
+  if (idx < 0) return;
+  const row = oid === "__worktree__" ? idx : commitRow(idx, worktreeIndex.value);
+  const top = row * GRAPH_ROW_H;
+  if (top < body.scrollTop) goToScrollTop(top);
+  else if (top + GRAPH_ROW_H > body.scrollTop + viewportHeight.value) {
+    goToScrollTop(top + GRAPH_ROW_H - viewportHeight.value);
+  }
 }
 watch(selectedCommit, scrollToSelection, { flush: "post" });
 
@@ -610,11 +679,11 @@ function formatDate(iso: string): string {
       <template v-else-if="!historyResults.length">{{ i18n.commitGraph.noResults }}</template>
       <template v-else>{{ i18n.commitGraph.searchResults }}</template>
     </div>
-    <div ref="graphBodyRef" class="graph-body" tabindex="0" role="listbox" @keydown="handleKeyDown">
+    <div ref="graphBodyRef" class="graph-body" tabindex="0" role="listbox" @keydown="handleKeyDown" @scroll.passive="measureGraph">
       <!-- Шапка колонок — опциональный хук: скрыта по умолчанию, скин включает
            её через display. Лежит внутри прокручиваемого .graph-body (sticky),
            чтобы ширины колонок совпадали со строками и с полосой прокрутки. -->
-      <div class="graph-header" aria-hidden="true">
+      <div ref="graphHeaderRef" class="graph-header" aria-hidden="true">
         <span class="graph-col graph-col-head"><span class="graph-header-label">{{ i18n.commitGraph.colGraph }}</span></span>
         <span v-if="overlapEnabled" class="overlap-col">{{ i18n.commitOverlap.column }}</span>
         <span class="message-col"><span class="graph-header-label">{{ i18n.commitGraph.colMessage }}</span></span>
@@ -622,204 +691,172 @@ function formatDate(iso: string): string {
         <span class="date-col"><span class="graph-header-label">{{ i18n.commitGraph.colDate }}</span></span>
         <span class="hash-col"><span class="graph-header-label">{{ i18n.commitGraph.colSha }}</span></span>
       </div>
-      <!-- Working Tree / Index row (когда HEAD сверху списка или вовсе отсутствует) -->
-      <div
-        v-if="wtAtTop"
-        class="graph-row wt-row"
-        :class="{ selected: isWorkingTreeSelected }"
-        @mousedown.shift.prevent
-        @click="handleWtClick"
-        @dblclick="emit('commit')"
-        @contextmenu="onContextMenu($event, '__worktree__')"
-      >
-        <div class="graph-col">
-          <svg :width="graphColW" height="24" class="graph-svg">
-            <line
-              v-if="filteredCommits.length"
-              :x1="laneX(wtCol)"
-              y1="12"
-              :x2="laneX(wtCol)"
-              y2="24"
-              :stroke="laneColor(wtCol)"
-              stroke-width="2"
-              stroke-opacity="0.35"
-            />
-            <circle :cx="laneX(wtCol)" cy="12" r="5" fill="var(--green)" stroke="var(--bg-primary)" stroke-width="1.5" />
-          </svg>
-        </div>
-        <span v-if="overlapEnabled" class="overlap-col"></span>
-        <div class="message-col">
-          <span class="wt-label">Working Tree/Index ({{ changedCount > 0 ? changedCount + ' changed' : 'clean' }})</span>
-        </div>
-        <span class="author-col"></span>
-        <span class="date-col"></span>
-        <span class="hash-col"></span>
-      </div>
+      <div class="graph-virtual-space" :style="{ height: rowCount * GRAPH_ROW_H + 'px' }">
+        <div class="graph-virtual-rows" :style="{ top: rowWindow.start * GRAPH_ROW_H + 'px' }">
+          <template v-for="{ commit, idx, key } in virtualRows" :key="key">
+            <div
+              v-if="!commit"
+              class="graph-row wt-row"
+              :class="{ selected: isWorkingTreeSelected }"
+              @mousedown.shift.prevent
+              @click="handleWtClick"
+              @dblclick="emit('commit')"
+              @contextmenu="onContextMenu($event, '__worktree__')"
+            >
+              <div class="graph-col">
+                <svg :width="graphColW" height="24" class="graph-svg">
+                  <line
+                    v-for="ln in wtInlineLines"
+                    :key="ln.col"
+                    :x1="laneX(ln.col)"
+                    :y1="ln.full ? 0 : 12"
+                    :x2="laneX(ln.col)"
+                    y2="24"
+                    :stroke="laneColor(ln.col)"
+                    stroke-width="2"
+                    stroke-opacity="0.35"
+                  />
+                  <line
+                    v-if="wtAtTop && filteredCommits.length"
+                    :x1="laneX(wtCol)" y1="12" :x2="laneX(wtCol)" y2="24"
+                    :stroke="laneColor(wtCol)" stroke-width="2" stroke-opacity="0.35"
+                  />
+                  <circle :cx="laneX(wtCol)" cy="12" r="5" fill="var(--green)" stroke="var(--bg-primary)" stroke-width="1.5" />
+                </svg>
+              </div>
+              <span v-if="overlapEnabled" class="overlap-col"></span>
+              <div class="message-col">
+                <span class="wt-label">Working Tree/Index ({{ changedCount > 0 ? changedCount + ' changed' : 'clean' }})</span>
+              </div>
+              <span class="author-col"></span>
+              <span class="date-col"></span>
+              <span class="hash-col"></span>
+            </div>
 
-      <template v-for="(commit, idx) in filteredCommits" :key="commit.oid">
-        <!-- Inline WT-строка — прямо перед HEAD (после --all HEAD редко на самом верху) -->
-        <div
-          v-if="wtInline && idx === headIdx"
-          class="graph-row wt-row"
-          :class="{ selected: isWorkingTreeSelected }"
-          @mousedown.shift.prevent
-          @click="handleWtClick"
-          @dblclick="emit('commit')"
-          @contextmenu="onContextMenu($event, '__worktree__')"
-        >
-          <div class="graph-col">
-            <svg :width="graphColW" height="24" class="graph-svg">
-              <line
-                v-for="ln in wtInlineLines"
-                :key="ln.col"
-                :x1="laneX(ln.col)"
-                :y1="ln.full ? 0 : 12"
-                :x2="laneX(ln.col)"
-                y2="24"
-                :stroke="laneColor(ln.col)"
-                stroke-width="2"
-                stroke-opacity="0.35"
-              />
-              <circle
-                :cx="laneX(commit.column)"
-                cy="12"
-                r="5"
-                fill="var(--green)"
-                stroke="var(--bg-primary)"
-                stroke-width="1.5"
-              />
-            </svg>
-          </div>
-          <span v-if="overlapEnabled" class="overlap-col"></span>
-          <div class="message-col">
-            <span class="wt-label">Working Tree/Index ({{ changedCount > 0 ? changedCount + ' changed' : 'clean' }})</span>
-          </div>
-          <span class="author-col"></span>
-          <span class="date-col"></span>
-          <span class="hash-col"></span>
-        </div>
-
-        <div
-          class="graph-row"
-          :class="{
-            selected: selectedCommit === commit.oid,
-            'above-head': isAboveHead(idx),
-            'in-range': selectedOids.includes(commit.oid) && selectedOids.length > 1,
-            unpushed: commit.unpushed,
-            'is-head': isCurrentBranchRow(commit),
-            'is-merge': commit.parents.length > 1,
-          }"
-          @mousedown.shift.prevent
-          @click="selectCommit(commit.oid, $event.shiftKey)"
-          @contextmenu="onContextMenu($event, commit.oid)"
-        >
-        <!-- Graph column with SVG lane lines -->
-        <div class="graph-col">
-          <svg v-if="!historyActive" :width="graphColW" height="24" class="graph-svg">
-            <!-- Полу-линия от верха ячейки до dot нужна, только если над этим
-                 коммитом стоит WT-строка (наверху над первым или inline над HEAD) —
-                 иначе это "обрубок" в воздухе. Для tip-коммита замыкает разрыв,
-                 для обычного перекрывается существующей straight без артефактов. -->
-            <line
-              v-if="(idx === 0 && wtAtTop) || (wtInline && idx === headIdx)"
-              :x1="laneX(commit.column)"
-              y1="0"
-              :x2="laneX(commit.column)"
-              y2="12"
-              :stroke="laneColor(commit.column)"
-              stroke-width="2"
-              stroke-opacity="0.35"
-            />
-            <path
-              v-for="(ln, li) in commit.lines"
-              :key="li"
-              class="lane-path"
-              :class="{ 'lane-unpushed': commit.unpushed && (ln.from_column === commit.column || ln.to_column === commit.column) }"
-              :d="linePath(ln, idx === 0)"
-              :stroke="laneColor(ln.color)"
-              stroke-width="2"
-              :stroke-opacity="laneClipped(ln.from_column) || laneClipped(ln.to_column) ? 0.3 : 1"
-              fill="none"
-            />
-            <!-- Незапушенный («исходящий») коммит — залитый кружок цветом
-                 --unpushed (per-theme янтарь), как в SmartGit. Запушенные —
-                 полые кружки в цвете своего lane. -->
-            <circle
-              class="graph-node"
-              :class="{ 'is-unpushed': commit.unpushed, 'is-head': isCurrentBranchRow(commit), 'is-merge': commit.parents.length > 1 }"
-              :cx="laneX(commit.column)"
-              cy="12"
-              r="4"
-              :fill="commit.unpushed ? 'var(--unpushed)' : 'var(--graph-node-fill, var(--bg-primary))'"
-              :stroke="commit.unpushed ? 'var(--unpushed)' : laneColor(commit.column)"
-              stroke-width="2"
-              :opacity="laneClipped(commit.column) ? 0.45 : 1"
-            />
-          </svg>
-        </div>
-
-        <span v-if="overlapEnabled" class="overlap-col">
-          <button type="button" class="overlap-cell"
-            :class="[overlaps.get(commit.oid)?.kind, { reference: overlapFocused.has(commit.oid) }]"
-            :aria-pressed="overlapPinned.includes(commit.oid)"
-            :aria-label="overlapPinned.includes(commit.oid) ? i18n.commitOverlap.clear : i18n.commitOverlap.pin"
-            v-tooltip="overlapFocused.has(commit.oid)
-              ? (overlapPinned.length ? i18n.commitOverlap.clear : i18n.commitOverlap.pin)
-              : (overlapTooltip(commit.oid) || i18n.commitOverlap.pin)"
-            @mousedown.stop @click.stop="toggleOverlapPin(commit.oid)" @keydown.stop>
-            <svg v-if="overlapFocused.has(commit.oid)" width="14" height="14" viewBox="0 0 16 16"
-              aria-hidden="true" :fill="overlapPinned.length ? 'currentColor' : 'none'" stroke="currentColor"
-              stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
-              <path d="m9 2 5 5-2.2.4-2.5 2.5-.2 2.3-5.3-5.3 2.3-.2 2.5-2.5L9 2ZM6.4 9.6l-3.8 3.8" />
-            </svg>
-            <template v-else-if="overlaps.get(commit.oid)?.files.length">
-              <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" fill="none"
-                stroke="currentColor" stroke-width="1.5">
-                <circle cx="6" cy="8" r="3.5" />
-                <circle cx="10" cy="8" r="3.5" />
+            <div
+              v-else
+              class="graph-row"
+              :class="{
+                selected: selectedCommit === commit.oid,
+                'above-head': isAboveHead(idx),
+                'in-range': selectedOids.includes(commit.oid) && selectedOids.length > 1,
+                unpushed: commit.unpushed,
+                'is-head': isCurrentBranchRow(commit),
+                'is-merge': commit.parents.length > 1,
+              }"
+              @mousedown.shift.prevent
+              @click="selectCommit(commit.oid, $event.shiftKey)"
+              @contextmenu="onContextMenu($event, commit.oid)"
+            >
+            <!-- Graph column with SVG lane lines -->
+            <div class="graph-col">
+              <svg v-if="!historyActive" :width="graphColW" height="24" class="graph-svg">
+                <!-- Полу-линия от верха ячейки до dot нужна, только если над этим
+                     коммитом стоит WT-строка (наверху над первым или inline над HEAD) —
+                     иначе это "обрубок" в воздухе. Для tip-коммита замыкает разрыв,
+                     для обычного перекрывается существующей straight без артефактов. -->
+                <line
+                  v-if="(idx === 0 && wtAtTop) || (wtInline && idx === headIdx)"
+                  :x1="laneX(commit.column)"
+                  y1="0"
+                  :x2="laneX(commit.column)"
+                  y2="12"
+                  :stroke="laneColor(commit.column)"
+                  stroke-width="2"
+                  stroke-opacity="0.35"
+                />
+                <path
+                  v-for="(ln, li) in commit.lines"
+                  :key="li"
+                  class="lane-path"
+                  :class="{ 'lane-unpushed': commit.unpushed && (ln.from_column === commit.column || ln.to_column === commit.column) }"
+                  :d="linePath(ln, idx === 0)"
+                  :stroke="laneColor(ln.color)"
+                  stroke-width="2"
+                  :stroke-opacity="laneClipped(ln.from_column) || laneClipped(ln.to_column) ? 0.3 : 1"
+                  fill="none"
+                />
+                <!-- Незапушенный («исходящий») коммит — залитый кружок цветом
+                     --unpushed (per-theme янтарь), как в SmartGit. Запушенные —
+                     полые кружки в цвете своего lane. -->
+                <circle
+                  class="graph-node"
+                  :class="{ 'is-unpushed': commit.unpushed, 'is-head': isCurrentBranchRow(commit), 'is-merge': commit.parents.length > 1 }"
+                  :cx="laneX(commit.column)"
+                  cy="12"
+                  r="4"
+                  :fill="commit.unpushed ? 'var(--unpushed)' : 'var(--graph-node-fill, var(--bg-primary))'"
+                  :stroke="commit.unpushed ? 'var(--unpushed)' : laneColor(commit.column)"
+                  stroke-width="2"
+                  :opacity="laneClipped(commit.column) ? 0.45 : 1"
+                />
               </svg>
-              <span class="overlap-count">{{ overlaps.get(commit.oid)?.files.length }}</span>
-            </template>
-            <span v-else class="overlap-empty" aria-hidden="true">–</span>
-          </button>
-        </span>
+            </div>
 
-        <!-- Message + refs -->
-        <div class="message-col">
-          <template v-if="isCurrentBranchRow(commit)">
-            <span
-              v-if="currentBranch && currentBranch.ahead > 0"
-              class="ref-label ref-ahead"
-              :title="`${currentBranch.ahead} ahead`"
-            >+{{ currentBranch.ahead }}</span>
-            <span
-              v-if="currentBranch && currentBranch.behind > 0"
-              class="ref-label ref-behind"
-              :title="`${currentBranch.behind} behind`"
-            >&minus;{{ currentBranch.behind }}</span>
+            <span v-if="overlapEnabled" class="overlap-col">
+              <button type="button" class="overlap-cell"
+                :class="[overlaps.get(commit.oid)?.kind, { reference: overlapFocused.has(commit.oid) }]"
+                :aria-pressed="overlapPinned.includes(commit.oid)"
+                :aria-label="overlapPinned.includes(commit.oid) ? i18n.commitOverlap.clear : i18n.commitOverlap.pin"
+                v-tooltip="overlapFocused.has(commit.oid)
+                  ? (overlapPinned.length ? i18n.commitOverlap.clear : i18n.commitOverlap.pin)
+                  : (overlapTooltip(commit.oid) || i18n.commitOverlap.pin)"
+                @mousedown.stop @click.stop="toggleOverlapPin(commit.oid)" @keydown.stop>
+                <svg v-if="overlapFocused.has(commit.oid)" width="14" height="14" viewBox="0 0 16 16"
+                  aria-hidden="true" :fill="overlapPinned.length ? 'currentColor' : 'none'" stroke="currentColor"
+                  stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="m9 2 5 5-2.2.4-2.5 2.5-.2 2.3-5.3-5.3 2.3-.2 2.5-2.5L9 2ZM6.4 9.6l-3.8 3.8" />
+                </svg>
+                <template v-else-if="overlaps.get(commit.oid)?.files.length">
+                  <svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true" fill="none"
+                    stroke="currentColor" stroke-width="1.5">
+                    <circle cx="6" cy="8" r="3.5" />
+                    <circle cx="10" cy="8" r="3.5" />
+                  </svg>
+                  <span class="overlap-count">{{ overlaps.get(commit.oid)?.files.length }}</span>
+                </template>
+                <span v-else class="overlap-empty" aria-hidden="true">–</span>
+              </button>
+            </span>
+
+            <!-- Message + refs -->
+            <div class="message-col">
+              <template v-if="isCurrentBranchRow(commit)">
+                <span
+                  v-if="currentBranch && currentBranch.ahead > 0"
+                  class="ref-label ref-ahead"
+                  :title="`${currentBranch.ahead} ahead`"
+                >+{{ currentBranch.ahead }}</span>
+                <span
+                  v-if="currentBranch && currentBranch.behind > 0"
+                  class="ref-label ref-behind"
+                  :title="`${currentBranch.behind} behind`"
+                >&minus;{{ currentBranch.behind }}</span>
+              </template>
+              <component
+                :is="canOpenWorktree(r) ? 'button' : 'span'"
+                v-for="r in commit.refs"
+                :key="`${r.kind}:${r.name}`"
+                :class="refClass(r)"
+                :type="canOpenWorktree(r) ? 'button' : undefined"
+                :aria-label="canOpenWorktree(r) ? `${i18n.branches.switchWorktree} — ${r.name}` : undefined"
+                @click="openWorktreeRef(r, $event)"
+              >
+                <RefIcon v-if="!worktreeForRef(r)" :kind="r.kind" />
+                <WorktreeBadge :worktree="worktreeForRef(r)" />
+                <span v-html="highlight(r.name, graphFilter)" />
+              </component>
+              <span class="commit-message" v-html="highlight(commit.message.split('\n')[0], graphFilter)" />
+            </div>
+
+            <span class="author-col" v-html="highlight(commit.author, graphFilter)" />
+            <span class="date-col" v-html="highlight(formatDate(commit.date), graphFilter)" />
+
+            <span class="hash-col" v-html="highlight(commit.short_oid, graphFilter)" />
+          </div>
           </template>
-          <component
-            :is="canOpenWorktree(r) ? 'button' : 'span'"
-            v-for="r in commit.refs"
-            :key="`${r.kind}:${r.name}`"
-            :class="refClass(r)"
-            :type="canOpenWorktree(r) ? 'button' : undefined"
-            :aria-label="canOpenWorktree(r) ? `${i18n.branches.switchWorktree} — ${r.name}` : undefined"
-            @click="openWorktreeRef(r, $event)"
-          >
-            <RefIcon v-if="!worktreeForRef(r)" :kind="r.kind" />
-            <WorktreeBadge :worktree="worktreeForRef(r)" />
-            <span v-html="highlight(r.name, graphFilter)" />
-          </component>
-          <span class="commit-message" v-html="highlight(commit.message.split('\n')[0], graphFilter)" />
         </div>
-
-        <span class="author-col" v-html="highlight(commit.author, graphFilter)" />
-        <span class="date-col" v-html="highlight(formatDate(commit.date), graphFilter)" />
-
-        <span class="hash-col" v-html="highlight(commit.short_oid, graphFilter)" />
       </div>
-      </template>
 
       <button v-if="historyOffset !== null" type="button" class="history-more"
         :disabled="historyPending" @click="loadMoreHistoryResults">
@@ -830,7 +867,9 @@ function formatDate(iso: string): string {
         ref="loadMoreSentinelRef"
         class="load-more-sentinel"
       >
-        <span v-if="isLoadingMore">Loading more…</span>
+        <button v-if="graphPageError" type="button" class="history-more"
+          :title="graphPageError" @click="retryGraphPage">{{ i18n.commitGraph.retryPage }}</button>
+        <span v-else-if="isLoadingMore">{{ i18n.commitGraph.loadingPage }}</span>
       </div>
     </div>
 
@@ -1010,11 +1049,15 @@ function formatDate(iso: string): string {
 }
 
 .graph-body {
+  overflow-anchor: none;
   flex: 1;
   overflow-y: auto;
   user-select: none;
   -webkit-user-select: none;
 }
+
+.graph-virtual-space { position: relative; }
+.graph-virtual-rows { position: absolute; inset-inline: 0; }
 
 .graph-row {
   display: flex;

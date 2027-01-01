@@ -41,6 +41,7 @@ fn main() {
         }))
         .manage(tray::TrayState::default())
         .manage(git::history_search::HistorySearch::default())
+        .manage(git::graph_history::GraphHistory::default())
         .plugin(
             tauri_plugin_window_state::Builder::new()
                 .with_state_flags(StateFlags::all() - StateFlags::VISIBLE)
@@ -86,6 +87,8 @@ fn main() {
             commands::list_all_files,
             commands::list_files_at,
             commands::get_log,
+            commands::open_graph_history,
+            commands::get_graph_page,
             commands::search_history,
             commands::get_file_log,
             commands::get_blame,

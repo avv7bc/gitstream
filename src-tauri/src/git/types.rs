@@ -7,13 +7,13 @@ pub struct FileStatus {
     pub staged: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug)]
 pub struct RefLabel {
     pub name: String,
     pub kind: String,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug)]
 pub struct CommitInfo {
     pub oid: String,
     pub short_oid: String,
@@ -30,7 +30,7 @@ pub struct CommitInfo {
     pub unpushed: bool,
 }
 
-#[derive(Serialize, Clone, Debug)]
+#[derive(Serialize, serde::Deserialize, Clone, Debug)]
 pub struct GraphLine {
     pub from_column: u32,
     pub to_column: u32,

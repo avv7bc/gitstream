@@ -389,6 +389,9 @@ let settings: Record<string, unknown> = {
 
 let pushRejected = false;
 
+const graphVersions = new WeakMap<RepoState, { id: number; commits: CommitInfo[] }>();
+let graphVersion = 0;
+
 async function handle(cmd: string, args: Args): Promise<unknown> {
   if (cmd.startsWith("mail_")) return handleMail(cmd, args, emitMockEvent);
   const st = () => repoState(args.repoPath);
@@ -465,6 +468,23 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "get_status": return fileStatuses(st());
     case "list_all_files": return st().rich ? allFilesFixture() : ["README.md"];
     case "list_files_at": return st().rich ? allFilesFixture().filter((f) => f !== "src-tauri/src/git/diagnose.rs") : ["README.md"];
+    case "open_graph_history": {
+      if (!args.repoPath) return null;
+      const snapshot = st();
+      let version = graphVersions.get(snapshot);
+      if (version?.commits !== snapshot.commits) {
+        version = { id: ++graphVersion, commits: snapshot.commits };
+        graphVersions.set(snapshot, version);
+      }
+      return version.id;
+    }
+    case "get_graph_page": {
+      const snapshot = [...repos.values()].find(repo => graphVersions.get(repo)?.id === args.id);
+      if (!snapshot) throw new Error("Graph history changed");
+      const offset = Number(args.offset ?? 0);
+      const commits = graphVersions.get(snapshot)!.commits;
+      return { commits: commits.slice(offset, offset + 500), has_more: commits.length > offset + 500 };
+    }
     case "get_log": {
       const limit = typeof args.limit === "number" ? args.limit : undefined;
       const all = st().commits;

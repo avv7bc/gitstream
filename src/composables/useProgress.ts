@@ -30,6 +30,7 @@ const COMMAND_LABEL_BUILDERS: Record<string, (args: Args) => string> = {
   get_tag_sync_status: (a) => withRemote("Checking tags on", a),
   get_status: () => "File status…",
   get_log: () => "Loading log…",
+  get_graph_page: () => "Loading log…",
   stage_files: () => "Stage…",
   unstage_files: () => "Unstage…",
   discard_files: () => "Discard…",

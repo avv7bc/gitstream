@@ -1,19 +1,35 @@
-import { computed, ref, watch } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { invoke, logError, type InvokeOptions } from "@/composables/useProgress";
 import type { CommitInfo } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 
 const PAGE_SIZE = 500;
 
-const commits = ref<CommitInfo[]>([]);
+const commits = shallowRef<CommitInfo[]>([]);
 const selectedCommit = ref<string | null>(null);
-const hasMore = ref(true);
+const hasMore = ref(false);
 const isLoadingMore = ref(false);
 
-// Защита от гонки перекрывающихся refresh: применяем только самый свежий ответ.
-// loadMore тоже использует этот счётчик, чтобы откатывающийся refresh не
-// перезаписался устаревшим ответом догрузки.
+const graphPageError = ref("");
+let graphId: number | null = null;
+let graphRequest = 0;
 let refreshSeq = 0;
+let loadingPage: symbol | null = null;
+const replacingGraph = ref(false);
+
+interface GraphPage {
+  commits: CommitInfo[];
+  has_more: boolean;
+}
+
+function nextGraphRequest() {
+  graphRequest = Math.max(Date.now() * 1000, graphRequest + 1);
+  return graphRequest;
+}
+
+function readPage(id: number, offset: number, options?: InvokeOptions) {
+  return invoke<GraphPage>("get_graph_page", { id, offset }, options);
+}
 
 interface HistoryResults {
   commits: CommitInfo[];
@@ -160,73 +176,86 @@ function revealCommit(oid: string) {
   }
 }
 
-watch(repoPath, () => {
+function clearGraph() {
   ++refreshSeq;
+  graphId = null;
+  loadingPage = null;
+  replacingGraph.value = false;
   commits.value = [];
   selectedCommit.value = null;
-  hasMore.value = true;
+  hasMore.value = false;
+  isLoadingMore.value = false;
+  graphPageError.value = "";
   clearSearch();
-}, { flush: "sync" });
+  void invoke("open_graph_history", { requestId: nextGraphRequest(), repoPath: null }, { silent: true })
+    .catch(error => logError(String(error)));
+}
+
+watch(repoPath, clearGraph, { flush: "sync" });
 
 export function useLog() {
   async function refresh(options?: InvokeOptions) {
-    if (!repoPath.value) {
-      commits.value = [];
-      selectedCommit.value = null;
-      hasMore.value = true;
-      return;
-    }
+    const path = repoPath.value;
+    if (!path) return;
     const seq = ++refreshSeq;
-    // Сохраняем уже загруженный объём, чтобы прокрутка пользователя
-    // не «обрезалась» после очередной мутации/refresh.
-    const target = Math.max(commits.value.length, PAGE_SIZE);
-    const data = await invoke<CommitInfo[]>("get_log", {
-      repoPath: repoPath.value,
-      limit: target,
-    }, options);
-    // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
-    if (seq !== refreshSeq) return;
-    commits.value = data;
-    hasMore.value = data.length >= target;
-    // Выделение указывает на коммит, которого больше нет в свежем логе
-    // (смена репозитория, reset/rebase/удаление ветки) — сбрасываем его,
-    // иначе панель Files показывает файлы чужого/исчезнувшего коммита.
-    if (
-      selectedCommit.value &&
-      selectedCommit.value !== "__worktree__" &&
-      !data.some((c) => c.oid === selectedCommit.value) &&
-      searchedSelection.value?.oid !== selectedCommit.value
-    ) {
-      selectedCommit.value = null;
-    }
-    // При первом открытии / смене репозитория выбираем HEAD (первую строку).
-    if (!selectedCommit.value && data.length > 0) {
-      selectedCommit.value = data[0].oid;
+    try {
+      const id = await invoke<number | null>("open_graph_history", {
+        repoPath: path, requestId: nextGraphRequest(),
+      }, options);
+      if (seq !== refreshSeq || id === null) return;
+      if (id !== graphId) {
+        replacingGraph.value = true;
+        loadingPage = null;
+        isLoadingMore.value = false;
+        const target = Math.max(PAGE_SIZE, commits.value.length);
+        const replacement: CommitInfo[] = [];
+        let more = true;
+        while (more && replacement.length < target) {
+          const page = await readPage(id, replacement.length, options);
+          if (seq !== refreshSeq) return;
+          replacement.push(...page.commits);
+          more = page.has_more;
+        }
+        graphId = id;
+        commits.value = replacement;
+        hasMore.value = more;
+        graphPageError.value = "";
+      }
+      const oid = selectedCommit.value;
+      if (oid !== "__worktree__" && searchedSelection.value?.oid !== oid
+          && !commits.value.some(c => c.oid === oid)) {
+        selectedCommit.value = commits.value[0]?.oid ?? null;
+      }
+    } catch (error) {
+      if (seq !== refreshSeq) return;
+      throw error;
+    } finally {
+      if (seq === refreshSeq) replacingGraph.value = false;
     }
   }
 
   async function loadMore() {
-    if (!repoPath.value || isLoadingMore.value || !hasMore.value) return;
-    if (commits.value.length === 0) return;
+    const id = graphId;
+    if (id === null || isLoadingMore.value || replacingGraph.value || !hasMore.value) return;
+    const token = Symbol();
+    loadingPage = token;
     isLoadingMore.value = true;
-    const seq = refreshSeq;
-    const target = commits.value.length + PAGE_SIZE;
+    graphPageError.value = "";
     try {
-      const data = await invoke<CommitInfo[]>("get_log", {
-        repoPath: repoPath.value,
-        limit: target,
-      });
-      // Параллельный refresh уже применил свой результат — не затираем его.
-      if (seq !== refreshSeq) return;
-      // Бэк не вернул новых строк → история исчерпана.
-      if (data.length <= commits.value.length) {
-        hasMore.value = false;
-        return;
+      const page = await readPage(id, commits.value.length, { silent: true });
+      if (loadingPage !== token) return;
+      commits.value = [...commits.value, ...page.commits];
+      hasMore.value = page.has_more;
+    } catch (error) {
+      if (loadingPage === token) {
+        graphPageError.value = String(error);
+        logError(String(error));
       }
-      commits.value = data;
-      hasMore.value = data.length >= target;
     } finally {
-      isLoadingMore.value = false;
+      if (loadingPage === token) {
+        loadingPage = null;
+        isLoadingMore.value = false;
+      }
     }
   }
 
@@ -255,14 +284,6 @@ export function useLog() {
     return invoke<string>("do_reword_commit", { repoPath: repoPath.value, oid, message });
   }
 
-  function clear() {
-    ++refreshSeq;
-    clearSearch();
-    commits.value = [];
-    selectedCommit.value = null;
-    hasMore.value = true;
-  }
-
   return {
     commits,
     selectedCommit,
@@ -280,10 +301,12 @@ export function useLog() {
     loadMoreHistoryResults,
     revealCommit,
     hasMore,
+    graphPageError,
+    replacingGraph,
     isLoadingMore,
     refresh,
     loadMore,
-    clear,
+    clear: clearGraph,
     resetTo,
     revertCommit,
     cherryPick,
