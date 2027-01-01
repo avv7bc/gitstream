@@ -827,11 +827,12 @@ const stagingPanel = ref<InstanceType<typeof StagingPanel> | null>(null);
 const showStagingPanel = computed(() => inlineCommit.value
   && !!repoPath.value && (!selectedCommit.value || selectedCommit.value === "__worktree__"));
 
-watch(inlineCommit, enabled => {
-  if (enabled && repoPath.value && !sourceWorkspace.value && !previewStash.value) {
-    clearSearch();
-    selectedCommit.value = "__worktree__";
-  }
+watch(layout, async (current, previous) => {
+  if (current !== "gitcomet" && previous !== "gitcomet") return;
+  const savedViewport = graphRef.value?.captureViewport();
+  if (!savedViewport) return;
+  await nextTick();
+  graphRef.value?.restoreViewport(savedViewport.scrollTop, savedViewport.searchScrollTop);
 });
 
 async function openCommit() {

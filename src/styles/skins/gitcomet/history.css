@@ -45,6 +45,7 @@
 :root[data-skin="gitcomet"] .graph-node.is-head { fill: var(--gc-lane); stroke: var(--gc-lane); }
 :root[data-skin="gitcomet"] .graph-node.is-merge { r: 5px; }
 :root[data-skin="gitcomet"] .graph-row:not(.wt-row) .message-col { display: contents; }
+:root[data-skin="gitcomet"] :is(.graph-header, .wt-row) .message-col { margin-right: 0; }
 :root[data-skin="gitcomet"] .graph-row::before {
   content: "";
   order: -1;
@@ -117,11 +118,10 @@
 :root[data-skin="gitcomet"] .graph-refs:not(:hover, :focus-within) [data-ref] ~ [data-ref] {
   display: none;
 }
-:root[data-skin="gitcomet"] .graph-body .author-col {
+:root[data-skin="gitcomet"] .graph-body .graph-row .author-col {
   display: flex;
   align-items: center;
   gap: 5px;
-  width: clamp(105px, 17cqi, 172px);
   color: var(--text-secondary);
 }
 :root[data-skin="gitcomet"] .author-col span:last-child { overflow: hidden; text-overflow: ellipsis; }
@@ -137,12 +137,13 @@
   font-size: 8px;
   font-weight: 600;
 }
+:root[data-skin="gitcomet"] .graph-body .author-col { width: clamp(105px, 17cqi, 172px); }
 :root[data-skin="gitcomet"] .graph-body .date-col { width: 125px; font-variant-numeric: tabular-nums; }
 @container (max-width: 720px) {
   :root[data-skin="gitcomet"] .graph-body .date-col { display: none; }
 }
 @container (max-width: 560px) {
-  :root[data-skin="gitcomet"] .graph-body .author-col { display: none; }
+  :root[data-skin="gitcomet"] .graph-body :is(.graph-header, .graph-row) .author-col { display: none; }
   :root[data-skin="gitcomet"] .graph-body { --gc-refs: 86px; }
 }
 @container (max-width: 380px) {

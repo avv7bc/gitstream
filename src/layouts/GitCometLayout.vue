@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
 import { useLog } from "@/composables/useLog";
@@ -34,12 +34,15 @@ const sizes = usePanelResize("gitstream-layout-gitcomet", {
   hideSidebar: { initial: 0, min: 0, axis: "x" },
   hideInspector: { initial: 0, min: 0, axis: "x" },
 });
-const section = ref<"branches" | "files" | "sources">("branches");
-const showSources = computed(() => section.value === "sources" || !repoPath.value || sourceWorkspace.value);
+const section = ref<"branches" | "files">("branches");
+const sourcesOpen = ref(sourceWorkspace.value);
+const sourcesPane = ref<HTMLElement | null>(null);
+const showSources = computed(() => sourcesOpen.value || !repoPath.value || sourceWorkspace.value);
 const showFiles = computed(() => !showSources.value && section.value === "files"
   && (!selectedCommit.value || selectedCommit.value === "__worktree__"));
 
 function openFiles() {
+  sourcesOpen.value = false;
   clearSearch();
   selectedCommit.value = "__worktree__";
   section.value = "files";
@@ -48,6 +51,18 @@ function openFiles() {
 const sidebar = computed(() => !sizes.values.hideSidebar || !repoPath.value || sourceWorkspace.value);
 const inspector = computed(() => !sizes.values.hideInspector);
 watch(repoPath, () => { section.value = "branches"; });
+watch(sourceWorkspace, active => { if (active) sourcesOpen.value = true; });
+
+async function toggleSources() {
+  if (repoPath.value && !sourceWorkspace.value && sidebar.value && sourcesOpen.value) {
+    sourcesOpen.value = false;
+    return;
+  }
+  sourcesOpen.value = true;
+  if (!sidebar.value) toggle("hideSidebar");
+  await nextTick();
+  sourcesPane.value?.focus();
+}
 
 function toggle(panel: "hideSidebar" | "hideInspector") {
   sizes.values[panel] = sizes.values[panel] ? 0 : 1;
@@ -61,9 +76,11 @@ defineExpose({ revealInspector });
 
 const modes = ["history", "split", "diff"] as const;
 type Mode = typeof modes[number];
-const chosenMode = ref<Mode>("split");
-const hasDiff = computed(() => !!selectedFile.value || logOpen.value);
-const mode = computed(() => hasDiff.value ? chosenMode.value : "history");
+const chosenMode = ref<Mode | null>(null);
+const mode = computed(() => {
+  if (!repoPath.value) return "history";
+  return chosenMode.value ?? (selectedFile.value || logOpen.value ? "split" : "history");
+});
 
 function revealDiff() {
   if (chosenMode.value === "history") chosenMode.value = "split";
@@ -75,7 +92,6 @@ function selectMode(value: Mode) {
 }
 
 watch(logOpen, open => { if (open) revealDiff(); });
-watch(selectedFile, path => { if (path) revealDiff(); });
 
 function onFileClick(event: MouseEvent) {
   if (event.target instanceof Element && event.target.closest(".staging-file, .file-item")) {
@@ -111,18 +127,15 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
   <div class="gc-layout" @click.capture="onFileClick">
     <aside v-show="sidebar" class="gc-sidebar" :style="{ width: sizes.px('sidebar') }">
       <div v-if="repoPath && !sourceWorkspace" class="gc-switch">
-        <button type="button" :aria-pressed="!showSources && !showFiles" @click="section = 'branches'">
+        <button type="button" :aria-pressed="!showSources && !showFiles" @click="section = 'branches'; sourcesOpen = false">
           <FxIcon name="branch" :size="14" />{{ commands.rail.branches }}
         </button>
         <button v-if="!$slots.workspace" type="button" :aria-pressed="showFiles" @click="openFiles">
           <FxIcon name="file" :size="14" />{{ t.files }}
         </button>
-        <button type="button" class="gc-sources" :aria-pressed="showSources" :title="i18n.repos.title"
-          :aria-label="i18n.repos.title" @click="section = 'sources'">
-          <FxIcon name="repo" :size="14" />
-        </button>
       </div>
-      <div v-show="showSources" class="gc-pane"><slot name="repos" /></div>
+      <div v-show="showSources" id="gc-sources" ref="sourcesPane" class="gc-pane gc-source-list"
+        role="region" :aria-label="i18n.repos.title" tabindex="-1"><slot name="repos" /></div>
       <div v-show="(!showSources && (!showFiles || $slots.workspace)) || sourceWorkspace" class="gc-pane"><slot name="branches" /></div>
       <div v-if="showFiles && $slots.staging && !$slots.workspace" class="gc-pane"><slot name="files" /></div>
       <slot name="update" />
@@ -153,6 +166,13 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
     <CommandPalette v-if="!sourceWorkspace" ref="palette" v-model:open="paletteOpen"
       @action="emit('action', $event)" @file-selected="revealDiff" />
 
+    <Teleport defer to=".toolbar-source-switch">
+      <button type="button" class="toolbar-btn gc-sources" aria-controls="gc-sources"
+        :aria-expanded="sidebar && showSources" @click="toggleSources">
+        <FxIcon name="repo" :size="15" />{{ i18n.repos.title }}
+      </button>
+    </Teleport>
+
     <Teleport defer to=".toolbar-search">
       <div v-if="!sourceWorkspace" class="gc-tools">
         <button type="button" :title="t.sidebar + ' (Ctrl+B)'" :aria-label="t.sidebar"
@@ -161,7 +181,7 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         </button>
         <div v-if="!$slots.workspace" class="gc-switch gc-modes">
           <button v-for="name in modes" :key="name" type="button" :title="t[name]" :aria-label="t[name]"
-            :data-mode="name" :aria-pressed="mode === name" :disabled="name !== 'history' && !hasDiff"
+            :data-mode="name" :aria-pressed="mode === name" :disabled="!repoPath"
             @click="selectMode(name)">
             <FxIcon :name="name === 'history' ? 'commit' : name === 'split' ? 'layers' : 'file'" :size="14" />
             <span>{{ t[name] }}</span>

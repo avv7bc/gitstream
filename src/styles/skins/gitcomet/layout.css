@@ -11,8 +11,9 @@
 :root[data-skin="gitcomet"] .gc-sidebar {
   background: var(--bg-secondary);
   max-width: 29%;
+  flex-shrink: 0;
 }
-:root[data-skin="gitcomet"] .gc-inspector { max-width: 40%; }
+:root[data-skin="gitcomet"] .gc-inspector { max-width: 40%; flex-shrink: 0; }
 :root[data-skin="gitcomet"] :is(.gc-split, .gc-details) { max-height: 75%; }
 :root[data-skin="gitcomet"] .resize-handle-v { width: 1px; }
 :root[data-skin="gitcomet"] .resize-handle-h { height: 1px; }
@@ -47,6 +48,18 @@
   background: var(--accent);
   mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5'%3E%3Ccircle cx='4' cy='12' r='2'/%3E%3Ccircle cx='12' cy='4' r='2'/%3E%3Cpath d='M4 10V2M4 10c0-4 8 0 8-4'/%3E%3C/svg%3E") center/contain no-repeat;
 }
+:root[data-skin="gitcomet"] .toolbar-source-switch { order: -2; flex: none; }
+:root[data-skin="gitcomet"] .toolbar .gc-sources {
+  background: var(--bg-surface);
+  border-color: var(--gc-line);
+  color: var(--text-primary);
+}
+:root[data-skin="gitcomet"] .toolbar .gc-sources[aria-expanded="true"] {
+  background: var(--gc-tint);
+  border-color: var(--accent);
+}
+:root[data-skin="gitcomet"] .toolbar .gc-sources > svg { color: var(--accent); }
+:root[data-skin="gitcomet"] .gc-source-list:focus-visible { outline: 1px solid var(--accent); outline-offset: -1px; }
 :root[data-skin="gitcomet"] .toolbar .git-menus { order: -1; }
 :root[data-skin="gitcomet"] .toolbar .toolbar-btn-action {
   min-width: 0;
@@ -99,7 +112,7 @@
 }
 :root[data-skin="gitcomet"] .gc-tools > button[aria-pressed="true"] { color: var(--accent); }
 :root[data-skin="gitcomet"] .gc-right-toggle svg { transform: scaleX(-1); }
-:root[data-skin="gitcomet"] .gc-sidebar .gc-switch button:not(.gc-sources) { flex: 1; min-width: 0; }
+:root[data-skin="gitcomet"] .gc-sidebar .gc-switch button { flex: 1; min-width: 0; }
 
 :root[data-skin="gitcomet"] .statusbar {
   border-top: 1px solid var(--gc-line);
@@ -140,5 +153,5 @@
 
 :root[data-skin="gitcomet"] .gc-sidebar { container-type: inline-size; }
 @container (max-width: 202px) {
-  :root[data-skin="gitcomet"] .gc-sidebar .gc-switch button:not(.gc-sources) svg { display: none; }
+  :root[data-skin="gitcomet"] .gc-sidebar .gc-switch button svg { display: none; }
 }

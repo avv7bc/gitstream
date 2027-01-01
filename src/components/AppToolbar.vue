@@ -6,11 +6,13 @@ import ToolbarRefreshIcon from "./ToolbarRefreshIcon.vue";
 import { useFiles } from "@/composables/useFiles";
 import { useSqlSources } from "@/composables/useSqlSources";
 import { useMail } from "@/composables/useMail";
+import { useSkin } from "@/composables/useSkin";
 import { useRepo } from "@/composables/useRepo";
 import { useBranches } from "@/composables/useBranches";
 import { logError } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
 const { i18n } = useI18n();
+const { layout } = useSkin();
 
 defineEmits<{
   commit: [];
@@ -150,6 +152,7 @@ onUnmounted(() => document.removeEventListener("keydown", onMenuKey));
         <span class="toolbar-brand-branch">{{ repoInfo.current_branch }}</span>
       </span>
     </div>
+    <div v-if="layout === 'gitcomet'" class="toolbar-source-switch" />
     <div class="toolbar-group git-menus">
       <div class="menu-button-wrapper">
         <button class="toolbar-btn" :disabled="sourceWorkspace" :class="{ open: showRepoMenu }" :aria-expanded="showRepoMenu" aria-haspopup="menu" @click="toggleRepoMenu" :title="i18n.toolbar.menu">

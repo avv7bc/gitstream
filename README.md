@@ -168,7 +168,7 @@ Skins change the whole look of the app — palette, fonts, panel shapes and the 
 - **Default** — the classic GitStream interface with all color themes
 - **Graphite** — dense graphite interface: hairline dividers, blue accent, monospaced SHAs and tinted ref chips
 - **Staging** — separate unstaged and staged files with an inline commit form
-- **GitComet** — tabs above the toolbar, a branch and file navigator, color-coded history and inline staging. Select a file to open the diff. The toolbar switches between history, split view and full-height diff. **Ctrl+Shift+B** toggles the right pane. **Ctrl+Enter** in the message field commits the index. **Ctrl+Alt+Enter** opens the full commit dialog. **Ctrl+,** opens settings.
+- **GitComet** — a branch and file navigator, color-coded history and inline staging. Use **Sources** in the toolbar to switch between repositories, mail accounts and databases. The toolbar switches between history, split view and full-height diff. Select a file to reveal its diff. **Ctrl+Shift+B** toggles the right pane. **Ctrl+Enter** in the message field commits the index. **Ctrl+Alt+Enter** opens the full commit dialog. **Ctrl+,** opens settings.
 - **Focus** — minimal chrome: icon rail with a slide-out navigator (**Ctrl+B**), diff as a bottom sheet, command palette (**Ctrl+P**) for actions, branches, commits and files
 
 ### System tray
