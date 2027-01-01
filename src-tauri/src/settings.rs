@@ -1,5 +1,8 @@
+use base64::Engine;
 use std::fs;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
+use tauri_plugin_dialog::DialogExt;
 
 use serde::{Deserialize, Serialize};
 
@@ -93,13 +96,97 @@ fn read_settings_at(path: &Path) -> AppSettings {
     }
 }
 
-/// Запись настроек в конкретный файл (создаёт родительский каталог).
+fn write_atomic(path: &Path, data: &[u8]) -> Result<(), String> {
+    let dir = path.parent().ok_or("Invalid path")?;
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| e.to_string())?;
+    tmp.write_all(data)
+        .and_then(|_| tmp.as_file().sync_all())
+        .map_err(|e| e.to_string())?;
+    tmp.persist(path).map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 fn write_settings_at(path: &Path, settings: &AppSettings) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| e.to_string())?;
+    let data = serde_json::to_vec_pretty(settings).map_err(|e| e.to_string())?;
+    write_atomic(path, &data)
+}
+
+const MAX_ARCHIVE: usize = 16 * 1024 * 1024;
+
+#[derive(Serialize)]
+pub struct Archive {
+    name: String,
+    contents: String,
+}
+
+#[tauri::command]
+pub async fn open_settings_archive(app: tauri::AppHandle) -> Result<Option<Archive>, String> {
+    tokio::task::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("GitStream", &["gitstream"])
+            .blocking_pick_file()
+        else {
+            return Ok(None);
+        };
+        let path = file.into_path().map_err(|e| e.to_string())?;
+        let file = fs::File::open(&path).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        file.take(MAX_ARCHIVE as u64 + 1)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        if bytes.len() > MAX_ARCHIVE || !bytes.starts_with(b"GitStream") {
+            return Err("Invalid archive".into());
+        }
+        Ok(Some(Archive {
+            name: path
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .into_owned(),
+            contents: base64::engine::general_purpose::STANDARD.encode(bytes),
+        }))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn save_settings_archive(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<bool, String> {
+    let tauri::ipc::InvokeBody::Raw(data) = request.body() else {
+        return Err("Invalid archive".into());
+    };
+    if !data.starts_with(b"GitStream\x01") || data.len() > MAX_ARCHIVE {
+        return Err("Invalid archive".into());
     }
-    let json = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    fs::write(path, json).map_err(|e| e.to_string())
+    let bytes = data.clone();
+    tokio::task::spawn_blocking(move || {
+        let Some(file) = app
+            .dialog()
+            .file()
+            .add_filter("GitStream", &["gitstream"])
+            .set_file_name("settings.gitstream")
+            .blocking_save_file()
+        else {
+            return Ok(false);
+        };
+        let mut path = file.into_path().map_err(|e| e.to_string())?;
+        if path.extension().is_none_or(|ext| ext != "gitstream") {
+            path.as_mut_os_string().push(".gitstream");
+            if path.exists() {
+                return Err("File exists".into());
+            }
+        }
+        write_atomic(&path, &bytes)?;
+        Ok(true)
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 fn settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {

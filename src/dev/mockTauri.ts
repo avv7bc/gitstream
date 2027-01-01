@@ -23,7 +23,7 @@ import {
 } from "./fixtures";
 import { filterCommits } from "@/utils/commitFilter";
 import { startScenario } from "./scenario";
-import { handleMail, installMockMail } from "./mockMail";
+import { handleMail, installMockMail, mergeMockAccounts } from "./mockMail";
 
 type Args = Record<string, unknown>;
 
@@ -431,6 +431,11 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     // --- Настройки / окружение ---
     case "update_tray": return null;
     case "hide_to_tray": return false;
+    case "import_settings": {
+      const accounts = mergeMockAccounts(args.accounts as import("@/types/mail").MailAccount[]);
+      sessionStorage.setItem("mockSettingsImport", JSON.stringify({ settings: args.settings, accounts }));
+      return null;
+    }
     case "get_settings": return { ...settings };
     case "set_settings": settings = { ...(args.settings as Args) }; return null;
     case "list_system_fonts": return [...SYSTEM_FONTS];
@@ -712,7 +717,9 @@ function seedStorage(params: URLSearchParams) {
 export function installMockTauri() {
   const w = window as unknown as Record<string, unknown>;
   const params = readParams();
-  seedStorage(params);
+  const imported = sessionStorage.getItem("mockSettingsImport");
+  if (imported) settings = JSON.parse(imported).settings;
+  else seedStorage(params);
   installMockMail(params);
   w.__TAURI_INTERNALS__ = {
     invoke: (cmd: string, args?: Args) => handle(cmd, args ?? {}),

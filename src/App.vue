@@ -16,7 +16,7 @@ import ConflictToast from "./components/toasts/ConflictToast.vue";
 import SyncToast from "./components/toasts/SyncToast.vue";
 import PullToast from "./components/toasts/PullToast.vue";
 import ToastCard from "./components/toasts/ToastCard.vue";
-import { useToasts } from "@/composables/useToast";
+import { showToast, useToasts } from "@/composables/useToast";
 import CommitDialog from "./components/dialogs/CommitDialog.vue";
 import PushDialog from "./components/dialogs/PushDialog.vue";
 import PullDialog from "./components/dialogs/PullDialog.vue";
@@ -50,7 +50,7 @@ import { useLog } from "@/composables/useLog";
 import { useIndexActivity } from "@/composables/useIndexActivity";
 import { useDiff } from "@/composables/useDiff";
 import { useRemote } from "@/composables/useRemote";
-import { useSettings } from "@/composables/useSettings";
+import { settingsReady, useSettings } from "@/composables/useSettings";
 import { usePullNotice, type PullMode, type PullRequest, type PullTarget } from "@/composables/usePull";
 import { useConflicts } from "@/composables/useConflicts";
 import { useAuth } from "./composables/useAuth";
@@ -185,6 +185,7 @@ async function onBranchCheckedOut() {
 
 function persistActiveView() {
   clearTimeout(viewSaveTimer);
+  if (sessionStorage.getItem("settingsImported")) return;
   if (!activeViewPath || activeViewPath !== repoPath.value) return;
   viewport = graphRef.value?.captureViewport() ?? viewport;
   saveView(activeViewPath, {
@@ -752,6 +753,12 @@ async function prepareExit() {
 }
 
 onMounted(async () => {
+  if (sessionStorage.getItem("settingsImported")) {
+    sessionStorage.removeItem("settingsImported");
+    void settingsReady.then(() => showToast({
+      kind: "success", title: i18n.value.transfer.restored, text: i18n.value.transfer.reconnect,
+    }));
+  }
   getCurrentWindow().setTitle(`GitStream v${__APP_VERSION__}`);
   window.addEventListener("keydown", onKeydownCapture, true);
   window.addEventListener("keydown", onKeydown);

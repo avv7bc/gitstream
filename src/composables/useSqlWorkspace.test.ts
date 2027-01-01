@@ -3,7 +3,7 @@ import { effectScope, nextTick } from "vue";
 import { useSqlLog } from "./useSqlLog";
 import { showSqlToast } from "./useToast";
 import { cancelSql, executeSql, disconnectSql } from "./useSqlSources";
-import { forgetSqlWorkspace, resetSqlConnection, sqlWorkspace, monitorSqlConnection, sqlQueryBusy } from "./useSqlWorkspace";
+import { forgetSqlWorkspace, resetSqlConnection, sqlWorkspace, monitorSqlConnection, sqlQueryBusy, sqlImportBlocked, disconnectWorkspaces } from "./useSqlWorkspace";
 
 vi.mock("./useSqlSources", () => ({
   canShareSsh: true, cancelSql: vi.fn(async () => {}), disconnectSql: vi.fn(async () => {}), executeSql: vi.fn(),
@@ -170,4 +170,16 @@ it("reports an initial SSH failure once without scheduling a reconnect", async (
   expect(showSqlToast).toHaveBeenCalledWith(expect.objectContaining({
     kind: "error", text: expect.stringContaining("SSH: connection timed out"),
   }));
+});
+
+
+it("blocks settings import during a transaction and disconnects before reload", async () => {
+  vi.stubGlobal("localStorage", { getItem: () => null, removeItem: vi.fn() });
+  const state = sqlWorkspace("source", "Query");
+  state.tabs[0].transaction = true;
+  expect(sqlImportBlocked()).toBe(true);
+  state.tabs[0].transaction = false;
+  expect(sqlImportBlocked()).toBe(false);
+  await disconnectWorkspaces();
+  expect(disconnectSql).toHaveBeenCalledWith("source");
 });

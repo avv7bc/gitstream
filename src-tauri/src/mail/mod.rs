@@ -63,6 +63,16 @@ async fn remember(e: &Engine, id: &str, password: String) -> bool {
 }
 
 #[tauri::command]
+pub fn import_settings(
+    app: AppHandle,
+    state: State<'_, MailState>,
+    settings: crate::settings::AppSettings,
+    accounts: Vec<Account>,
+) -> Result<(), String> {
+    state.get().map_err(|e| e.message)?.import_accounts(accounts, || crate::settings::set_settings(app, settings))
+}
+
+#[tauri::command]
 pub async fn mail_accounts(state: State<'_, MailState>) -> Res<Vec<AccountView>> {
     state.get()?.views()
 }

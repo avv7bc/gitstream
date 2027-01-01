@@ -6,6 +6,7 @@ import { isVariantMode, useSkin } from "@/composables/useSkin";
 import { SKINS } from "@/skins/registry";
 import { backgroundFetchIntervals, useSettings } from "@/composables/useSettings";
 import { useMail } from "@/composables/useMail";
+import SettingsTransfer from "./SettingsTransfer.vue";
 import UpdatePanel from "../UpdatePanel.vue";
 import MailPreferences from "@/components/mail/MailPreferences.vue";
 import { useI18n } from "@/composables/useI18n";
@@ -65,6 +66,7 @@ const categories = computed(() => [
   { id: "network", label: i18n.value.settings.catNetwork },
   { id: "mail", label: i18n.value.mail.title },
   { id: "updates", label: i18n.value.update.title },
+  { id: "transfer", label: i18n.value.transfer.title },
 ]);
 
 interface SettingItem {
@@ -154,6 +156,13 @@ const settingItems = computed((): SettingItem[] => [
     label: "GitStream",
     description: "",
     keywords: [i18n.value.update.title, i18n.value.update.check, i18n.value.update.changelog].join(" "),
+  },
+  {
+    id: "transfer",
+    category: "transfer",
+    label: i18n.value.transfer.file,
+    description: i18n.value.transfer.scope,
+    keywords: Object.values(i18n.value.transfer).join(" "),
   },
   ...mailItems.value,
 ]);
@@ -259,6 +268,7 @@ watch(locale, () => scheduleSave());
               <span class="vs-setting-label">{{ s.label }}</span>
             </div>
             <div v-if="s.description" class="vs-setting-desc">{{ s.description }}</div>
+            <SettingsTransfer v-if="s.id === 'transfer'" />
             <UpdatePanel v-if="s.id === 'updates'" />
             <MailPreferences v-if="s.category === 'mail'" :section="s.id" />
 

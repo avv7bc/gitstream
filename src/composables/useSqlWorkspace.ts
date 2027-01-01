@@ -50,6 +50,16 @@ const workspaces = shallowReactive(new Map<string, SqlWorkspaceState>());
 export const sqlQueryBusy = computed(() => Array.from(workspaces.values()).some(
   state => state.tabs.some(tab => tab.pending !== null),
 ));
+export function sqlImportBlocked() {
+  return sqlQueryBusy.value || Array.from(workspaces.values()).some(
+    state => state.connectRequest || state.tabs.some(tab => tab.transaction),
+  );
+}
+
+export async function disconnectWorkspaces() {
+  await Promise.allSettled(Array.from(workspaces.keys(), id => disconnectSql(id)));
+}
+
 export const dockKey = (id: string) => "gitstream:sql-dock:" + id;
 
 export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {

@@ -448,3 +448,20 @@ async fn fallback_retries_the_same_uid_range_after_rejection() {
     assert_eq!(server.await.unwrap(), 2);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+#[test]
+fn settings_transfer_preserves_local_accounts_and_rolls_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Engine::open(dir.path(), dir.path()).unwrap();
+    let engine = open();
+    let old = engine.add(account()).unwrap();
+    let mut redirected = old.clone();
+    redirected.imap.host = "other.example".into();
+    assert!(engine.import_accounts(vec![redirected], || panic!()).is_err());
+    let new = Account { id: "0123456789ab".into(), email: "new@example.org".into(), ..account() };
+    assert!(engine.import_accounts(vec![new.clone()], || Err("failed".into())).is_err());
+    assert!(open().account(&new.id).is_err());
+    engine.import_accounts(vec![new.clone()], || Ok(())).unwrap();
+    assert_eq!(open().account(&new.id).unwrap(), new);
+    assert_eq!(engine.account(&old.id).unwrap(), old);
+}

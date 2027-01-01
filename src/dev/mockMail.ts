@@ -77,8 +77,14 @@ function seed() {
 const list = (a: Args) => db.mail.filter((m) => m.account === a.account && m.folder === a.folder && (a.uids as number[]).includes(m.uid));
 const strip = ({ body: _b, attached: _files, ...m }: Stored): MailMessage => m;
 
+export function mergeMockAccounts(incoming: MailAccount[]) {
+  return [...new Map([...db.accounts, ...incoming].map(a => [a.id, a])).values()];
+}
+
 export function installMockMail(params: URLSearchParams) {
   if (params.get("mockMail") !== "empty") seed();
+  const imported = sessionStorage.getItem("mockSettingsImport");
+  if (imported) db.accounts = JSON.parse(imported).accounts;
 }
 
 /** undefined — команда не почтовая. */

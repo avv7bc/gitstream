@@ -88,6 +88,37 @@ impl Engine {
         std::fs::write(&tmp, text).and_then(|_| std::fs::rename(&tmp, &self.accounts_file)).map_err(|e| MailError::new("input", format!("{}: {e}", self.accounts_file.display())))
     }
 
+    pub fn import_accounts(&self, incoming: Vec<Account>, commit: impl FnOnce() -> Result<(), String>) -> Result<(), String> {
+        let mut current = lock(&self.accounts);
+        let mut next = current.clone();
+        let mut ids = HashSet::new();
+        for a in incoming {
+            if a.id.len() != 12 || !a.id.bytes().all(|c| c.is_ascii_hexdigit()) || !ids.insert(a.id.clone()) {
+                return Err("Invalid mail account".into());
+            }
+            if let Some(old) = next.iter_mut().find(|x| x.id == a.id) {
+                // A local keychain entry must never follow an imported server change.
+                if old.imap != a.imap || old.smtp != a.smtp || old.auth != a.auth
+                    || old.login_name() != a.login_name() || !old.email.eq_ignore_ascii_case(&a.email) {
+                    return Err("Mail account conflict".into());
+                }
+                *old = a;
+            } else if next.iter().any(|x| x.email.eq_ignore_ascii_case(&a.email) && x.imap.host == a.imap.host) {
+                return Err("Duplicate mail account".into());
+            } else {
+                next.push(a);
+            }
+        }
+        if *current == next { return commit(); }
+        self.save(&next).map_err(|e| e.message)?;
+        if let Err(err) = commit() {
+            self.save(&current).map_err(|e| e.message)?;
+            return Err(err);
+        }
+        *current = next;
+        Ok(())
+    }
+
     pub fn add(&self, mut a: Account) -> Res<Account> {
         let mut list = lock(&self.accounts);
         if list.iter().any(|x| x.email.eq_ignore_ascii_case(&a.email) && x.imap.host == a.imap.host) {

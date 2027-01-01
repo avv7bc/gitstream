@@ -2,7 +2,7 @@ import { ref, watch } from "vue";
 import { invoke } from "@/composables/useProgress";
 import { useI18n, type Lang } from "@/composables/useI18n";
 
-interface AppSettings {
+export interface AppSettings {
   network_timeout_secs: number;
   background_fetch_minutes: number;
   close_to_tray: boolean;
@@ -44,7 +44,6 @@ const editorFontSize = ref<number>(DEFAULT_ED_FONT_SIZE);
 const filesTreeView = ref<boolean>(false);
 const filesShowAll = ref<boolean>(false);
 
-let loaded = false;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 // Однократная миграция умолчаний до 2.0 («Ubuntu»/«Ubuntu Mono» → шрифт скина).
@@ -103,30 +102,33 @@ function scheduleSave() {
   persistTimer = setTimeout(flushSettings, 400);
 }
 
+export function snapshotSettings(): AppSettings {
+  const { locale } = useI18n();
+  return {
+    network_timeout_secs: networkTimeoutSecs.value,
+    background_fetch_minutes: backgroundFetchMinutes.value,
+    close_to_tray: closeToTray.value,
+    workbench_font_family: workbenchFontFamily.value,
+    workbench_font_size: workbenchFontSize.value,
+    editor_font_family: editorFontFamily.value,
+    editor_font_size: editorFontSize.value,
+    language: locale.value,
+    files_tree_view: filesTreeView.value,
+    files_show_all: filesShowAll.value,
+  };
+}
+
+let saving = Promise.resolve();
 async function flushSettings() {
-  if (!persistTimer) return;
+  if (!persistTimer) return saving;
   clearTimeout(persistTimer);
   persistTimer = null;
-  const { locale } = useI18n();
-  await invoke("set_settings", {
-    settings: {
-      network_timeout_secs: networkTimeoutSecs.value,
-      background_fetch_minutes: backgroundFetchMinutes.value,
-      close_to_tray: closeToTray.value,
-      workbench_font_family: workbenchFontFamily.value,
-      workbench_font_size: workbenchFontSize.value,
-      editor_font_family: editorFontFamily.value,
-      editor_font_size: editorFontSize.value,
-      language: locale.value,
-      files_tree_view: filesTreeView.value,
-      files_show_all: filesShowAll.value,
-    },
-  }).catch(() => {});
+  const settings = snapshotSettings();
+  saving = saving.then(() => invoke<void>("set_settings", { settings })).catch(() => {});
+  return saving;
 }
 
 async function loadSettings() {
-  if (loaded) return;
-  loaded = true;
   const { setLocale } = useI18n();
   try {
     const s = await invoke<AppSettings>("get_settings");
@@ -177,7 +179,7 @@ watch(filesShowAll, () => scheduleSave());
 watch(backgroundFetchMinutes, () => scheduleSave());
 watch(closeToTray, scheduleSave);
 
-void loadSettings();
+export const settingsReady = loadSettings();
 
 export function useSettings() {
   return {
