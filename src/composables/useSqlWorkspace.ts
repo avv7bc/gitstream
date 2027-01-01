@@ -1,4 +1,5 @@
 import { computed, reactive, shallowReactive, watch } from "vue";
+import type { ResultColumns } from "@/utils/sqlRows";
 import type { SqlNode } from "@/utils/sourceTree";
 import { restoreDock, type Dock } from "@/utils/sqlDock";
 import { useI18n } from "./useI18n";
@@ -19,7 +20,9 @@ export interface SqlTab {
   keepGoing?: boolean;
   executed?: string;
   errorOffset?: number;
-  results?: { sql: string; result: SqlRows | null }[];
+  results?: { sql: string; result: SqlRows | null; elapsed?: number }[];
+  elapsed?: number;
+  resultColumns?: ResultColumns;
   pending: string | null;
 }
 
@@ -101,6 +104,7 @@ export function resetSqlConnection(id: string) {
     tab.pending = null;
     tab.result = null;
     tab.preview = tab.page = tab.session = tab.results = tab.executed = undefined;
+    tab.elapsed = undefined;
     tab.transaction = tab.manual = false;
   }
 }

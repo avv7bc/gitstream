@@ -571,13 +571,15 @@ async function run(sql: string, tab = activeTab.value, mode: "single" | "editor"
           await send("BEGIN");
           tab.transaction = true;
         }
+        const stepStarted = performance.now();
         const result = await send(step.sql);
         if (mode === "batch" && result.affected !== 1) throw new Error(i18n.value.studio.changed);
         if (persistent) tab.transaction = transactionState(!!tab.transaction,step.command);
         if (/^(CREATE|ALTER|DROP|RENAME|COMMENT|TRUNCATE|REFRESH|REINDEX|GRANT|REVOKE|COMMIT|END)\b/.test(step.command)) refresh = true;
         tab.result = result;
         tab.executed = step.sql;
-        tab.results.push({sql:step.sql,result});
+        tab.elapsed = Math.round(performance.now() - stepStarted);
+        tab.results.push({sql:step.sql,result,elapsed:tab.elapsed});
         bytes += result.rows.reduce((n,row) => n + row.reduce((sum,c) => sum + (c?.length ?? 0)+8,0),0);
         if (bytes > 32000000 || tab.results.length > 100) {
           tab.results.splice(0,tab.results.length-1);
@@ -653,13 +655,11 @@ function cancel(tab: SqlTab) {
   tab.result = null;
 }
 
-async function exportCsv(rows: SqlRows["rows"], marker: string) {
-  const result = activeTab.value.result;
-  if (!result?.columns.length) return;
+async function exportCsv(rows: SqlRows["rows"], marker: string, columns: string[]) {
   try {
     const path = await save({ defaultPath: "query.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
     if (!path) return;
-    const contents = sqlCsv(result.columns.map(column => column.name), rows, marker);
+    const contents = sqlCsv(columns, rows, marker);
     await invoke("sql_write_csv", { path, contents });
     log.record({ kind: "success", title: i18n.value.sql.exported, summary: i18n.value.sql.rows.replace("{n}", String(rows.length)) });
   } catch (error) {
@@ -786,12 +786,13 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
           <div v-if="(activeTab.results?.length ?? 0)>1 && !activeTab.pending" class="sql-strip result-sets">
             <button v-for="(set,i) in activeTab.results" :key="i" class="toolbar-btn" :disabled="!set.result"
               :aria-pressed="set.result === activeTab.result" :title="set.sql.slice(0,200)"
-              @click="activeTab.result=set.result; activeTab.executed=set.sql">{{ i+1 }} · {{ set.sql.slice(0,24) }}</button>
+              @click="activeTab.result=set.result; activeTab.executed=set.sql; activeTab.elapsed=set.elapsed">{{ i+1 }} · {{ set.sql.slice(0,24) }}</button>
           </div>
           <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
           <SqlGridEditor v-else-if="activeTab.draft" :draft="activeTab.draft" :disabled="!available"
             @reset="activeTab.draft=undefined" @apply="applyGrid" />
-          <SqlResultTable v-else-if="activeTab.result" v-model:show-value="showValue" @grid="startGrid" :result="activeTab.result" :data="editableData" @export="exportCsv" :key="activeTab.id"
+          <SqlResultTable v-else-if="activeTab.result" v-model:show-value="showValue" v-model:column-view="activeTab.resultColumns" @grid="startGrid" :result="activeTab.result" :data="editableData" @export="exportCsv" :key="activeTab.id"
+            :elapsed="activeTab.elapsed" :source="activeTab.preview ? activeTab.preview.schema + '.' + activeTab.preview.name : undefined"
             :server="activeTab.preview && activeTab.sql === previewSql(activeTab.preview,activeTab.page) ? activeTab.page : undefined"
             :stream="!activeTab.transaction && /^\s*(select|with|values)\b/i.test(activeTab.executed ?? '')"
             :related="!!activeTab.preview && activeTab.preview.kind==='table' && engine!=='clickhouse'"

@@ -1,6 +1,14 @@
 import type { SqlRows } from "@/composables/useSqlSources";
 
 type Rows = SqlRows["rows"];
+export interface ResultColumns {
+  signature: string;
+  hidden: number[];
+  pinned?: number;
+}
+
+export type CellFilter = { index: number; value: string | null; exclude: boolean };
+
 type Sort = { index: number; descending: boolean };
 const natural = new Intl.Collator(undefined, { numeric: true });
 
@@ -27,9 +35,12 @@ function columnComparator(rows: Rows, index: number) {
   };
 }
 
-export function visibleSqlRows(rows: Rows, filter: string, sort: Sort | null): Rows {
+export function visibleSqlRows(rows: Rows, filter: string, sort: Sort | null, cells: CellFilter[] = []): Rows {
   const match = filter.trim().toLocaleLowerCase();
-  const filtered = match ? rows.filter(row => row.some(cell => cell?.toLocaleLowerCase().includes(match))) : rows;
+  const filtered = match || cells.length ? rows.filter(row =>
+    (!match || row.some(cell => cell?.toLocaleLowerCase().includes(match)))
+    && cells.every(({ index, value, exclude }) => (row[index] === value) !== exclude)
+  ) : rows;
   if (!sort) return filtered;
   const { index, descending } = sort;
   const compare = columnComparator(filtered, index);

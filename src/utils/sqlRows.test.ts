@@ -29,3 +29,12 @@ it("sorts scientific notation, negative values and NULL consistently", () => {
   expect(visibleSqlRows(rows, "", { index: 0, descending: true }).flat())
     .toEqual(["2.0", "0.02", "1e-5", "-0.1", "-2E+2", null]);
 });
+
+it("combines text and exact cell filters before sorting, distinguishing NULL and an empty value", () => {
+  const rows = [["alpha-2", null], ["alpha-1", null], ["alpha-3", ""], ["beta", null]];
+  const sort = { index: 0, descending: false };
+  expect(visibleSqlRows(rows, "alpha", sort, [{ index: 1, value: null, exclude: false }]))
+    .toEqual([rows[1], rows[0]]);
+  expect(visibleSqlRows(rows, "alpha", sort, [{ index: 1, value: null, exclude: true }]))
+    .toEqual([rows[2]]);
+});
