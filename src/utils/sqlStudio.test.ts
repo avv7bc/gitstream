@@ -40,3 +40,21 @@ it("uses the right database grammar for sqlite indexes, schema changes and routi
   expect(design("postgres","drop",data,{...table, kind:"procedure", detail:"a integer"}))
     .toBe('DROP PROCEDURE "My""Schema"."order"(a integer);');
 });
+
+it("offers dialect-specific table copies and schema transfers", () => {
+  const d = draft("postgres","archive");
+  d.name = "backup";
+  expect(design("postgres","clone",d,table)).toBe('CREATE TABLE "archive"."backup" (LIKE "My""Schema"."order" INCLUDING ALL);');
+  expect(design("sqlite","copyRows",{ ...d, schema:"main" },{...table,schema:"main"}))
+    .toBe('CREATE TABLE "main"."backup" AS SELECT * FROM "main"."order";');
+  expect(design("postgres","move",d,table)).toBe('ALTER TABLE "My""Schema"."order" SET SCHEMA "archive";');
+  expect(actions("sqlite",table)).not.toContain("clone");
+});
+
+it("quotes roles for GRANT and preserves the selected overload on changes", () => {
+  const d = draft("postgres","public");
+  d.owner = 'data"team';
+  expect(design("postgres","grant",d,table)).toBe('GRANT SELECT ON TABLE "My""Schema"."order" TO "data""team";');
+  expect(design("postgres","owner",d,{...table, kind:"function", detail:"arg integer"}))
+    .toBe('ALTER FUNCTION "My""Schema"."order"(arg integer) OWNER TO "data""team";');
+});

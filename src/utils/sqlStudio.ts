@@ -45,20 +45,20 @@ export function sections(engine: SqlEngine, o: SqlObject): SqlSection[] {
 export type Action = "database" | "schema" | "table" | "view" | "sequence" | "function" | "procedure"
   | "rename" | "drop" | "addColumn" | "renameColumn" | "dropColumn" | "modifyType" | "setDefault"
   | "nullable" | "index" | "constraint" | "foreignKey" | "dropConstraint" | "comment" | "owner"
-  | "grant" | "revoke" | "select" | "refresh" | "call" | "truncate" | "enum" | "analyze" | "trigger" | "reindex";
+  | "move" | "clone" | "copyRows" | "materialized" | "grant" | "revoke" | "select" | "refresh" | "call" | "truncate" | "enum" | "analyze" | "trigger" | "reindex";
 
 export function creations(engine: SqlEngine): Action[] {
-  if (engine === "postgres") return ["table", "schema", "view", "function", "procedure", "sequence", "enum", "database"];
+  if (engine === "postgres") return ["table", "schema", "view", "materialized", "function", "procedure", "sequence", "enum", "database"];
   return engine === "clickhouse" ? ["table", "schema", "view", "function"] : ["table", "view"];
 }
 
 export function actions(engine: SqlEngine, o: SqlObject): Action[] {
   const list: Action[] = [];
-  if (isRelation(o)) list.push("select");
+  if (isRelation(o)) list.push("select", "copyRows");
   if (o.kind === "table") {
     list.push("addColumn", "renameColumn");
     if (engine !== "sqlite") list.push("modifyType");
-    if (engine === "postgres") list.push("setDefault", "nullable", "constraint", "foreignKey", "dropConstraint");
+    if (engine === "postgres") list.push("clone", "setDefault", "nullable", "constraint", "foreignKey", "dropConstraint");
     list.push("index");
     if (engine !== "clickhouse") list.push("trigger", "analyze", "reindex");
     if (engine !== "sqlite") list.push("truncate");
@@ -67,6 +67,7 @@ export function actions(engine: SqlEngine, o: SqlObject): Action[] {
   if (engine === "postgres") {
     if (isRoutine(o)) list.push("call");
     if (isRelation(o)) list.push("grant", "revoke");
+    if (isRelation(o) || isRoutine(o) || o.kind === "type") list.push("move");
     if (o.kind === "materialized") list.push("refresh");
     if (o.kind !== "trigger") list.push("rename", "comment");
     if (!["index", "trigger"].includes(o.kind)) list.push("owner");
@@ -106,7 +107,8 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
   const valid = (value: string) => value.trim() && !value.includes("\0") && (!pg || new TextEncoder().encode(value).length <= 63);
   const fragment = (value: string) => !/;|--|\/\*|\0/.test(value);
   if (!object && (!valid(d.name) || (!["database","schema"].includes(action) && !valid(d.schema)))) return "";
-  if (["rename", "renameColumn", "index", "constraint", "foreignKey", "dropConstraint", "trigger"].includes(action) && !valid(d.name)) return "";
+  if (["move", "clone", "copyRows"].includes(action) && !valid(d.schema)) return "";
+  if (["clone", "copyRows", "rename", "renameColumn", "index", "constraint", "foreignKey", "dropConstraint", "trigger"].includes(action) && !valid(d.name)) return "";
   if (["renameColumn", "nullable", "modifyType", "setDefault", "dropColumn", "foreignKey"].includes(action) && !d.column) return "";
   const fields = action === "addColumn" ? d.fields.slice(0, 1) : d.fields;
   const column = (f: Draft["fields"][number]) =>
@@ -131,7 +133,8 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
       const values = expression.split("\n").filter(Boolean).map(v => valueSql(engine, v));
       return values.length ? `CREATE TYPE ${target} AS ENUM (${values.join(", ")});` : "";
     }
-    case "view": return expression ? `CREATE VIEW ${target} AS\n${expression.replace(/;$/, "")};` : "";
+    case "materialized":
+    case "view": return expression ? `CREATE ${action === "materialized" ? "MATERIALIZED " : ""}VIEW ${target} AS\n${expression.replace(/;$/, "")};` : "";
     case "function":
     case "procedure": {
       if (!expression || !fragment(d.args)) return "";
@@ -149,6 +152,9 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
     : pg && isRoutine(object) ? `${obj}(${object.detail ?? ""})`
     : pg && object.kind === "trigger" ? `${q(object.name)} ON ${q(object.schema)}.${q(object.detail ?? "")}` : obj;
   switch (action) {
+    case "clone": return `CREATE TABLE ${target} (LIKE ${obj} INCLUDING ALL);`;
+    case "copyRows": return `CREATE TABLE ${target}${ch ? " ENGINE = MergeTree ORDER BY tuple()" : ""} AS SELECT * FROM ${obj};`;
+    case "move": return `ALTER ${type} ${identity} SET SCHEMA ${q(d.schema)};`;
     case "rename": return ch ? `RENAME TABLE ${obj} TO ${q(object.schema)}.${name};` : `ALTER ${type} ${identity} RENAME TO ${name};`;
     case "drop": return `DROP ${type} ${identity};`;
     case "truncate": return `TRUNCATE TABLE ${obj};`;

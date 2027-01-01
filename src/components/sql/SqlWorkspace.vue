@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, markRaw, nextTick, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useSqlLog } from "@/composables/useSqlLog";
@@ -15,11 +15,11 @@ import SqlDataEditor from "./SqlDataEditor.vue";
 import SqlCompare from "./SqlCompare.vue";
 import SqlRelations from "./SqlRelations.vue";
 import SqlExplorer from "./SqlExplorer.vue";
-import SqlDesigner from "./SqlDesigner.vue";
 import SqlEditor from "./SqlEditor.vue";
 import SqlResultTable from "./SqlResultTable.vue";
 import SqlLog from "./SqlLog.vue";
 
+const SqlDesigner = defineAsyncComponent(() => import("./SqlDesigner.vue"));
 const props = defineProps<{ node: SqlNode }>();
 const { i18n } = useI18n();
 const { sqlSettings } = useSqlSources();
@@ -29,6 +29,8 @@ const { failed, restored, retrying, connectionError } = monitorSqlConnection(vie
 const activeTab = computed(() => view.tabs.find(tab => tab.id === view.current) ?? view.tabs[0]);
 const editor = ref<InstanceType<typeof SqlEditor>>();
 const queryTabs = ref<HTMLElement>();
+const available = computed(() => view.connected && !view.connectRequest);
+const selectedKey = computed(() => view.selected && objectKey(view.selected));
 const designer = ref<{ object?: SqlObject; schema: string }>();
 const dataEditor = ref<{ action: DataAction; original?: Row }>();
 const engine = props.node.profile.engine;
@@ -70,8 +72,6 @@ function reportError(error: unknown) {
   log.notify({ kind: "error", title: i18n.value.sql.error, text: String(error) });
 }
 const disconnecting = ref(false);
-const available = computed(() => view.connected && !view.connectRequest);
-const selectedKey = computed(() => view.selected && objectKey(view.selected));
 const completion = computed(() => {
   const objects: Record<string, string[]> = Object.create(null);
   for (const item of view.objects) {
@@ -294,6 +294,7 @@ async function submitData(sql: string, execute: boolean) {
   if (view.current === tab.id && previewTab.preview && view.tabs.includes(previewTab) &&
     previewTab.sql === previewSql(previewTab.preview) && !previewTab.pending) {
     view.current = previewTab.id;
+    if (tab.sql === sql) closeTab(tab);
     await run(previewTab.sql,previewTab);
   }
 }
@@ -309,11 +310,11 @@ async function run(sql: string, tab = activeTab.value) {
     const result = await executeSql(props.node.profile, { kind: "query", sql }, request);
     if (tab.pending === request) {
       tab.result = markRaw(result);
-      log.queryResult(result, performance.now() - started);
+      const elapsed = performance.now() - started;
       if (/^\s*(?:create|alter|drop|rename|comment|truncate|refresh|reindex|grant|revoke)\b/i.test(sql)) {
         log.notify({ kind: "success", title: i18n.value.sql.complete, text: tab.name });
-        await connect();
-      }
+        void connect();
+      } else log.queryResult(result, elapsed);
     }
   } catch (error) {
     if (tab.pending === request) {

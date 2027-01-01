@@ -998,6 +998,7 @@ export const en: Translations = {
     keys: "J/K to move, R to reply, E to archive, Ctrl+A to select all, Del to delete",
   },
   studio: {
+    objectType: "Object type",
     role: "Role",
     compare: "Compare columns",
     sets: "Distinct row differences",
@@ -1066,6 +1067,10 @@ export const en: Translations = {
       dictionary: "Dictionaries",
     },
     action: {
+      move: "Move to schema",
+      copyRows: "Create table from data",
+      clone: "Copy structure",
+      materialized: "Materialized view",
       grant: "Grant privileges",
       revoke: "Revoke privileges",
       database: "Database",

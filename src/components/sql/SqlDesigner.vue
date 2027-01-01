@@ -22,7 +22,11 @@ const names = computed(() => props.columns?.rows.flatMap(row => row[0] ?? []) ??
 const sql = computed(() => design(engine, action.value, form.value, props.object));
 const title = computed(() => props.object ? props.object.schema + " · " + label(props.object) : t.value.create);
 const schemaLabel = computed(() => ch ? t.value.action.database : t.value.action.schema);
-const showName = computed(() => !props.object || ["rename","renameColumn","constraint","foreignKey","dropConstraint","index","trigger"].includes(action.value));
+const showName = computed(() => !props.object || ["clone","copyRows","rename","renameColumn","constraint","foreignKey","dropConstraint","index","trigger"].includes(action.value));
+const gridColumns = computed(() => {
+  const count = 1 + Number(!ch) + Number(action.value === "table");
+  return `repeat(3,minmax(110px,1fr)) repeat(${count},max-content)`;
+});
 const confirm = computed(() => {
   if (!destructive(action.value)) return;
   return action.value === "dropColumn" ? form.value.column : action.value === "dropConstraint" ? form.value.name : props.object?.name;
@@ -30,9 +34,14 @@ const confirm = computed(() => {
 const types = pg ? ["integer","bigint","serial","bigserial","text","varchar(255)","boolean","date","timestamp","timestamptz","numeric(12,2)","uuid","jsonb","bytea"]
   : ch ? ["String","UInt64","Int32","Float64","Date","DateTime","UUID","Nullable(String)"] : ["INTEGER","TEXT","REAL","BLOB","NUMERIC"];
 watch(action, value => {
-  const d = draft(engine, form.value.schema);
+  const d = draft(engine, props.object ? props.schema : form.value.schema);
+  if (value === "move") d.schema = "";
+  if (value === "copyRows" || value === "clone") {
+    d.schema = props.schema;
+    d.name = props.object?.name + "_copy";
+  }
   if (value === "rename") d.name = props.object?.name ?? "";
-  if (value === "function" || value === "view") d.expression = ch && value === "function" ? "x + 1" : "SELECT 1";
+  if (["function","view","materialized"].includes(value)) d.expression = ch && value === "function" ? "x + 1" : "SELECT 1";
   if (ch && value === "function") d.args = "x";
   if (value === "procedure") { d.language = "plpgsql"; d.expression = "BEGIN\n  NULL;\nEND;"; }
   if (["renameColumn","dropColumn","modifyType","setDefault","nullable","foreignKey"].includes(value)) d.column = names.value[0] ?? "";
@@ -51,12 +60,12 @@ watch(() => [action.value, form.value.column], ([,value]) => {
   <SqlChange :title="title" :sql="sql" :confirm="confirm" :disabled="disabled"
     @close="emit('close')" @submit="(s,run) => emit('submit',s,run)">
     <div class="fields">
-      <label>{{ object ? t.actions : t.create }}
+      <label>{{ object ? t.actions : t.objectType }}
         <select v-model="action" class="form-select studio-action">
           <option v-for="a in choices" :key="a" :value="a">{{ a === "schema" ? schemaLabel : t.action[a] }}</option>
         </select>
       </label>
-      <label v-if="!object && engine !== 'sqlite' && !['schema','database'].includes(action) && !(ch && action === 'function')">
+      <label v-if="(!object || ['move','copyRows','clone'].includes(action)) && engine !== 'sqlite' && !['schema','database'].includes(action) && !(ch && action === 'function')">
         {{ schemaLabel }}<input v-model="form.schema" class="form-input" list="studio-schemas" />
       </label>
       <datalist id="studio-schemas"><option v-for="s in schemas" :key="s" :value="s" /></datalist>
@@ -82,7 +91,7 @@ watch(() => [action.value, form.value.column], ([,value]) => {
       <label v-if="action === 'index' && !ch" class="check"><input v-model="form.unique" type="checkbox" /> {{ t.unique }}</label>
     </div>
     <template v-if="action === 'table' || action === 'addColumn'">
-      <div class="column-grid" :style="{ gridTemplateColumns: 'repeat(3,minmax(110px,1fr)) repeat(' + (1 + Number(!ch) + Number(action === 'table')) + ',max-content)' }">
+      <div class="column-grid" :style="{ gridTemplateColumns: gridColumns }">
         <span>{{ t.identifier }}</span><span>{{ t.fieldType }}</span><span>{{ t.defaultValue }}</span>
         <span v-if="!ch">NOT NULL</span><span v-if="action === 'table'">{{ ch ? t.orderKey : 'PK' }}</span><span />
         <template v-for="(field, index) in form.fields" :key="index">
@@ -120,7 +129,7 @@ watch(() => [action.value, form.value.column], ([,value]) => {
       <select v-model="form.timing" aria-label="BEFORE / AFTER" class="form-select"><option>BEFORE</option><option>AFTER</option></select>
       <select v-model="form.event" aria-label="INSERT / UPDATE / DELETE" class="form-select"><option>INSERT</option><option>UPDATE</option><option>DELETE</option></select>
     </div>
-    <label v-if="['view','function','procedure','enum','comment','trigger'].includes(action)">
+    <label v-if="['view','materialized','function','procedure','enum','comment','trigger'].includes(action)">
       {{ action === 'enum' ? t.values : action === 'comment' ? t.action.comment : action === 'trigger' && pg ? "EXECUTE FUNCTION" : t.body }}
       <textarea v-model="form.expression" class="form-input" spellcheck="false" />
     </label>
@@ -132,7 +141,7 @@ watch(() => [action.value, form.value.column], ([,value]) => {
 </template>
 
 <style scoped>
-.column-grid { display: grid;  align-items: center; gap: 7px; overflow-x: auto; }
+.column-grid { display: grid; align-items: center; gap: 7px; overflow-x: auto; }
 .column-grid > span:first-child, .field-name { grid-column: 1; }
 .column-grid > span { color: var(--text-secondary); font-size: var(--font-size-xs); }
 .column-grid > input[type=checkbox] { justify-self: center; }
