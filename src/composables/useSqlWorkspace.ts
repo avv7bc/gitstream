@@ -23,7 +23,7 @@ export interface SqlTab {
   pending: string | null;
 }
 
-export interface SavedSql {
+export interface SqlHistoryEntry {
   name: string;
   sql: string;
 }
@@ -43,15 +43,13 @@ export interface SqlWorkspaceState {
   connected: boolean;
   reconnectAttempt: number;
   statusError: string;
-  saved: SavedSql[];
-  history: SavedSql[];
+  history: SqlHistoryEntry[];
 }
 
 const workspaces = shallowReactive(new Map<string, SqlWorkspaceState>());
 export const sqlQueryBusy = computed(() => Array.from(workspaces.values()).some(
   state => state.tabs.some(tab => tab.pending !== null),
 ));
-const key = (id: string) => "gitstream:sql-queries:" + id;
 export const dockKey = (id: string) => "gitstream:sql-dock:" + id;
 
 export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {
@@ -61,11 +59,6 @@ export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {
 export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   const prior = workspaces.get(id);
   if (prior) return prior;
-  let saved: SavedSql[] = [];
-  try {
-    const stored: unknown = JSON.parse(localStorage.getItem(key(id)) ?? "[]");
-    if (Array.isArray(stored)) saved = stored.filter(entry => typeof entry?.name === "string" && typeof entry?.sql === "string");
-  } catch { /* an old or invalid local value can be replaced */ }
   const tab = makeSqlTab(title);
   let layout: string | null = null;
   try { layout = localStorage.getItem(dockKey(id)); } catch { /* Session only. */ }
@@ -73,7 +66,7 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
     tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null, section: "columns", details: null,
     dock: restoreDock(layout, tab.id),
     connectRequest: null, columnRequest: null, connected: false, reconnectAttempt: 0,
-    statusError: "", saved, history: [],
+    statusError: "", history: [],
   });
   workspaces.set(id, state);
   return state;
@@ -199,14 +192,10 @@ export function monitorSqlConnection(state: SqlWorkspaceState, source: () => Sql
   return { failed, restored, retrying, connectionError };
 }
 
-export function writeSavedSql(id: string, entries: SavedSql[]) {
-  localStorage.setItem(key(id), JSON.stringify(entries));
-}
-
 export function forgetSqlWorkspace(id: string) {
   resetSqlConnection(id);
   workspaces.delete(id);
   forgetSqlLog(id);
-  localStorage.removeItem(key(id));
+  localStorage.removeItem("gitstream:sql-queries:" + id);
   localStorage.removeItem(dockKey(id));
 }

@@ -1,4 +1,4 @@
-export const tools = ["objects", "rows", "structure", "log", "saved", "history"] as const;
+export const tools = ["objects", "rows", "structure", "log", "history"] as const;
 export type Tool = typeof tools[number];
 export type Edge = "left" | "right" | "top" | "bottom" | "center";
 export type Area = "main" | "side";
@@ -144,10 +144,10 @@ export function restoreDock(raw: string | null, query: string): Dock {
     const seen = new Set<string>();
     const data = JSON.parse(raw);
     function decode(node: any, depth = 0): Node {
-      if (depth > tools.length) throw Error();
+      if (depth > tools.length + 1) throw Error();
       if (Array.isArray(node.tabs)) {
         const tabs = node.tabs.map((id: string) => {
-          if ((!isTool(id) && id !== "editor") || seen.has(id)) throw Error();
+          if ((!isTool(id) && id !== "editor" && id !== "saved") || seen.has(id)) throw Error();
           seen.add(id);
           return id === "editor" ? query : id;
         });
@@ -159,7 +159,11 @@ export function restoreDock(raw: string | null, query: string): Dock {
     }
     const dock: Dock = { main: data.main === null ? null : decode(data.main),
       side: data.side === null ? null : decode(data.side), closed: [] };
+    // Older layouts may still contain the retired saved queries panel.
+    const saved = locate(dock, "saved");
+    if (saved) remove(dock, saved, "saved");
     for (const id of data.closed) {
+      if (id === "saved") continue;
       if (!isTool(id) || seen.has(id)) throw Error();
       seen.add(id);
       dock.closed.push({ id, area: id === "objects" ? "side" : "main", group: "", index: 0 });

@@ -17,12 +17,10 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   profile: [sql:string]; script: [sql: string, tab: SqlTab]; jump: [term: string]; file: [write: boolean,tab: SqlTab];
-  run: [sql: string, tab: SqlTab]; cancel: [tab: SqlTab]; save: [name: string, tab: SqlTab]; explain: [query: string] }>();
+  run: [sql: string, tab: SqlTab]; cancel: [tab: SqlTab]; explain: [query: string] }>();
 const { i18n } = useI18n();
 const editor = ref<InstanceType<typeof SqlEditor>>();
-const saving = ref(false);
 const point = ref("sp1");
-const name = ref("");
 const line=ref(1);
 const editing=ref<{sql:string;script:boolean; values:Parameter[]}>();
 const completion=computed(()=>{
@@ -70,11 +68,6 @@ function applyParameters() {
     else emit("run",bound,props.tab);
   } catch(error) {showSqlToast({kind:"error",title:i18n.value.sql.error,text:String(error)});}
 }
-function save() {
-  if (!name.value.trim() || !props.tab.sql.trim()) return;
-  emit("save", name.value.trim(), props.tab);
-  saving.value = false;
-}
 </script>
 
 <template>
@@ -100,7 +93,6 @@ function save() {
       <input v-model.number="line" type="number" min="1" class="sql-field line-no" :aria-label="i18n.second.line" @keydown.enter="editor?.navigateLine(line || 1)"/>
       <button class="toolbar-btn" @click="editor?.navigateLine(line || 1)">{{i18n.second.goLine}}</button>
       <slot />
-      <button class="toolbar-btn" :disabled="!tab.sql.trim()" @click="name = tab.name; saving = true">{{ i18n.sql.saveQuery }}</button>
     </div>
     <div v-if="sessions" class="sql-strip transactions">
       <label><input type="checkbox" :checked="!tab.manual" :disabled="!!tab.transaction || !!tab.pending" @change="tab.manual = !tab.manual" /> Auto-commit</label>
@@ -113,11 +105,6 @@ function save() {
           :disabled="!available || !!tab.pending || !/^[a-zA-Z_]\w*$/.test(point)" @click="emit('run',cmd+' '+point,tab)">{{ cmd }}</button>
       </template>
     </div>
-    <form v-if="saving" class="sql-strip sql-name-form" @submit.prevent="save" @keydown.esc="saving = false">
-      <input v-model="name" class="sql-field" :placeholder="i18n.sql.queryName" :aria-label="i18n.sql.queryName" required />
-      <button type="submit" class="btn btn-primary">{{ i18n.mail.save }}</button>
-      <button type="button" class="btn btn-secondary" @click="saving = false">{{ i18n.dialog.confirm.cancel }}</button>
-    </form>
     <SqlEditor ref="editor" v-model="tab.sql" :engine="engine" :title="i18n.sql.editor" :schema="completion" @run="query" />
     <SqlToolDialog v-if="editing" :title="i18n.second.parameters" @close="editing=undefined">
       <div class="sql-tool-fields">
@@ -136,5 +123,4 @@ function save() {
 .sql-editor-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; flex: 1; overflow: auto; }
 .sql-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 4px 8px; border-bottom: 1px solid var(--border-subtle); background: var(--bg-secondary); }
 .transactions input.sql-field { width: 7em; }
-.sql-name-form input { flex: 1 1 10em; min-width: 0; }
 </style>

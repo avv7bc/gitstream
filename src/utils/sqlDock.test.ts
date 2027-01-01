@@ -71,11 +71,11 @@ it("restores sizes and tab positions without persisting tab identities", () => {
   const dock = initialDock(["draft"]);
   if (!dock.main || !("axis" in dock.main)) throw Error("missing initial split");
   dock.main.ratio = .62;
-  dockPanel(dock, "saved", locate(dock, "rows")!.id, "center", 1);
+  dockPanel(dock, "history", locate(dock, "rows")!.id, "center", 1);
   dockPanel(dock, "structure", locate(dock, "objects")!.id, "center");
   const restored = restoreDock(saveDock(dock, "draft"), "fresh");
   expect(restored.main).toMatchObject({ axis: "y", ratio: .62 });
-  expect(groups(restored.main).map(g => g.tabs)).toEqual([["fresh"], ["rows", "saved", "log"]]);
+  expect(groups(restored.main).map(g => g.tabs)).toEqual([["fresh"], ["rows", "history", "log"]]);
   expect(restored.side).toMatchObject({ tabs: ["objects", "structure"], active: "structure" });
 });
 
@@ -85,4 +85,19 @@ it("leaves a sole tab and an invalid target untouched", () => {
   dockPanel(dock, "q", locate(dock, "q")!.id, "left");
   dockPanel(dock, "rows", "missing", "center");
   expect(JSON.stringify(dock)).toBe(before);
+});
+
+it("removes the old saved queries panel without resetting the other tabs", () => {
+  const layout = {
+    main: { tabs: ["editor", "history"], active: "history" },
+    side: { tabs: ["objects", "saved"], active: "saved" },
+    closed: ["log"],
+  };
+  const dock = restoreDock(JSON.stringify(layout), "new");
+  expect(dock.main).toMatchObject({ tabs: ["new", "history"], active: "history" });
+  expect(dock.side).toMatchObject({ tabs: ["objects"], active: "objects" });
+  expect(dock.closed.map(item => item.id)).toEqual(["log"]);
+
+  const closed = restoreDock(JSON.stringify({ ...layout, side: null, closed: ["saved", "log"] }), "new");
+  expect(closed.closed.map(item => item.id)).toEqual(["log"]);
 });
