@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // Иконки раздела почты: контур 1.5 на сетке 24, цвет — currentColor.
 const PATHS = {
+  copy: '<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V3H3v12h2"/>',
   target: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="2"/>',
   collapse: '<path d="m6 5 6 5 6-5M6 19l6-5 6 5"/>',
   schema: '<rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="9" width="7" height="5" rx="1"/><rect x="14" y="17" width="7" height="5" rx="1"/><path d="M6 9v10h8m-8-7h8"/>',

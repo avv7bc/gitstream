@@ -1097,6 +1097,14 @@ const _ru = {
     dataConflict: "Запись изменилась во время синхронизации",
   },
   sqlConsole: {
+    data: "Данные",
+    tableStructure: "Структура",
+    ddl: "DDL",
+    openEditor: "Открыть запрос в редакторе",
+    schemaDefault: "По умолчанию",
+    schemaTransaction: "Завершите транзакцию перед сменой схемы",
+    tablePreview: "Просмотр таблицы",
+
     searchTree: "Поиск по дереву",
     findSource: "Показать активный источник",
     collapse: "Свернуть дерево",

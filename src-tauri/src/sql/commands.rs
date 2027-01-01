@@ -175,8 +175,16 @@ pub async fn sql_execute(
     background: Option<bool>,
 ) -> Result<Rows> {
     profile.validate()?;
+    let namespace = match operation {
+        Operation::Query { .. } | Operation::Read { .. } | Operation::Session { .. } | Operation::Export { .. } => profile.namespace.clone(),
+        _ => None,
+    };
+    if namespace.as_ref().is_some_and(|name| name.is_empty() || name.len() > 1024 || name.contains('\0')) {
+        return Err("Invalid SQL namespace".into());
+    }
     let profile = Profile {
         master: state.ssh_master(&profile)?,
+        namespace,
         ..profile
     };
     let guard = state.register(request_id)?;

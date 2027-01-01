@@ -1088,6 +1088,14 @@ export const en: Translations = {
     dataConflict: "A row changed during synchronization",
   },
   sqlConsole: {
+    data: "Data",
+    tableStructure: "Structure",
+    ddl: "DDL",
+    openEditor: "Open query in editor",
+    schemaDefault: "Default",
+    schemaTransaction: "End the transaction before changing schemas",
+    tablePreview: "Table preview",
+
     searchTree: "Search sources and objects",
     findSource: "Reveal active source",
     collapse: "Collapse tree",

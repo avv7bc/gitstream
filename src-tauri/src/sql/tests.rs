@@ -14,6 +14,7 @@ fn sqlite_profile(path: &std::path::Path) -> Profile {
         saved_password: false,
         ssh: None,
         master: None,
+        namespace: None,
     }
 }
 

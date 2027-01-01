@@ -148,10 +148,22 @@ pub(super) async fn connect(
         _ = cancel.cancelled() => return Err(CANCELLED.into()),
         connected = connect => connected?
     };
-    Ok(Session {
+    let session = Session {
         client,
         _driver: transport::AbortOnDrop(driver.abort_handle()),
-    })
+    };
+    if let Some(schema) = &profile.namespace {
+        // search_path parses a list, so a bound parameter still needs identifier quoting.
+        let search_path = format!("\"{}\"", schema.replace('"', "\"\""));
+        let arguments: &[&(dyn tokio_postgres::types::ToSql + Sync)] = &[&search_path];
+        tokio::select! {
+            _ = cancel.cancelled() => return Err(CANCELLED.into()),
+            result = session.client.query_one(
+                "SELECT pg_catalog.set_config('search_path', $1, false)", arguments,
+            ) => { result.map_err(postgres_error)?; }
+        }
+    }
+    Ok(session)
 }
 pub async fn run(
     params: ConnectionParams<'_>,

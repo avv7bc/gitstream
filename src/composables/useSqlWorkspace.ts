@@ -12,6 +12,8 @@ export interface SqlTab {
   sql: string;
   result: SqlRows | null;
   preview?: SqlObject;
+  tableSection?: "data" | "structure" | "ddl";
+  namespace?: string;
   draft?: import("@/utils/sqlData").GridDraft;
   page?: import("@/utils/sqlPage").Page;
   session?: string;
@@ -37,6 +39,7 @@ export interface SqlWorkspaceState {
   current: string;
   objects: SqlObject[];
   moreObjects: boolean;
+  navigatorSchema?: string;
   selected: SqlObject | null;
   columns: SqlRows | null;
   section: SqlSection;
@@ -69,8 +72,8 @@ export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {
   return { id: crypto.randomUUID(), name, sql, result: null, pending: null };
 }
 
-export function isSqlConnected(id: string) {
-  return workspaces.get(id)?.connected ?? false;
+export function findSqlWorkspace(id: string) {
+  return workspaces.get(id);
 }
 
 export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
@@ -100,6 +103,7 @@ export function resetSqlConnection(id: string) {
   state.reconnectAttempt = 0;
   state.objects = [];
   state.moreObjects = false;
+  state.navigatorSchema = undefined;
   state.selected = null;
   state.columns = null;
   state.details = null;
@@ -108,6 +112,7 @@ export function resetSqlConnection(id: string) {
     tab.pending = null;
     tab.result = null;
     tab.preview = tab.page = tab.session = tab.results = tab.executed = undefined;
+    tab.namespace = tab.tableSection = undefined;
     tab.elapsed = undefined;
     tab.transaction = tab.manual = false;
   }

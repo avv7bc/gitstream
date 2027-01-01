@@ -1,5 +1,6 @@
 import { invoke } from "@tauri-apps/api/core";
 import { ref, shallowRef } from "vue";
+import type { TableMenuAction } from "@/utils/sqlStudio";
 import type { SqlNode, SqlProfile } from "@/utils/sourceTree";
 
 export type SqlSection = "columns" | "source" | "indexes" | "keys" | "triggers" | "properties" | "access" | "relations";
@@ -35,8 +36,13 @@ export const canShareSsh = !globalThis.navigator?.userAgent.includes("Windows");
 export const sqlEngineNames = { postgres: "PostgreSQL", clickhouse: "ClickHouse", sqlite: "SQLite" };
 
 const activeSql = shallowRef<SqlNode | null>(null);
-const sqlTreeTarget = shallowRef<HTMLElement | null>(null);
-const sqlTreeExpanded = ref(true);
+export type SqlNavigationAction =
+  | { kind: "pick" | "preview" | "edit"; object: SqlObject }
+  | { kind: "table"; action: TableMenuAction; object: SqlObject }
+  | { kind: "create"; schema?: string };
+
+const sqlNavigation = shallowRef<{ source: string; action: SqlNavigationAction }>();
+const sqlTreeExpanded = ref(new Set<string>());
 const sqlTreeFilter = ref("");
 const sqlTreeSearch = ref(0);
 const sqlSettings = shallowRef<{ node?: SqlNode; folder?: string } | null>(null);
@@ -45,14 +51,14 @@ const sqlModalBusy = ref(false);
 const passwords = new Map<string, string>();
 
 export function useSqlSources() {
-  return { activeSql, sqlSettings, sqlRemoving, sqlModalBusy, sqlTreeTarget, sqlTreeExpanded, sqlTreeFilter, sqlTreeSearch };
+  return { activeSql, sqlSettings, sqlRemoving, sqlModalBusy, sqlNavigation, sqlTreeExpanded, sqlTreeFilter, sqlTreeSearch };
 }
 
 export function executeSql(
   profile: SqlProfile, operation: SqlOperation, requestId: string,
-  { password, background }: { password?: string; background?: boolean } = {},
+  { password, background, namespace }: { password?: string; background?: boolean; namespace?: string } = {},
 ) {
-  return invoke<SqlRows>("sql_execute", { profile, operation, requestId, background, password: password ?? passwords.get(profile.id) });
+  return invoke<SqlRows>("sql_execute", { profile: { ...profile, namespace }, operation, requestId, background, password: password ?? passwords.get(profile.id) });
 }
 
 export function probeSsh(ssh: NonNullable<SqlProfile["ssh"]>, requestId: string) {

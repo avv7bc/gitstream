@@ -78,6 +78,7 @@ pub struct Profile {
     ssh: Option<Ssh>,
     #[serde(skip)]
     master: Option<Arc<commands::SshMaster>>,
+    namespace: Option<String>,
 }
 
 #[derive(Clone)]
@@ -270,6 +271,11 @@ impl Profile {
     }
 
     fn database(&self) -> &str {
+        if self.engine == Engine::Clickhouse {
+            if let Some(namespace) = &self.namespace {
+                return namespace;
+            }
+        }
         self.database.as_deref().unwrap_or_default()
     }
 

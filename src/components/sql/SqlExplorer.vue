@@ -3,6 +3,7 @@ import { computed, nextTick, onUnmounted, ref, watch } from "vue";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { useI18n } from "@/composables/useI18n";
 import { cancelSql, executeSql, type SqlObject } from "@/composables/useSqlSources";
+import { matchesSqlObject } from "@/composables/sqlCatalog";
 import { useSqlLog } from "@/composables/useSqlLog";
 import type { SqlProfile } from "@/utils/sourceTree";
 import { isRelation, kinds, label, objectKey, type ObjectKind, type TableMenuAction } from "@/utils/sqlStudio";
@@ -14,7 +15,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   pick: [object: SqlObject]; preview: [object: SqlObject]; refresh: [more: boolean];
-  create: [schema?: string]; edit: [object: SqlObject];
+  create: [schema?: string]; connect: []; edit: [object: SqlObject];
   tableAction: [action: TableMenuAction, table: SqlObject];
 }>();
 const { i18n } = useI18n();
@@ -62,7 +63,7 @@ const groups = computed(() => {
   const result = new Map<string, { schema?: SqlObject; count: number; items: Map<ObjectKind, SqlObject[]> }>();
   for (const o of props.objects) {
     if (props.schema && o.schema !== props.schema) continue;
-    if (match && !(o.schema + "." + label(o) + " " + o.kind).toLocaleLowerCase().includes(match)) continue;
+    if (match && !matchesSqlObject(o, match)) continue;
     if (!result.has(o.schema)) result.set(o.schema, { count: 0, items: new Map() });
     const group = result.get(o.schema)!;
     if (o.kind === "schema") group.schema = o;
@@ -121,8 +122,9 @@ function menuKey(event: KeyboardEvent) {
     <div class="schema-tools">
       <button v-if="!profile.readOnly" class="toolbar-btn studio-create" :disabled="!available"
         :title="i18n.studio.create" :aria-label="i18n.studio.create" @click="emit('create', schema)"><MailIcon name="plus" /></button>
-      <button class="toolbar-btn sql-refresh" :disabled="loading"
+      <button v-if="available || loading" class="toolbar-btn sql-refresh" :disabled="loading"
         :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="emit('refresh', false)"><MailIcon name="fetch" /></button>
+      <button v-else class="toolbar-btn sql-connect-tree" @click="emit('connect')">{{ i18n.sql.connect }}</button>
     </div>
     <div class="sections sql-object-list">
       <details v-for="([schema, group], i) in groups" :key="schema" class="section" :open="!!filter || !!props.schema || i === 0">

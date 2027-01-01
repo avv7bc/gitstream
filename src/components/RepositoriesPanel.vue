@@ -2,6 +2,9 @@
 import { ref, computed, watch, onMounted, nextTick } from "vue";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
+import type { SqlNavigationAction } from "@/composables/useSqlSources";
+import SqlSourceNavigator from "./sql/SqlSourceNavigator.vue";
+import { matchesSqlObject } from "@/composables/sqlCatalog";
 import SqlEngineIcon from "./sql/SqlEngineIcon.vue";
 import MailIcon from "./mail/MailIcon.vue";
 import MailCount from "./mail/MailCount.vue";
@@ -13,7 +16,7 @@ import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
 import { loadSources, reconcileMail, removeLinkedWorktreeSources, type RepoNode, type FolderNode, type SqlNode, type TreeNode } from "@/utils/sourceTree";
 import { removeSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
-import { forgetSqlWorkspace, isSqlConnected, resetSqlConnection } from "@/composables/useSqlWorkspace";
+import { forgetSqlWorkspace, findSqlWorkspace, resetSqlConnection } from "@/composables/useSqlWorkspace";
 import { useSqlLog } from "@/composables/useSqlLog";
 import SqlSettingsDialog from "./sql/SqlSettingsDialog.vue";
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
@@ -27,7 +30,7 @@ import RenameNodeDialog from "@/components/dialogs/RenameNodeDialog.vue";
 
 const { i18n } = useI18n();
 const { networkTimeoutSecs } = useSettings();
-const { activeSql, sqlSettings, sqlRemoving, sqlModalBusy, sqlTreeTarget, sqlTreeExpanded, sqlTreeFilter, sqlTreeSearch } = useSqlSources();
+const { activeSql, sqlSettings, sqlRemoving, sqlModalBusy, sqlNavigation, sqlTreeExpanded, sqlTreeFilter, sqlTreeSearch } = useSqlSources();
 
 defineProps<{
   backgroundFetchErrors: Set<string>;
@@ -166,6 +169,10 @@ const sqlNodes = computed(() => {
   return sources;
 });
 
+function matchingCatalog(node: SqlNode, query: string) {
+  return !!query && !!findSqlWorkspace(node.id)?.objects.some(object => matchesSqlObject(object, query));
+}
+
 const visibleRows = computed<TreeRow[]>(() => {
   const out: TreeRow[] = [];
   const query = sqlTreeFilter.value.trim().toLocaleLowerCase();
@@ -176,7 +183,9 @@ const visibleRows = computed<TreeRow[]>(() => {
         || (node.type === "sql" && sqlEngineNames[node.profile.engine].toLowerCase().includes(query));
       const index = out.length;
       if (node.type === "folder" && (node.expanded || query)) walk(node.children, depth + 1, match);
-      if (match || out.length > index || node.id === activeSql.value?.id) out.splice(index, 0, { node, depth });
+      if (match || out.length > index || (node.type === "sql" && (
+        node.id === activeSql.value?.id || sqlTreeExpanded.value.has(node.id) || matchingCatalog(node, query)
+      ))) out.splice(index, 0, { node, depth });
     }
   }
 
@@ -195,26 +204,24 @@ function expandPath(id: string, nodes = tree.value): boolean {
 
 function activateSql(node: SqlNode) {
   expandPath(node.id);
-  if (activeSql.value?.id !== node.id) sqlTreeFilter.value = "";
-  sqlTreeExpanded.value = true;
+  sqlTreeExpanded.value.add(node.id);
+  if (sqlNavigation.value && sqlNavigation.value.source !== node.id) sqlNavigation.value = undefined;
   selectSql(node);
   nextTick(() => treeElement.value?.querySelector(".sql-source.active")?.scrollIntoView({ block: "nearest" }));
 }
 
-function setSqlTreeTarget(element: unknown, id: string) {
-  if (element instanceof HTMLElement) {
-    if (activeSql.value?.id === id) sqlTreeTarget.value = element;
-  } else if (sqlTreeTarget.value?.dataset.source === id) sqlTreeTarget.value = null;
+function toggleSqlTree(node: SqlNode) {
+  if (!sqlTreeExpanded.value.delete(node.id)) sqlTreeExpanded.value.add(node.id);
 }
 
-function toggleSqlTree(node: SqlNode) {
-  if (activeSql.value?.id !== node.id) activateSql(node);
-  else sqlTreeExpanded.value = !sqlTreeExpanded.value;
+function navigateSqlObject(node: SqlNode, action: SqlNavigationAction) {
+  activateSql(node);
+  sqlNavigation.value = { source: node.id, action };
 }
 
 function collapseSources() {
   sqlTreeFilter.value = "";
-  sqlTreeExpanded.value = false;
+  sqlTreeExpanded.value.clear();
   function collapse(nodes: TreeNode[]) {
     for (const node of nodes) if (node.type === "folder") {
       node.expanded = false;
@@ -401,6 +408,7 @@ async function confirmRemoveSql() {
   try {
     await removeSqlPassword(node.profile);
     forgetSqlWorkspace(node.id);
+    sqlTreeExpanded.value.delete(node.id);
     removeNode(tree.value, node.id);
     if (activeSql.value?.id === node.id) activeSql.value = null;
     if (selectedId.value === node.id) selectedId.value = "";
@@ -769,7 +777,7 @@ defineExpose({
         </svg>
       </button>
     </div>
-    <form v-if="sqlNodes.length" class="source-search" @submit.prevent="activeSql && sqlTreeSearch++">
+    <form v-if="sqlNodes.length" class="source-search" @submit.prevent="sqlTreeSearch++">
       <MailIcon name="search" />
       <input v-model="sqlTreeFilter" type="search" :placeholder="i18n.sqlConsole.searchTree"
         :aria-label="i18n.sqlConsole.searchTree" @keydown.esc.stop="sqlTreeFilter = ''" />
@@ -883,7 +891,7 @@ defineExpose({
             @click="activateSql(node)" @contextmenu.stop="onContextMenu($event, node)">
             <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
             <button type="button" class="sql-disclosure" :aria-label="i18n.sqlConsole.expand + ' · ' + node.name"
-              :aria-expanded="activeSql?.id === node.id && sqlTreeExpanded" @click.stop="toggleSqlTree(node)">
+              :aria-expanded="sqlTreeExpanded.has(node.id)" @click.stop="toggleSqlTree(node)">
               <MailIcon name="right" :size="12" />
             </button>
             <button type="button" class="sql-source-select" :aria-current="activeSql?.id === node.id" :title="node.name"
@@ -891,11 +899,15 @@ defineExpose({
               <SqlEngineIcon :engine="node.profile.engine" />
               <span class="node-name">{{ node.name }}</span>
               <span class="sql-source-kind">{{ sqlEngineNames[node.profile.engine] }}</span>
-              <span v-if="isSqlConnected(node.id)" class="sql-source-connected" :title="i18n.sql.connected" :aria-label="i18n.sql.connected" />
+              <span v-if="findSqlWorkspace(node.id)?.connected" class="sql-source-connected" :title="i18n.sql.connected" :aria-label="i18n.sql.connected" />
             </button>
           </div>
-          <div v-if="activeSql?.id === node.id" v-show="sqlTreeExpanded" :data-source="node.id" :ref="element => setSqlTreeTarget(element, node.id)"
-            class="sql-source-objects" :style="{ '--schema-indent': (depth + 1) * INDENT_STEP + 'px' }" @contextmenu.stop />
+          <div v-if="sqlTreeExpanded.has(node.id) || matchingCatalog(node, sqlTreeFilter.trim().toLocaleLowerCase())"
+            :data-source="node.id" class="sql-source-objects" :style="{ '--schema-indent': (depth + 1) * INDENT_STEP + 'px' }" @contextmenu.stop>
+            <SqlSourceNavigator :key="node.id" :node="node" :active="activeSql?.id === node.id"
+              :opened="sqlTreeExpanded.has(node.id)"
+              @navigate="navigateSqlObject(node, $event)" />
+          </div>
         </template>
 
         <div v-else class="tree-node mail-source source-node"

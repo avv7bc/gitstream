@@ -33,7 +33,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   profile: [sql:string]; script: [sql: string, tab: SqlTab]; jump: [term: string]; file: [write: boolean,tab: SqlTab];
   run: [sql: string, tab: SqlTab]; cancel: [tab: SqlTab]; explain: [query: string];
-  history: [item: SqlHistoryEntry]; source: [source: SqlNode]; namespace: [schema: string];
+  history: [item: SqlHistoryEntry]; source: [source: SqlNode]; namespace: [schema: string, tab: SqlTab];
   connect: []; disconnect: []; settings: []; navigator: [] }>();
 const { i18n } = useI18n();
 const consoleLabels = computed(() => i18n.value.sqlConsole);
@@ -204,7 +204,7 @@ function applyParameters() {
         <span aria-hidden="true">/</span>
         <button class="toolbar-btn namespace-button" :title="consoleLabels.schema" :aria-label="consoleLabels.schema"
           :aria-expanded="menu?.kind === 'schema'" @click="openMenu('schema', $event)">
-          <span>{{ selectedSchema || consoleLabels.allSchemas }}</span><MailIcon name="down" :size="11" />
+          <span>{{ activeSchema || consoleLabels.schemaDefault }}</span><MailIcon name="down" :size="11" />
         </button>
       </span>
       <button class="toolbar-btn sql-tool-button settings-button" :title="i18n.sql.settings"
@@ -274,9 +274,9 @@ function applyParameters() {
           <button v-else class="ctx-item" @click="closeMenu(true); emit('connect')">{{ i18n.sql.connect }}</button>
         </template>
         <template v-else-if="menu.kind === 'schema'">
-          <button class="ctx-item console-option" :aria-pressed="!activeSchema" @click="closeMenu(true); emit('namespace', '')">{{ consoleLabels.allSchemas }}</button>
+          <button class="ctx-item console-option" :aria-pressed="!activeSchema" @click="closeMenu(true); emit('namespace', '', tab)">{{ consoleLabels.allSchemas }}</button>
           <button v-for="schemaName in schemas" :key="schemaName" class="ctx-item console-option" :aria-pressed="activeSchema === schemaName"
-            @click="closeMenu(true); emit('namespace', schemaName)"><MailIcon name="schema" /><span class="menu-name">{{ schemaName }}</span>
+            @click="closeMenu(true); emit('namespace', schemaName, tab)"><MailIcon name="schema" /><span class="menu-name">{{ schemaName }}</span>
             <MailIcon v-if="activeSchema === schemaName" name="check" />
           </button>
         </template>

@@ -3,19 +3,25 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { dockKey, type SqlWorkspaceState } from "@/composables/useSqlWorkspace";
-import { allGroups, closePanel, dockPanel, initialDock, isTool, locate, moveNavigatorToSources, saveDock, showPanel, tools, type Edge, type Group, type Split } from "@/utils/sqlDock";
+import { allGroups, closePanel, dockPanel, groups, initialDock, isTool, locate, moveNavigatorToSources, saveDock, showPanel, tools, type Edge, type Group, type Split } from "@/utils/sqlDock";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import { position, project } from "./sqlDockGeometry";
 import { useSqlDockDrag } from "./useSqlDockDrag";
 
-const props = defineProps<{ view: SqlWorkspaceState; source: string; canClose?: (id: string) => boolean }>();
+const props = defineProps<{ view: SqlWorkspaceState; source: string; focusEditor?: boolean; canClose?: (id: string) => boolean }>();
 const emit = defineEmits<{ create: [group?: string]; close: [id: string] }>();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.sql);
 const view = props.view;
 const areas = ["main", "side"] as const;
 const maximizedId = ref<string>();
-const maximizedGroup = computed(() => maximizedId.value ? allGroups(view.dock).find(group => group.id === maximizedId.value) : undefined);
+const focusedTableGroup = computed(() => {
+  if (!props.focusEditor) return;
+  const group = locate(view.dock, view.current);
+  if (group && groups(view.dock.main).includes(group)) return group;
+});
+const maximizedGroup = computed(() => focusedTableGroup.value
+  ?? (maximizedId.value ? allGroups(view.dock).find(group => group.id === maximizedId.value) : undefined));
 const layout = computed(() => ({ main: project(view.dock.main), side: project(view.dock.side) }));
 const fullRect = { left: 0, top: 0, width: 100, height: 100 };
 function panelRect(group: Group, rect: typeof fullRect) {
@@ -195,7 +201,7 @@ defineExpose({ openMenu });
           <span class="dock-head-spacer" />
           <button :id="group.active === view.current ? 'sql-tabs-menu' : undefined" class="toolbar-btn"
             :title="t.tabs" :aria-label="t.tabs" @click="openMenu($event)"><MailIcon name="down" /></button>
-          <button v-if="area === 'main'" class="toolbar-btn" :aria-pressed="!!maximizedGroup" :title="maximizedLabel" :aria-label="maximizedLabel"
+          <button v-if="area === 'main' && !focusedTableGroup" class="toolbar-btn" :aria-pressed="!!maximizedGroup" :title="maximizedLabel" :aria-label="maximizedLabel"
             @click="maximize(group)"><MailIcon :name="maximizedGroup ? 'restore' : 'expand'" /></button>
         </template>
         <slot name="actions" :id="group.active" />
