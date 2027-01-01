@@ -98,7 +98,7 @@ localStorage. У каждой раскладки свой ключ (`gitstream-l
 
 ## Раскладки
 
-- `ClassicLayout.vue` — Default, Fjord, Graphite.
+- `ClassicLayout.vue` — Default, Graphite.
 - `FocusLayout.vue` — своя (иконочная рейка, выдвижной навигатор, diff-лист).
 - `StagingLayout.vue` — граф и diff в центре, индекс и коммит в правой панели.
 - `GitCometLayout.vue` — вкладки веток, файлов и источников слева, три режима истории и diff в центре. При выборе рабочей копии слот `files` доступен слева, а `staging` справа. При выборе коммита `files` переходит под `details`. Метод `revealInspector()` раскрывает правую панель перед фокусом на сообщении коммита.

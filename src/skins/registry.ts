@@ -11,7 +11,6 @@
 //   `:root[data-skin="<id>"]`, поэтому скины не влияют друг на друга и на Default;
 // - раскладка выбирается по полю `layout` (компоненты в `src/layouts/`).
 
-import fjordPreview from "./previews/fjord.webp";
 import graphitePreview from "./previews/graphite.webp";
 import focusPreview from "./previews/focus.webp";
 import gitcometLightPreview from "./previews/gitcomet-light.webp";
@@ -19,7 +18,7 @@ import gitcometPreview from "./previews/gitcomet.webp";
 import stagingPreview from "./previews/staging.webp";
 import defaultPreview from "./previews/default.webp";
 
-export type SkinId = "default" | "fjord" | "graphite" | "focus" | "staging" | "gitcomet";
+export type SkinId = "default" | "graphite" | "focus" | "staging" | "gitcomet";
 
 /** Раскладка панелей. classic — текущая (граф | детали+файлы, diff снизу). */
 export type SkinLayout = "classic" | "focus" | "staging" | "gitcomet";
@@ -38,7 +37,6 @@ export interface SkinDef {
 
 export const SKINS: readonly SkinDef[] = [
   { id: "default", layout: "classic", defaultVariant: "system", preview: defaultPreview },
-  { id: "fjord", layout: "classic", defaultVariant: "dark", preview: fjordPreview },
   { id: "graphite", layout: "classic", defaultVariant: "dark", preview: graphitePreview },
   { id: "staging", layout: "staging", defaultVariant: "system", preview: stagingPreview },
   {

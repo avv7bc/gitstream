@@ -423,7 +423,6 @@ export const en: Translations = {
     fontFromSkin: "Skin font",
     skins: {
       default: { name: "Default", desc: "The classic GitStream interface with all color themes." },
-      fjord: { name: "Fjord", desc: "Frosted panel islands over a misty fjord, icy teal accent." },
       staging: { name: "Staging", desc: "Separate index and working tree lists with a commit form in the right pane." },
       gitcomet: { name: "GitComet", desc: "Branch navigator, color-coded history, adjustable diff and a commit panel on the right." },
       graphite: { name: "Graphite", desc: "Dense graphite interface: hairline dividers, blue accent, monospaced SHAs and tinted ref chips." },

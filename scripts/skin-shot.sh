@@ -4,7 +4,7 @@
 #   scripts/skin-shot.sh <port> <skin> <variant> <out.png> [preset|act-строка] [WxH]
 #
 #   port     — порт запущенного `npx vite --port <port> --strictPort`
-#   skin     — id скина (default, fjord, …); variant — light | dark | system
+#   skin     — id скина (default, graphite, …); variant — light | dark | system
 #   preset   — имя пресета из src/dev/scenario.ts (home, commit, wt-file, …)
 #              или act-строка ("wait:800|key:ctrl+k"); по умолчанию home
 #   WxH      — размер окна, по умолчанию 1440x900

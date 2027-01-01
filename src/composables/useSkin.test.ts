@@ -60,3 +60,12 @@ it.each(["light", "dark"])("applies saved GitComet %s at startup", async variant
   expect(attributes.get("data-theme")).toBe(variant);
   expect(attributes.get("data-skin-variant")).toBe(variant);
 });
+
+it("falls back to Graphite when the stored skin is no longer available", async () => {
+  stored.set("gitstream-skin", "fjord");
+  stored.set("gitstream-skin-variant:fjord", "light");
+  await import("./useTheme");
+  expect(isSkinId("fjord")).toBe(false);
+  expect(attributes.get("data-skin")).toBe("graphite");
+  expect(attributes.get("data-skin-variant")).toBe("dark");
+});

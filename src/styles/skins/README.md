@@ -7,7 +7,7 @@
 ## Как включается
 
 - Реестр — `src/skins/registry.ts` (id, раскладка, вариант по умолчанию, превью).
-- `useSkin()` ставит на `<html>` `data-skin="<id>"` (`default | fjord | graphite | focus | staging | gitcomet`).
+- `useSkin()` ставит на `<html>` `data-skin="<id>"` (`default | graphite | focus | staging | gitcomet`).
 - `useTheme()` ставит на `<html>` `data-skin-variant="light|dark"` и `data-theme`.
   В Default `data-theme` хранит имя палитры, в остальных скинах — её светлый или тёмный вариант.
 - Выбор хранится в localStorage (`gitstream-skin`, `gitstream-skin-variant:<id>`).
@@ -20,15 +20,14 @@
    глобального селектора: файлы всех скинов подключены одновременно.
 2. Палитра: оба варианта задаются токенами:
    ```css
-   :root[data-skin="fjord"][data-skin-variant="dark"]  { --bg-primary: …; … }
-   :root[data-skin="fjord"][data-skin-variant="light"] { --bg-primary: …; … }
+   :root[data-skin="graphite"][data-skin-variant="dark"]  { --bg-primary: …; … }
+   :root[data-skin="graphite"][data-skin-variant="light"] { --bg-primary: …; … }
    ```
    Специфичность `(0,3,0)` выше, чем у тем `:root[data-theme=…]` `(0,2,0)`.
 3. Шрифты — только локальные, из `@fontsource/*` (уже установлены, все с
    кириллицей), `@import` в начале файла:
    | скин | интерфейс | моно |
    |---|---|---|
-   | fjord | Manrope | JetBrains Mono |
    | graphite | IBM Plex Sans | JetBrains Mono |
    | focus | Geist | Geist Mono |
    | gitcomet | Geist | JetBrains Mono |

@@ -36,18 +36,6 @@
   background: var(--bg-active);
 }
 
-:root[data-skin="fjord"][data-skin-variant="light"] .left-sidebar {
-  --fj-glass: var(--nav-bg);
-  --fj-glass-hi: var(--bg-hover);
-  --fj-glass-hi-2: var(--bg-active);
-  --fj-input: var(--bg-tertiary);
-  --fj-edge: var(--border-subtle);
-  --fj-edge-2: var(--border);
-  --fj-accent-2: var(--bg-active);
-  --fj-accent-3: var(--bg-active);
-  --fj-salmon: var(--orange);
-}
-
 :root[data-skin="graphite"][data-skin-variant="light"] .left-sidebar {
   --gr-panel: var(--nav-bg);
   --gr-raised: var(--bg-tertiary);

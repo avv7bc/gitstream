@@ -1,5 +1,5 @@
 <script setup lang="ts">
-// Классическая раскладка GitStream (скины Default, Fjord):
+// Классическая раскладка GitStream (скины Default, Graphite):
 //   Repositories / Branches | Graph | Details / Files
 //   Diff — во всю ширину снизу.
 // Панели приходят слотами из App.vue (см. src/layouts/README.md), здесь только

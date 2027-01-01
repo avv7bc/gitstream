@@ -157,10 +157,15 @@ Use **+ → Add SQL source** in the Sources tree. PostgreSQL, ClickHouse and SQL
 ### Skins
 Skins change the whole look of the app — palette, fonts, panel shapes and the panel layout. In **Settings → Appearance**, pick a skin and set **Color Theme** to Light, Dark or Follow OS. Default offers additional color themes in the same menu.
 
-![GitStream skins](docs/skins.jpg)
+<p>
+  <img src="src/skins/previews/default.webp" width="19%" alt="Default" />
+  <img src="src/skins/previews/graphite.webp" width="19%" alt="Graphite" />
+  <img src="src/skins/previews/staging.webp" width="19%" alt="Staging" />
+  <img src="src/skins/previews/gitcomet.webp" width="19%" alt="GitComet" />
+  <img src="src/skins/previews/focus.webp" width="19%" alt="Focus" />
+</p>
 
 - **Default** — the classic GitStream interface with all color themes
-- **Fjord** — frosted panel islands over a misty fjord, icy teal accent
 - **Graphite** — dense graphite interface: hairline dividers, blue accent, monospaced SHAs and tinted ref chips
 - **Staging** — separate unstaged and staged files with an inline commit form
 - **GitComet** — tabs above the toolbar, a branch and file navigator, color-coded history and inline staging. Select a file to open the diff. The toolbar switches between history, split view and full-height diff. **Ctrl+Shift+B** toggles the right pane. **Ctrl+Enter** in the message field commits the index. **Ctrl+Alt+Enter** opens the full commit dialog. **Ctrl+,** opens settings.

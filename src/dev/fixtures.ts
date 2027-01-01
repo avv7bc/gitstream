@@ -43,7 +43,7 @@ interface CommitSpec {
 
 // Порядок — как у `git log --topo-order` (новейшие первыми).
 const GITSTREAM_SPECS: CommitSpec[] = [
-  { id: "s1", p: ["s2"], a: "av", d: "2026-12-15T09:41:38+03:00", r: "HEAD -> main", m: "docs: add five interactive UI skin mockups\n\nStatic HTML mockups for Fjord, Graphite, Riverline, Workbench and Focus skins." },
+  { id: "s1", p: ["s2"], a: "av", d: "2026-12-15T09:41:38+03:00", r: "HEAD -> main", m: "docs: add interactive UI skin mockups\n\nStatic HTML mockups for Graphite, Riverline, Workbench and Focus skins." },
   { id: "s2", p: ["c3"], a: "av", d: "2026-12-14T18:20:11+03:00", m: "feat(skins): skin registry and layout switcher\n\nEach skin declares its layout (classic / workbench / riverline / focus) and light/dark variants." },
   { id: "g1", p: ["g2"], a: "mk", d: "2026-12-13T16:02:45+03:00", r: "origin/feature/v2-graphite", m: "feat(v2): graphite toolbar with split action buttons" },
   { id: "g2", p: ["g3"], a: "mk", d: "2026-12-13T11:40:09+03:00", m: "feat(v2): compact 22px commit rows" },
