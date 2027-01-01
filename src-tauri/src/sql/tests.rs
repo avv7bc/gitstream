@@ -391,3 +391,47 @@ async fn live_clickhouse_reuses_tunnel() {
         &state.ssh_master(&profile).unwrap().unwrap()
     ));
 }
+
+#[tokio::test]
+async fn sqlite_studio_catalog_and_full_source() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("studio.sqlite");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    let value = "строка".repeat(1500);
+    db.execute_batch(&format!(
+        "CREATE TABLE sample(id INTEGER PRIMARY KEY, label TEXT);
+        CREATE VIEW [a'b] AS SELECT '{value}' AS label;
+        CREATE INDEX ix ON sample(label);
+        CREATE TRIGGER tr AFTER INSERT ON sample BEGIN SELECT 1; END;"
+    ))
+    .unwrap();
+    let profile = sqlite_profile(&path);
+    let load = |data| {
+        execute(
+            &profile,
+            None,
+            None,
+            serde_json::from_value(data).unwrap(),
+            CancellationToken::new(),
+        )
+    };
+    let objects = load(serde_json::json!({"kind":"objects"})).await.unwrap();
+    for kind in ["table", "view", "index", "trigger"] {
+        assert!(objects
+            .rows
+            .iter()
+            .any(|row| row[2].as_deref() == Some(kind)));
+    }
+    let source = load(serde_json::json!({"kind":"details", "section":"source", "schema":"main", "table":"a'b", "objectKind":"view"})).await.unwrap();
+    let sql = source
+        .rows
+        .iter()
+        .map(|r| r[0].as_deref().unwrap())
+        .collect::<String>();
+    assert_eq!(
+        sql,
+        format!("CREATE VIEW [a'b] AS SELECT '{value}' AS label")
+    );
+    let indexes = load(serde_json::json!({"kind":"details", "section":"indexes", "schema":"main", "table":"sample", "objectKind":"table"})).await.unwrap();
+    assert_eq!(indexes.rows[0][0].as_deref(), Some("ix"));
+}

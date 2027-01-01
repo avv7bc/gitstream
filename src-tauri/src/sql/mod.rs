@@ -1,3 +1,4 @@
+mod catalog;
 mod clickhouse;
 mod postgres;
 mod sqlite;
@@ -102,6 +103,13 @@ pub enum Operation {
     Columns {
         schema: String,
         table: String,
+    },
+    Details {
+        schema: String,
+        table: String,
+        object_kind: String,
+        object_id: Option<u32>,
+        section: catalog::Section,
     },
     Query {
         sql: String,
@@ -306,38 +314,22 @@ fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
             return Ok((sql, MAX_ROWS, false));
         }
         Operation::Objects { offset, .. } => {
-            let catalog = match engine {
-                Engine::Postgres => "SELECT table_schema AS schema, table_name AS name, table_type AS kind \
-                    FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') \
-                    ORDER BY table_schema, table_name",
-                Engine::Clickhouse => "SELECT database AS schema, name, engine AS kind FROM system.tables \
-                    WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') \
-                    AND is_temporary = 0 ORDER BY database, name",
-                Engine::Sqlite => "SELECT 'main' AS schema, name, type AS kind FROM sqlite_schema \
-                    WHERE type IN ('table', 'view') AND name NOT GLOB 'sqlite_*' ORDER BY name",
+            let catalog = catalog::objects(engine);
+            let catalog = if engine == Engine::Clickhouse {
+                format!("SELECT * FROM ({catalog}) ORDER BY schema, kind, name")
+            } else {
+                catalog.to_owned()
             };
             format!("{catalog} LIMIT {} OFFSET {offset}", MAX_ROWS + 1)
         }
-        Operation::Columns { schema, table } => match engine {
-            Engine::Postgres => format!(
-                "SELECT column_name AS name, data_type AS type, is_nullable AS nullable, \
-                    column_default AS default_value FROM information_schema.columns \
-                    WHERE table_schema = E{} AND table_name = E{} ORDER BY ordinal_position",
-                quoted(&schema.replace('\\', "\\\\")),
-                quoted(&table.replace('\\', "\\\\"))
-            ),
-            Engine::Clickhouse => format!(
-                "SELECT name, type, default_kind, default_expression FROM system.columns \
-                    WHERE database = '{}' AND table = '{}' ORDER BY position",
-                clickhouse::escape_string(&schema),
-                clickhouse::escape_string(&table)
-            ),
-            Engine::Sqlite => format!(
-                "SELECT name, type, NOT [notnull] AS nullable, dflt_value AS default_value, pk \
-                    FROM pragma_table_xinfo({})",
-                quoted(&table)
-            ),
-        },
+        Operation::Columns { schema, table } => catalog::columns(engine, &schema, &table),
+        Operation::Details {
+            schema,
+            table,
+            object_kind,
+            object_id,
+            section,
+        } => catalog::details(engine, section, &schema, &table, &object_kind, object_id)?,
     };
     Ok((sql, MAX_ROWS, true))
 }
