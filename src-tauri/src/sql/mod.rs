@@ -83,12 +83,21 @@ pub struct Askpass {
 }
 
 #[derive(Deserialize)]
-#[serde(tag = "kind", rename_all = "camelCase")]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Operation {
-    Probe,
+    Probe {
+        #[serde(default)]
+        create_if_missing: bool,
+    },
     Objects {
         #[serde(default)]
         offset: usize,
+        #[serde(default)]
+        create_if_missing: bool,
     },
     Columns {
         schema: String,
@@ -282,7 +291,7 @@ fn quoted(value: &str) -> String {
 
 fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
     let sql = match op {
-        Operation::Probe => {
+        Operation::Probe { .. } => {
             let probe = if engine == Engine::Sqlite {
                 "SELECT (SELECT count(*) FROM sqlite_schema) IS NOT NULL"
             } else {
@@ -296,7 +305,7 @@ fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
             }
             return Ok((sql, MAX_ROWS, false));
         }
-        Operation::Objects { offset } => {
+        Operation::Objects { offset, .. } => {
             let catalog = match engine {
                 Engine::Postgres => "SELECT table_schema AS schema, table_name AS name, table_type AS kind \
                     FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') \
@@ -341,6 +350,7 @@ async fn execute(
     cancel: CancellationToken,
 ) -> Result<Rows> {
     profile.validate()?;
+    let sqlite_mode = sqlite::OpenMode::for_operation(profile.read_only, &op);
     let (sql, limit, introspection) = query_for(profile.engine, op)?;
     let read_only = profile.read_only || introspection;
     let operation = async {
@@ -354,7 +364,9 @@ async fn execute(
                     result = clickhouse::run(profile, password, askpass, &sql, limit, read_only) => result
                 }
             }
-            Engine::Sqlite => sqlite::run(profile, askpass, &sql, limit, read_only, &cancel).await,
+            Engine::Sqlite => {
+                sqlite::run(profile, askpass, &sql, limit, sqlite_mode, &cancel).await
+            }
         }
     };
     match tokio::time::timeout(QUERY_TIMEOUT, operation).await {

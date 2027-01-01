@@ -78,10 +78,61 @@ async fn sqlite_preserves_values_and_read_only_mode() {
             .to_string_lossy()
             .into_owned(),
     );
-    assert!(execute(&profile, None, None, Operation::Probe, cancel())
+    let probe = serde_json::from_str(r#"{"kind":"probe"}"#).unwrap();
+    assert!(execute(&profile, None, None, probe, cancel())
         .await
         .is_err());
     assert!(!dir.path().join("absent.sqlite").exists());
+}
+
+#[tokio::test]
+async fn sqlite_creates_a_database_on_explicit_test_or_connection() {
+    let dir = tempfile::tempdir().unwrap();
+    for kind in ["probe", "objects"] {
+        let path = dir.path().join(format!("new #1 {kind}.sqlite"));
+        let mut profile = sqlite_profile(&path);
+        let connect = || {
+            serde_json::from_value(serde_json::json!({
+                "kind": kind, "createIfMissing": true
+            }))
+            .unwrap()
+        };
+        let cancel = CancellationToken::new;
+        assert!(execute(&profile, None, None, connect(), cancel())
+            .await
+            .is_err());
+        assert!(!path.exists());
+
+        profile.read_only = false;
+        execute(&profile, None, None, connect(), cancel())
+            .await
+            .unwrap();
+        assert!(std::fs::read(&path)
+            .unwrap()
+            .starts_with(b"SQLite format 3\0"));
+        execute(
+            &profile,
+            None,
+            None,
+            query("CREATE TABLE sample AS SELECT 42 AS value"),
+            cancel(),
+        )
+        .await
+        .unwrap();
+        execute(&profile, None, None, connect(), cancel())
+            .await
+            .unwrap();
+        let data = execute(
+            &profile,
+            None,
+            None,
+            query("SELECT value FROM sample"),
+            cancel(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(data.rows[0][0].as_deref(), Some("42"));
+    }
 }
 
 #[tokio::test]
@@ -144,13 +195,18 @@ async fn live_connections() {
             Engine::Clickhouse => profile.database(),
             Engine::Sqlite => "main",
         };
-        let enabled = call(Operation::Probe)
-            .await
-            .unwrap_or_else(|error| panic!("{} probe: {error}", profile.id));
+        let enabled = call(Operation::Probe {
+            create_if_missing: false,
+        })
+        .await
+        .unwrap_or_else(|error| panic!("{} probe: {error}", profile.id));
         assert_eq!(enabled.rows[0][0].as_deref(), Some("1"));
-        let objects = call(Operation::Objects { offset: 0 })
-            .await
-            .unwrap_or_else(|error| panic!("{} objects: {error}", profile.id));
+        let objects = call(Operation::Objects {
+            offset: 0,
+            create_if_missing: false,
+        })
+        .await
+        .unwrap_or_else(|error| panic!("{} objects: {error}", profile.id));
         assert!(objects
             .rows
             .iter()

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open, save as saveFile } from "@tauri-apps/plugin-dialog";
 import { forgetSqlLog, useSqlLog } from "@/composables/useSqlLog";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
@@ -27,6 +27,7 @@ const remember = ref(existing?.savedPassword ?? false);
 const path = ref(existing?.path ?? "");
 const secure = ref(existing?.security === "tls");
 const readOnly = ref(existing?.readOnly ?? true);
+const createIfMissing = ref(!readOnly.value && !!existing?.createIfMissing);
 const sshEnabled = ref(!!existing?.ssh);
 const sshHost = ref(existing?.ssh?.host ?? "");
 const sshPort = ref<number | "">(existing?.ssh?.port ?? 22);
@@ -50,6 +51,7 @@ const sshValid = computed(() => !!sshHost.value.trim() && validPort(sshPort.valu
   && !!sshUser.value.trim() && (sshAuth.value !== "key" || !!sshKey.value.trim()));
 
 function setEngine() {
+  createIfMissing.value = false;
   port.value = engine.value === "clickhouse" ? 8123 : 5432;
   secure.value = false;
   database.value = engine.value === "clickhouse" ? "default" : "";
@@ -91,6 +93,7 @@ function profile(forSave: boolean): SqlProfile | null {
     database: isFile.value ? undefined : database.value.trim(),
     user: isFile.value ? undefined : user.value.trim(),
     path: isFile.value ? path.value : undefined,
+    createIfMissing: isFile.value ? createIfMissing.value : undefined,
     security: secure.value && !isFile.value ? "tls" : "off",
     readOnly: readOnly.value,
     savedPassword: !isFile.value && (existing?.savedPassword ?? false),
@@ -100,7 +103,9 @@ function profile(forSave: boolean): SqlProfile | null {
 
 async function browse(target: "file" | "key") {
   try {
-    const value = await open({ multiple: false });
+    const value = target === "file" && createIfMissing.value
+      ? await saveFile({ defaultPath: path.value || "data.sqlite" })
+      : await open({ multiple: false });
     if (typeof value !== "string") return;
     if (target === "file") path.value = value;
     else sshKey.value = value;
@@ -132,7 +137,8 @@ async function testConnection(target: "ssh" | "database") {
     } else {
       const settings = profile(false);
       if (!settings) return;
-      await executeSql(settings, { kind: "probe" }, requestId, { password: password.value || undefined });
+      await executeSql(settings, { kind: "probe", createIfMissing: settings.createIfMissing },
+        requestId, { password: password.value || undefined });
       if (current === generation) log.notify({ kind: "success", title: i18n.value.sql.databaseConnected });
     }
   } catch (error) {
@@ -225,7 +231,12 @@ onUnmounted(() => {
               {{ engine === "clickhouse" ? i18n.sql.https : i18n.sql.tls }}
             </label>
           </template>
-          <label class="checkbox-label"><input v-model="readOnly" type="checkbox" />{{ i18n.sql.readOnly }}</label>
+          <label class="checkbox-label">
+            <input v-model="readOnly" type="checkbox" @change="createIfMissing = false" />{{ i18n.sql.readOnly }}
+          </label>
+          <label v-if="isFile" class="checkbox-label" :class="{ 'sql-disabled': readOnly }">
+            <input v-model="createIfMissing" type="checkbox" :disabled="readOnly" />{{ i18n.sql.createIfMissing }}
+          </label>
         </template>
         <template v-else>
           <label class="checkbox-label"><input v-model="sshEnabled" type="checkbox" />{{ isFile ? i18n.sql.onSshHost : i18n.sql.tunnel }}</label>
@@ -278,6 +289,7 @@ onUnmounted(() => {
 .sql-dot { display: inline-block; margin-left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--green); vertical-align: middle; }
 .sql-settings-fields { display: grid; align-content: start; gap: 10px; min-height: 0; }
 .sql-settings-fields label { min-width: 0; }
+.sql-settings-fields .sql-disabled { color: var(--text-secondary); cursor: default; }
 .sql-settings-fields label:not(.checkbox-label) { display: grid; align-content: start; }
 .sql-settings-fields :is(.form-input, .form-select) { min-width: 0; font-size: var(--font-size-sm); padding-block: 0; }
 .sql-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

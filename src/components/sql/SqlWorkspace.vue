@@ -92,7 +92,10 @@ async function connect(append = false) {
     const objects = append ? view.objects.slice() : [];
     let more = false;
     do {
-      const response = await executeSql(props.node.profile, { kind: "objects", offset: objects.length }, request);
+      const response = await executeSql(props.node.profile, {
+        kind: "objects", offset: objects.length,
+        createIfMissing: !refreshing && props.node.profile.createIfMissing,
+      }, request);
       if (view.connectRequest !== request) return;
       const previous = objects.length;
       for (const [schema, name, kind] of response.rows) {

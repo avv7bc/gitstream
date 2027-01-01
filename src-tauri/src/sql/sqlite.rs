@@ -1,5 +1,5 @@
 use super::{
-    read_bounded, text, transport, Askpass, Column, Profile, Result, Rows, CANCELLED,
+    read_bounded, text, transport, Askpass, Column, Operation, Profile, Result, Rows, CANCELLED,
     MAX_RESPONSE_BYTES,
 };
 use rusqlite::hooks::{AuthAction, Authorization};
@@ -10,12 +10,41 @@ use std::time::Duration;
 use tokio::io::AsyncWriteExt;
 use tokio_util::sync::CancellationToken;
 
+#[derive(Clone, Copy, Serialize)]
+pub(super) enum OpenMode {
+    #[serde(rename = "ro")]
+    ReadOnly,
+    #[serde(rename = "rw")]
+    ReadWrite,
+    #[serde(rename = "rwc")]
+    Create,
+}
+
+impl OpenMode {
+    pub(super) fn for_operation(read_only: bool, op: &Operation) -> Self {
+        if read_only {
+            return Self::ReadOnly;
+        }
+        match op {
+            Operation::Probe {
+                create_if_missing: true,
+            }
+            | Operation::Objects {
+                offset: 0,
+                create_if_missing: true,
+            } => Self::Create,
+            Operation::Query { .. } => Self::ReadWrite,
+            _ => Self::ReadOnly,
+        }
+    }
+}
+
 #[derive(Serialize)]
 struct Request<'a> {
     path: &'a str,
     sql: &'a str,
     limit: usize,
-    read_only: bool,
+    mode: OpenMode,
 }
 
 pub fn run(
@@ -23,7 +52,7 @@ pub fn run(
     askpass: Option<&Askpass>,
     sql: &str,
     limit: usize,
-    read_only: bool,
+    mode: OpenMode,
     cancel: &CancellationToken,
 ) -> impl std::future::Future<Output = Result<Rows>> + Send + 'static {
     let path = profile.path().to_owned();
@@ -41,7 +70,7 @@ pub fn run(
             path: &path,
             sql: &sql,
             limit,
-            read_only,
+            mode,
         });
         (command, payload)
     });
@@ -52,31 +81,38 @@ pub fn run(
                 result = remote(command, payload.map_err(text)?) => result
             };
         }
-        tokio::task::spawn_blocking(move || local(&path, &sql, limit, read_only, cancel))
+        tokio::task::spawn_blocking(move || local(&path, &sql, limit, mode, cancel))
             .await
             .map_err(text)?
     }
 }
 
-fn connect_file(path: &str, read_only: bool) -> rusqlite::Result<Connection> {
-    let flags = if read_only {
-        OpenFlags::SQLITE_OPEN_READ_ONLY
-    } else {
-        OpenFlags::SQLITE_OPEN_READ_WRITE
+fn connect_file(path: &str, mode: OpenMode) -> rusqlite::Result<Connection> {
+    let flags = match mode {
+        OpenMode::ReadOnly => OpenFlags::SQLITE_OPEN_READ_ONLY,
+        OpenMode::ReadWrite => OpenFlags::SQLITE_OPEN_READ_WRITE,
+        OpenMode::Create => OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_CREATE,
     };
-    Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)
+    let connection = Connection::open_with_flags(path, flags | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    connection.busy_timeout(Duration::from_secs(3))?;
+    // SQLite leaves a new file empty until the first write transaction.
+    if matches!(mode, OpenMode::Create)
+        && connection.query_row("PRAGMA page_count", [], |row| row.get::<_, i64>(0))? == 0
+    {
+        connection.execute_batch("BEGIN IMMEDIATE; COMMIT;")?;
+    }
+    Ok(connection)
 }
 
 fn local(
     path: &str,
     sql: &str,
     limit: usize,
-    read_only: bool,
+    mode: OpenMode,
     cancel: CancellationToken,
 ) -> Result<Rows> {
     let operation = || -> rusqlite::Result<Rows> {
-        let connection = connect_file(path, read_only)?;
-        connection.busy_timeout(Duration::from_secs(3))?;
+        let connection = connect_file(path, mode)?;
         let token = cancel.clone();
         connection.progress_handler(1_000, Some(move || token.is_cancelled()));
         connection.authorizer(Some(

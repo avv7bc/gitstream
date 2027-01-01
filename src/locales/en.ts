@@ -1027,6 +1027,7 @@ export const en: Translations = {
     https: "Use HTTPS",
     readOnly: "Read-only",
     localFile: "Local SQLite file",
+    createIfMissing: "Create database if missing",
     remoteFile: "SQLite file on SSH host",
     browse: "Browse…",
     tunnel: "Connect through an SSH tunnel",

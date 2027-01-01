@@ -3,8 +3,8 @@ import { ref, shallowRef } from "vue";
 import type { SqlNode, SqlProfile } from "@/utils/sourceTree";
 
 export type SqlOperation =
-  | { kind: "probe" }
-  | { kind: "objects"; offset: number }
+  | { kind: "probe"; createIfMissing?: boolean }
+  | { kind: "objects"; offset: number; createIfMissing?: boolean }
   | { kind: "columns"; schema: string; table: string }
   | { kind: "query"; sql: string };
 

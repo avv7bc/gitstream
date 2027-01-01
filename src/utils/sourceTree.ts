@@ -33,6 +33,7 @@ export interface SqlProfile {
   database?: string;
   user?: string;
   path?: string;
+  createIfMissing?: boolean;
   security: "off" | "tls";
   readOnly: boolean;
   savedPassword: boolean;

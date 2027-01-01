@@ -19,8 +19,7 @@ def cell(value):
 
 def execute(request):
     path = pathlib.Path(request["path"]).expanduser().absolute()
-    read_only = request["read_only"]
-    mode = "ro" if read_only else "rw"
+    mode = request["mode"]
     deadline = time.monotonic() + 45
     writes = False
     next_poll = 0
@@ -42,6 +41,8 @@ def execute(request):
         return int(now > deadline or bool(select.select([sys.stdin], [], [], 0)[0]))
 
     with sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=3, isolation_level=None) as connection:
+        if mode == "rwc" and connection.execute("PRAGMA page_count").fetchone()[0] == 0:
+            connection.executescript("BEGIN IMMEDIATE; COMMIT;")
         connection.set_progress_handler(interrupted, 1000)
         connection.set_authorizer(authorize)
         cursor = connection.execute(request["sql"])

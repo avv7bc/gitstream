@@ -1036,6 +1036,7 @@ const _ru = {
     https: "Использовать HTTPS",
     readOnly: "Только чтение",
     localFile: "Локальный файл SQLite",
+    createIfMissing: "Создать базу, если её нет",
     remoteFile: "Файл SQLite на SSH-сервере",
     browse: "Обзор…",
     tunnel: "Подключаться через SSH-туннель",
