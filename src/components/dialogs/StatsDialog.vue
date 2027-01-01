@@ -748,7 +748,11 @@ const periods = computed<{ value: StatsPeriod; label: string }[]>(() => [
   font-size: 12px;
 }
 .st-bars-hour .st-bar-label { width: 22px; }
-.st-bars-week .st-bar-label { width: 10ch; font-variant-numeric: tabular-nums; }
+.st-bars-week .st-bar-label {
+  width: 7em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .st-bars-month .st-bar-label { width: 56px; font-size: 11px; }
 .st-bar-track {
   flex: 1;
