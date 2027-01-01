@@ -187,26 +187,21 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
             if parts.len() <= path_index {
                 continue;
             }
-            let xy = parts[1];
-            let bytes = xy.as_bytes();
-            if bytes.len() < 2 {
+            let &[index, worktree] = parts[1].as_bytes() else {
                 continue;
-            }
-            let x = bytes[0] as char;
-            let y = bytes[1] as char;
+            };
             let path = parts[path_index].to_string();
-            let (state, staged) = match (x, y) {
-                ('M', '.') => ("modified", "staged"),
-                ('.', 'M') => ("modified", "unstaged"),
-                ('M', 'M') => ("modified", "partial"),
-                ('A', '.') => ("added", "staged"),
-                ('.', 'A') => ("added", "unstaged"),
-                ('D', '.') => ("deleted", "staged"),
-                ('.', 'D') => ("deleted", "unstaged"),
-                ('R', '.') => ("renamed", "staged"),
-                ('R', 'M') => ("renamed", "partial"),
-                _ if xy.contains('U') || xy == "AA" || xy == "DD" => ("conflicted", "unstaged"),
-                _ => ("modified", "unstaged"),
+            // При двух изменениях метка описывает версию, которая войдёт в коммит.
+            let state = match if index == b'.' { worktree } else { index } {
+                b'A' | b'C' => "added",
+                b'D' => "deleted",
+                b'R' => "renamed",
+                _ => "modified",
+            };
+            let staged = match (index, worktree) {
+                (b'.', _) => "unstaged",
+                (_, b'.') => "staged",
+                _ => "partial",
             };
             files.push(FileStatus {
                 path,
@@ -2009,6 +2004,46 @@ mod edge_case_tests {
         );
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn status_tracks_index_and_worktree_changes_independently() {
+        let dir = empty_repo("status_index_worktree");
+        fs::write(dir.join("tracked"), "initial").unwrap();
+        fs::write(dir.join("before rename"), "rename source").unwrap();
+        fs::write(dir.join("worktree only"), "original").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["commit", "-qm", "initial"]);
+        git(&dir, &["config", "status.renames", "true"]);
+
+        fs::write(dir.join("new"), "indexed").unwrap();
+        fs::write(dir.join("removed after add"), "indexed").unwrap();
+        fs::write(dir.join("tracked"), "indexed").unwrap();
+        fs::write(dir.join("index only"), "indexed").unwrap();
+        git(&dir, &["add", "."]);
+        git(&dir, &["mv", "before rename", "after rename"]);
+        for name in ["new", "tracked", "after rename", "worktree only"] {
+            fs::write(dir.join(name), "edited").unwrap();
+        }
+        fs::remove_file(dir.join("removed after add")).unwrap();
+
+        let files = status(&dir).unwrap();
+        for (path, state, staged) in [
+            ("new", "added", "partial"),
+            ("removed after add", "added", "partial"),
+            ("tracked", "modified", "partial"),
+            ("after rename", "renamed", "partial"),
+            ("index only", "added", "staged"),
+            ("worktree only", "modified", "unstaged"),
+        ] {
+            let file = files.iter().find(|f| f.path == path).unwrap();
+            assert_eq!(
+                (file.state.as_str(), file.staged.as_str()),
+                (state, staged),
+                "{path}"
+            );
+        }
+        fs::remove_dir_all(dir).unwrap();
     }
 
     // Detached HEAD: current_branch пуст, но лог и состояние читаются.
