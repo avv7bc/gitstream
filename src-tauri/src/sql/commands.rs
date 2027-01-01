@@ -1,4 +1,4 @@
-use super::{execute, text, Askpass, Operation, Profile, Result, Rows};
+use super::{execute, text, Askpass, ConnectionParams, Operation, Profile, Result, Rows};
 use std::collections::{hash_map::Entry, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -194,8 +194,13 @@ pub async fn sql_execute(
     let runtime = tokio::runtime::Handle::current();
     let sessions = state.sessions.clone();
     tokio::task::spawn_blocking(move || {
-        if let Operation::Session {tab, open, sql} = operation {
-            return runtime.block_on(sessions.run(&profile,password.as_deref(),askpass.as_ref(),tab,open,sql,cancel));
+        let params = ConnectionParams {
+            profile: &profile,
+            password: password.as_deref(),
+            askpass: askpass.as_ref(),
+        };
+        if let Operation::Session { tab, open, sql } = operation {
+            return runtime.block_on(sessions.run(params, tab, open, sql, cancel));
         }
         if let Operation::Backup(backup) = operation {
             return runtime.block_on(async {
@@ -217,7 +222,9 @@ pub async fn sql_execute(
             return runtime.block_on(async {
                 tokio::select! {
                     _ = cancel.cancelled() => Err(super::CANCELLED.into()),
-                    result = super::export::run_with_options(&profile,password.as_deref(),askpass.as_ref(),sql,path,marker,delimiter,encoding.as_deref(),&cancel) => result
+                    result = super::export::run(
+                        params, sql, path, marker, delimiter, encoding.as_deref(), &cancel
+                    ) => result
                 }
             });
         }

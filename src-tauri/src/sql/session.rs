@@ -1,4 +1,4 @@
-use super::{postgres, sqlite, Askpass, Engine, Profile, Result, Rows, CANCELLED, MAX_ROWS};
+use super::{postgres, sqlite, ConnectionParams, Engine, Result, Rows, CANCELLED, MAX_ROWS};
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use tokio_util::sync::CancellationToken;
@@ -23,14 +23,17 @@ impl Sessions {
 
     pub async fn run(
         &self,
-        profile: &Profile,
-        password: Option<&str>,
-        askpass: Option<&Askpass>,
+        params: ConnectionParams<'_>,
         tab: String,
         open: bool,
         sql: String,
         cancel: CancellationToken,
     ) -> Result<Rows> {
+        let ConnectionParams {
+            profile,
+            password,
+            askpass,
+        } = params;
         if profile.read_only
             || profile.engine == Engine::Clickhouse
             || sql.trim().is_empty()

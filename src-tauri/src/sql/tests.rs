@@ -499,13 +499,18 @@ async fn live_scripts_search_and_streaming() {
             Engine::Clickhouse => "SELECT number, NULL AS blank, '' AS empty FROM numbers(2010)",
             Engine::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2010) SELECT i,NULL AS blank,'' AS empty FROM n",
         };
-        let report = export::run(
-            &p,
+        let params = ConnectionParams {
+            profile: &p,
             password,
-            None,
+            askpass: None,
+        };
+        let report = export::run(
+            params,
             sql.into(),
             path.clone(),
             "\\N".into(),
+            None,
+            None,
             &token,
         )
         .await
@@ -515,12 +520,12 @@ async fn live_scripts_search_and_streaming() {
         assert_eq!(content.lines().count(), 2011);
         assert!(content.ends_with(",\\N,\"\""));
         assert!(export::run(
-            &p,
-            password,
-            None,
+            params,
             "SELECT * FROM missing_fixture_123".into(),
             path.clone(),
             "NULL".into(),
+            None,
+            None,
             &token
         )
         .await
@@ -531,9 +536,11 @@ async fn live_scripts_search_and_streaming() {
             let sessions = session::Sessions::default();
             let run = |open, sql: &str| {
                 sessions.run(
-                    &p,
-                    password,
-                    None,
+                    ConnectionParams {
+                        profile: &p,
+                        password,
+                        askpass: None,
+                    },
                     "tab".into(),
                     open,
                     sql.into(),
@@ -552,12 +559,14 @@ async fn live_scripts_search_and_streaming() {
                 "DELETE FROM draft",
                 "ROLLBACK",
             ] {
-                run(false, statement).await.unwrap();
+                let result = run(false, statement).await.unwrap();
+                if statement.starts_with("INSERT") {
+                    assert_eq!(result.affected, Some(1));
+                }
             }
-            assert_eq!(
-                run(false, "SELECT id FROM draft").await.unwrap().rows,
-                vec![vec![Some("1".into())]]
-            );
+            let result = run(false, "SELECT id FROM draft").await.unwrap();
+            assert_eq!(result.affected, None);
+            assert_eq!(result.rows, vec![vec![Some("1".into())]]);
             sessions.close(&p.id, Some("tab"));
             assert!(run(false, "SELECT 1").await.is_err());
         }

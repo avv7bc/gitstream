@@ -87,6 +87,13 @@ pub struct Askpass {
     pub nonce: String,
 }
 
+#[derive(Clone, Copy)]
+struct ConnectionParams<'a> {
+    profile: &'a Profile,
+    password: Option<&'a str>,
+    askpass: Option<&'a Askpass>,
+}
+
 #[derive(Deserialize)]
 #[serde(
     tag = "kind",
@@ -382,9 +389,11 @@ async fn execute(
         match profile.engine {
             Engine::Postgres => {
                 postgres::run(
-                    profile,
-                    password,
-                    askpass,
+                    ConnectionParams {
+                        profile,
+                        password,
+                        askpass,
+                    },
                     &sql,
                     limit,
                     read_only,

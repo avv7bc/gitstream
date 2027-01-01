@@ -1,4 +1,7 @@
-use super::{text, tls_config, transport, Askpass, Column, Profile, Result, Rows, CANCELLED};
+use super::{
+    text, tls_config, transport, Askpass, Column, ConnectionParams, Profile, Result, Rows,
+    CANCELLED,
+};
 use futures_util::TryStreamExt;
 use std::time::Duration;
 use tokio_postgres::config::SslMode;
@@ -83,10 +86,8 @@ impl Session {
                         result.push(values);
                     }
                 }
-                SimpleQueryMessage::CommandComplete(count) => {
-                    if result.columns.is_empty() {
-                        result.affected = Some(count);
-                    }
+                SimpleQueryMessage::CommandComplete(count) if result.columns.is_empty() => {
+                    result.affected = Some(count);
                 }
                 _ => {}
             }
@@ -153,15 +154,18 @@ pub(super) async fn connect(
     })
 }
 pub async fn run(
-    profile: &Profile,
-    password: Option<&str>,
-    askpass: Option<&Askpass>,
+    params: ConnectionParams<'_>,
     sql: &str,
     limit: usize,
     read_only: bool,
     qualify_names: bool,
     cancel: &CancellationToken,
 ) -> Result<Rows> {
+    let ConnectionParams {
+        profile,
+        password,
+        askpass,
+    } = params;
     let session = connect(profile, password, askpass, cancel).await?;
     let client = &session.client;
     if qualify_names {

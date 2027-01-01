@@ -1,5 +1,5 @@
 use super::{
-    clickhouse, postgres, sqlite, text, Askpass, Column, Engine, Profile, Result, Rows, CANCELLED,
+    clickhouse, postgres, sqlite, text, Column, ConnectionParams, Engine, Result, Rows, CANCELLED,
 };
 use std::io::{BufWriter, Write};
 use std::path::PathBuf;
@@ -100,26 +100,8 @@ impl Csv {
     }
 }
 
-#[cfg(test)]
 pub(super) async fn run(
-    profile: &Profile,
-    password: Option<&str>,
-    askpass: Option<&Askpass>,
-    sql: String,
-    path: PathBuf,
-    marker: String,
-    cancel: &CancellationToken,
-) -> Result<Rows> {
-    run_with_options(
-        profile, password, askpass, sql, path, marker, None, None, cancel,
-    )
-    .await
-}
-
-pub(super) async fn run_with_options(
-    profile: &Profile,
-    password: Option<&str>,
-    askpass: Option<&Askpass>,
+    params: ConnectionParams<'_>,
     sql: String,
     path: PathBuf,
     marker: String,
@@ -127,6 +109,11 @@ pub(super) async fn run_with_options(
     encoding: Option<&str>,
     cancel: &CancellationToken,
 ) -> Result<Rows> {
+    let ConnectionParams {
+        profile,
+        password,
+        askpass,
+    } = params;
     let mut csv = Csv::new(path, marker, delimiter, encoding)?;
     let sql = sql.trim().trim_end_matches(';');
     if sql.is_empty() || sql.len() > 1024 * 1024 {
