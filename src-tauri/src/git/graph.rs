@@ -79,16 +79,17 @@ pub(super) fn extend_lanes(commits: &mut [CommitInfo], lanes: &mut Vec<Option<St
         if let Some((first, rest)) = parents.split_first() {
             lanes[col] = Some(first.clone());
             for p in rest {
-                if lanes.iter().any(|l| l.as_deref() == Some(p.as_str())) {
-                    continue;
-                }
-                let j = match lanes.iter().position(|l| l.is_none()) {
-                    Some(c) => c,
-                    None => {
+                let j = lanes
+                    .iter()
+                    .position(|l| l.as_deref() == Some(p.as_str()))
+                    .or_else(|| lanes.iter().position(Option::is_none))
+                    .unwrap_or_else(|| {
                         lanes.push(None);
                         lanes.len() - 1
-                    }
-                };
+                    });
+                if j == col {
+                    continue;
+                }
                 lanes[j] = Some(p.clone());
                 lines.push(GraphLine {
                     from_column: col as u32,
@@ -168,6 +169,44 @@ mod tests {
             .lines
             .iter()
             .any(|l| l.style == "merge-left" && l.from_column == 1 && l.to_column == 0));
+    }
+
+    #[test]
+    fn merges_share_a_parent_lane_across_pages() {
+        let mut newer = vec![c("M2", &["B", "Shared"]), c("B", &["Root"])];
+        let mut older = vec![
+            c("M1", &["A", "Shared", "Third"]),
+            c("A", &["Root"]),
+            c("Shared", &["Root"]),
+            c("Third", &["Root"]),
+            c("Root", &[]),
+        ];
+        let mut lanes = Vec::new();
+        extend_lanes(&mut newer, &mut lanes);
+        extend_lanes(&mut older, &mut lanes);
+
+        assert_eq!(
+            older[2].column,
+            newer[0]
+                .lines
+                .iter()
+                .find(|line| line.style == "fork")
+                .unwrap()
+                .to_column
+        );
+        let outgoing: Vec<_> = older[0]
+            .lines
+            .iter()
+            .filter(|line| line.style == "fork")
+            .map(|line| (line.from_column, line.to_column))
+            .collect();
+        assert_eq!(
+            outgoing,
+            vec![
+                (older[0].column, older[2].column),
+                (older[0].column, older[3].column),
+            ]
+        );
     }
 
     #[test]

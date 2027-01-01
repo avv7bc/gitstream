@@ -243,8 +243,9 @@ export function assignLanes(commits: CommitInfo[]): void {
     if (first !== undefined) {
       lanes[col] = first;
       for (const p of rest) {
-        if (lanes.includes(p)) continue;
-        let j = lanes.indexOf(null);
+        let j = lanes.indexOf(p);
+        if (j === col) continue;
+        if (j === -1) j = lanes.indexOf(null);
         if (j === -1) { lanes.push(null); j = lanes.length - 1; }
         lanes[j] = p;
         lines.push({ from_column: col, to_column: j, color: j % COLORS, style: "fork" });

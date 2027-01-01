@@ -28,7 +28,7 @@ const emit = defineEmits<{
 
 const {
   graphId, readGraphRange, graphCount, graphStart, graphHeadIndex, firstOid, ensureGraphPage,
-  commits, selectedCommit, hasMore, isLoadingMore, loadMore, graphPageError, replacingGraph, refresh, resetTo, revertCommit, cherryPick,
+  commits, selectedCommit, selectedCommitInfo, hasMore, isLoadingMore, loadMore, graphPageError, replacingGraph, refresh, resetTo, revertCommit, cherryPick,
   historyQuery, historyResults, historyPending, historyAmbiguous, historyError, historyOffset,
   historyActive, setHistoryQuery, openHistoryResult, clearSearch, loadMoreHistoryResults, revealCommit,
 } = useLog();
@@ -54,6 +54,7 @@ function openWorktreeRef(ref: RefLabel, event: MouseEvent) {
 }
 const { i18n } = useI18n();
 const selectedOids = ref<string[]>([]);
+const selectedParents = computed(() => new Set(selectedCommitInfo.value?.parents));
 const overlapSelection = computed(() => {
   const oid = selectedCommit.value;
   if (!oid || oid === "__worktree__") return [];
@@ -769,6 +770,7 @@ function formatDate(iso: string): string {
               class="graph-row"
               :class="{
                 selected: selectedCommit === commit.oid,
+                'is-parent': selectedParents.has(commit.oid),
                 'above-head': isAboveHead(idx),
                 'in-range': selectedOids.includes(commit.oid) && selectedOids.length > 1,
                 unpushed: commit.unpushed,
@@ -806,6 +808,21 @@ function formatDate(iso: string): string {
                   stroke-width="2"
                   :stroke-opacity="laneClipped(ln.from_column) || laneClipped(ln.to_column) ? 0.3 : 1"
                   fill="none"
+                />
+                <g v-if="selectedCommit === commit.oid && commit.parents.length" class="selected-parent-links">
+                  <line :x1="laneX(commit.column)" y1="12" :x2="laneX(commit.column)" y2="24" />
+                  <path
+                    v-for="(ln, index) in commit.lines.filter(line => line.style === 'fork')"
+                    :key="index"
+                    :d="linePath(ln)"
+                  />
+                </g>
+                <circle
+                  v-if="selectedParents.has(commit.oid)"
+                  class="parent-ring"
+                  :cx="laneX(commit.column)"
+                  cy="12"
+                  r="7"
                 />
                 <!-- Незапушенный («исходящий») коммит — залитый кружок цветом
                      --unpushed (per-theme янтарь), как в SmartGit. Запушенные —
@@ -1107,6 +1124,20 @@ function formatDate(iso: string): string {
 }
 .graph-row.in-range {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
+}
+.graph-row.is-parent {
+  background-image: linear-gradient(color-mix(in srgb, var(--accent) 12%, transparent), transparent);
+}
+.selected-parent-links,
+.parent-ring {
+  stroke: var(--accent);
+  fill: none;
+}
+.selected-parent-links {
+  stroke-width: 3;
+}
+.parent-ring {
+  stroke-width: 1.5;
 }
 /* Незапушенные («исходящие») коммиты помечаются залитым янтарным кружком
    в графе (см. <circle> в шаблоне) — фон/текст строки не трогаем. */
