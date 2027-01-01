@@ -9,6 +9,7 @@ export interface SqlTab {
   name: string;
   sql: string;
   result: SqlRows | null;
+  preview?: SqlObject;
   pending: string | null;
 }
 
@@ -81,6 +82,7 @@ export function resetSqlConnection(id: string) {
   for (const tab of state.tabs) {
     tab.pending = null;
     tab.result = null;
+    tab.preview = undefined;
   }
 }
 

@@ -2,10 +2,12 @@
 import { computed, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { visibleSqlRows } from "@/utils/sqlRows";
+import { editableRow, type TableData, type Row, type DataAction } from "@/utils/sqlData";
+import MailIcon from "@/components/mail/MailIcon.vue";
 import type { SqlRows } from "@/composables/useSqlSources";
 
-const props = defineProps<{ result: SqlRows; structure?: boolean }>();
-const emit = defineEmits<{ export: [rows: SqlRows["rows"]] }>();
+const props = defineProps<{ result: SqlRows; structure?: boolean; data?: TableData }>();
+const emit = defineEmits<{ export: [rows: SqlRows["rows"]]; change: [action: DataAction, row?: Row] }>();
 const { i18n } = useI18n();
 const filter = ref("");
 const sort = ref<{ index: number; descending: boolean } | null>(null);
@@ -27,6 +29,10 @@ watch(filter, () => { page.value = 0; });
 <template>
   <div class="sql-grid">
     <div v-if="result.columns.length" class="sql-grid-actions">
+      <template v-if="data">
+        <button class="btn btn-secondary row-insert" @click="emit('change','insert')">{{ i18n.studio.insert }}</button>
+        <button class="btn btn-secondary row-import" @click="emit('change','import')">{{ i18n.studio.import }}</button>
+      </template>
       <input v-model="filter" class="sql-field" :placeholder="i18n.sql.filter" :aria-label="i18n.sql.filter" />
       <button v-if="!structure" class="btn btn-secondary" @click="emit('export', visible)">{{ i18n.sql.csv }}</button>
     </div>
@@ -35,6 +41,7 @@ watch(filter, () => { page.value = 0; });
         <thead>
           <tr>
             <th scope="col">#</th>
+            <th v-if="data?.keys.length" scope="col">{{ i18n.studio.actions }}</th>
             <th v-for="(column, index) in result.columns" :key="index" scope="col"
               :aria-sort="sort?.index === index ? (sort.descending ? 'descending' : 'ascending') : undefined">
               <button :title="column.dataType ?? undefined" @click="sortBy(index)">
@@ -46,6 +53,12 @@ watch(filter, () => { page.value = 0; });
         <tbody>
           <tr v-for="(row, index) in pageRows" :key="index">
             <th scope="row">{{ page * pageSize + index + 1 }}</th>
+            <td v-if="data?.keys.length" class="row-edit">
+              <template v-if="editableRow(data,row)">
+                <button :title="i18n.studio.update" :aria-label="i18n.studio.update" @click="emit('change','update',row)"><MailIcon name="pen" :size="13" /></button>
+                <button :title="i18n.studio.delete" :aria-label="i18n.studio.delete" @click="emit('change','delete',row)"><MailIcon name="trash" :size="13" /></button>
+              </template>
+            </td>
             <td v-for="(cell, column) in row" :key="column" :title="cell ?? undefined" :class="{ 'sql-null': cell === null }">{{ cell ?? "NULL" }}</td>
           </tr>
         </tbody>
@@ -67,6 +80,9 @@ watch(filter, () => { page.value = 0; });
 .sql-grid { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .sql-grid-actions, .sql-grid-footer { display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex-wrap: wrap; background: var(--bg-secondary); }
 .sql-grid-actions { justify-content: flex-end; border-bottom: 1px solid var(--border-subtle); }
+.row-edit { width: 1%; }
+.row-edit button { padding: 2px 6px; color: var(--text-secondary); }
+.row-edit button:hover { color: var(--accent); }
 .sql-grid-actions input { flex: 1 1 7em; max-width: 15em; text-overflow: ellipsis; }
 .sql-grid-scroll { min-height: 0; flex: 1; overflow: auto; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--font-mono); font-size: var(--font-size-sm); }

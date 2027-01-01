@@ -10,6 +10,8 @@ import { sqlCsv } from "@/utils/sqlRows";
 import type { SqlNode } from "@/utils/sourceTree";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import { isRelation, label, objectKey, qualified, sections, toolsFor } from "@/utils/sqlStudio";
+import { tableData, type Row, type DataAction } from "@/utils/sqlData";
+import SqlDataEditor from "./SqlDataEditor.vue";
 import SqlExplorer from "./SqlExplorer.vue";
 import SqlDesigner from "./SqlDesigner.vue";
 import SqlEditor from "./SqlEditor.vue";
@@ -26,7 +28,18 @@ const activeTab = computed(() => view.tabs.find(tab => tab.id === view.current) 
 const editor = ref<InstanceType<typeof SqlEditor>>();
 const queryTabs = ref<HTMLElement>();
 const designer = ref<{ object?: SqlObject; schema: string }>();
+const dataEditor = ref<{ action: DataAction; original?: Row }>();
 const engine = props.node.profile.engine;
+const previewSql = (o: SqlObject) => "SELECT * FROM " + qualified(engine, o) + " LIMIT 100;";
+const editableData = computed(() => {
+  const tab = activeTab.value, object = tab.preview;
+  if (!available.value || props.node.profile.readOnly || object?.kind !== "table" || !view.columns
+    || objectKey(object) !== selectedKey.value || tab.sql !== previewSql(object) || !tab.result || tab.pending) return;
+  const data = tableData(engine,object,view.columns);
+  const fields = tab.result.columns;
+  if (fields.length !== data.names.length || !fields.every((field,i) => field.name === data.names[i])) return;
+  return data;
+});
 const schemas = computed(() => [...new Set(view.objects.map(o => o.schema))]);
 const tools = toolsFor(engine);
 const availableSections = computed(() => view.selected ? sections(engine, view.selected) : []);
@@ -77,6 +90,7 @@ function revealQuery() {
 }
 
 watch([() => activeTab.value.id, () => activeTab.value.name], revealQuery, { flush: "post" });
+watch(editableData, () => { dataEditor.value = undefined; });
 watch(() => view.connected, online => { if (!online) designer.value = undefined; });
 watch(layout, value => localStorage.setItem(layoutKey, value));
 watch(() => view.selected, selected => {
@@ -247,7 +261,9 @@ function preview(object: SqlObject) {
     pickObject(object);
     return;
   }
-  const tab = newTab(object.name, "SELECT * FROM " + qualified(engine, object) + " LIMIT 100;");
+  if (!view.columns && view.section !== "columns") void inspect(object, "columns");
+  const tab = newTab(object.name, previewSql(object));
+  tab.preview = object;
   void run(tab.sql, tab);
 }
 
@@ -257,7 +273,29 @@ function explain() {
   void run(tab.sql, tab);
 }
 
+async function submitData(sql: string, execute: boolean) {
+  if (!editableData.value || !dataEditor.value) return;
+  const previewTab = activeTab.value;
+  const action = dataEditor.value.action;
+  dataEditor.value = undefined;
+  const tab = newTab(i18n.value.studio[action],sql);
+  if (!execute) return;
+  await run(sql,tab);
+  if (!tab.result) return;
+  if (tab.result.affected === 0 && (action === "delete" || action === "update")) {
+    log.notify({ kind: "warning", title: i18n.value.studio.changed });
+  } else {
+    log.notify({ kind: "success", title: i18n.value.sql.complete, text: tab.name });
+  }
+  if (view.current === tab.id && previewTab.preview && view.tabs.includes(previewTab) &&
+    previewTab.sql === previewSql(previewTab.preview) && !previewTab.pending) {
+    view.current = previewTab.id;
+    await run(previewTab.sql,previewTab);
+  }
+}
+
 async function run(sql: string, tab = activeTab.value) {
+  if (tab.preview && sql !== previewSql(tab.preview)) tab.preview = undefined;
   if (!available.value || !sql.trim() || tab.pending) return;
   const request = crypto.randomUUID();
   tab.pending = request;
@@ -383,6 +421,8 @@ async function createQuery(item?: SavedSql) {
         @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject" @refresh="connect" />
     </Teleport>
 
+    <SqlDataEditor v-if="dataEditor && editableData" :data="editableData" :action="dataEditor.action"
+      :original="dataEditor.original" :disabled="!available" @close="dataEditor = undefined" @submit="submitData" />
     <SqlDesigner v-if="designer && view.connected" :profile="node.profile" :schema="designer.schema" :schemas="schemas"
       :object="designer.object" :columns="view.columns" :disabled="!available || !!view.columnRequest"
       @close="designer = undefined" @submit="submitDesign" />
@@ -463,7 +503,8 @@ async function createQuery(item?: SavedSql) {
           </template>
           <template v-else>
             <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
-            <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" @export="exportCsv" />
+            <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" :data="editableData" @export="exportCsv"
+              @change="(action, original) => dataEditor = { action, original }" />
             <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
           </template>
         </div>
