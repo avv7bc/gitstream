@@ -648,7 +648,7 @@ async function undoMove() {
 
 /** target — роль или путь папки, null — подтверждённое удаление из корзины.
  *  t — переписка, из которой берутся письма; null — групповая операция. */
-async function removeFromFolder(t: MailThread | null, target: string | null, items = t?.scope ?? []) {
+async function removeFromFolder(t: MailThread | null, target: string | null, items = t?.scope ?? [], neighbour?: MailThread) {
   const list = items.filter(m => m.role !== target && m.folder !== target);
   if (!list.length || list.some(m => removing.value.has(physicalKey(m)))) return;
   if (target === null && list.some(m => m.role !== "trash")) return;
@@ -663,7 +663,8 @@ async function removeFromFolder(t: MailThread | null, target: string | null, ite
     showMailToast({ title: errorTitle, text: labels.errors.folderChanged, kind: "error" });
     return;
   }
-  if (!t) {
+  if (neighbour) openThread(neighbour);
+  else if (!t) {
     clearSelection();
     selectedKey.value = null;
   } else if (items === t.scope || t.scope.length === 1) selectNeighbour(t);
@@ -726,7 +727,15 @@ function moveLetter(t: MailThread, m: MailMessage, target: string | null) {
   return removeFromFolder(t, target, [m]);
 }
 function moveSelection(target: string | null, list = checkedThreads.value) {
-  if (list.length) return removeFromFolder(null, target, list.flatMap(t => t.scope));
+  if (!list.length) return;
+  let neighbour: MailThread | undefined;
+  if (target === "trash") {
+    const selected = new Set(list.map(t => t.key));
+    const rows = threads.value;
+    const first = rows.findIndex(t => selected.has(t.key));
+    if (first >= 0) neighbour = rows.find((t, i) => i > first && !selected.has(t.key)) ?? rows[first - 1];
+  }
+  return removeFromFolder(null, target, list.flatMap(t => t.scope), neighbour);
 }
 /** Очистка папки, ожидающая подтверждения. Отбор и поиск на неё не влияют. */
 const clearing = shallowRef<{ target: MailLocation; list: MailMessage[] } | null>(null);

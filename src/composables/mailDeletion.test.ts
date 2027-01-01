@@ -187,6 +187,24 @@ it("selects a range, moves it as a batch and undoes both messages together", asy
   expect(mail.threads.value).toHaveLength(2);
 });
 
+it.each([
+  { selected: [1, 2], neighbour: 3 },
+  { selected: [1, 3], neighbour: 2 },
+  { selected: [3, 4], neighbour: 2 },
+  { selected: [0, 1, 2, 3, 4], neighbour: null },
+])("после переноса строк $selected в корзину выбирает соседнюю строку $neighbour", async ({ selected, neighbour }) => {
+  const messages = Array.from({ length: 5 }, (_, i) => ({
+    ...letter, uid: i + 1, message_id: `m${i}`, subject: `S${i}`, date: 5 - i,
+  }));
+  const mail = await mailbox(...messages);
+  for (const i of selected) mail.selectRow(mail.threads.value[i]);
+  const removed = selected.map(i => messages[i]);
+  invoke.mockResolvedValueOnce("Trash").mockResolvedValueOnce(changes([], removed));
+  await mail.moveSelection("trash");
+  expect(mail.checkedThreads.value).toHaveLength(0);
+  expect(mail.selectedThread.value?.last.uid ?? null).toBe(neighbour === null ? null : messages[neighbour].uid);
+});
+
 it("restores Bcc and attachments on edit, forwarding only attachments", async () => {
   const draft: MailMessage = { ...letter, role: "drafts", folder: "Drafts", attachments: true };
   const mail = await mailbox(draft);

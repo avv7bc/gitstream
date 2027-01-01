@@ -120,7 +120,10 @@ function selectAllRows() {
 }
 function removeSelected() {
   if (folder.value === "trash") confirmRemoval(checkedThreads.value);
-  else void moveSelection("trash");
+  else {
+    root.value?.focus({ preventScroll: true });
+    void moveSelection("trash");
+  }
 }
 
 // --- патч из письма
