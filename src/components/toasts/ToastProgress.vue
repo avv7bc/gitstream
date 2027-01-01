@@ -6,7 +6,8 @@ import type { ToastItem } from "@/composables/useToast";
 const props = defineProps<{ progress: NonNullable<ToastItem["progress"]> }>();
 const { locale } = useI18n();
 const formats = computed(() => ["byte", "kilobyte", "megabyte", "gigabyte"].map((unit, index) => {
-  const options = { style: "unit", maximumFractionDigits: index >= 2 ? 1 : 0 } as const;
+  const digits = index >= 2 ? 1 : 0;
+  const options = { style: "unit", minimumFractionDigits: digits, maximumFractionDigits: digits } as const;
   return {
     size: new Intl.NumberFormat(locale.value, { ...options, unit }),
     speed: new Intl.NumberFormat(locale.value, { ...options, unit: unit + "-per-second" }),
