@@ -97,7 +97,9 @@ defineExpose({ run, selectedQuery, objectName, navigate, navigateLine, focus: ()
 .sql-editor :deep(.cm-scroller) { font-family: var(--font-mono); font-size: var(--font-size-diff); }
 .sql-editor :deep(.cm-content) { caret-color: var(--text-primary); padding-block: 6px; }
 .sql-editor :deep(.cm-editor .cm-gutters) { background: var(--bg-secondary); color: var(--text-secondary); border-color: var(--border-subtle); }
-.sql-editor :deep(.cm-editor :is(.cm-activeLine, .cm-activeLineGutter)) { background: var(--bg-hover); }
+/* CodeMirror рисует выделение под текстом и фоном активной строки. */
+.sql-editor :deep(.cm-editor .cm-activeLine) { background: color-mix(in srgb, var(--text-primary) 8%, transparent); }
+.sql-editor :deep(.cm-editor .cm-activeLineGutter) { background: var(--bg-hover); }
 .sql-editor :deep(.cm-selectionBackground) { background: color-mix(in srgb, var(--accent) 35%, transparent) !important; }
 .sql-editor :deep(.cm-editor :is(.cm-panels, .cm-tooltip, .cm-foldPlaceholder)) {
   color: var(--text-primary);
