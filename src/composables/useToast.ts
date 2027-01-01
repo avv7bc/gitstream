@@ -12,7 +12,11 @@ export interface ToastItem {
   timeout: number;
   action?: { label: string; run: () => void; keepOpen?: boolean };
   icon?: "download";
-  progress?: { label: string; percent: number | null };
+  progress?: {
+    label: string;
+    percent: number | null;
+    transfer?: { done: number; total: number; bytesPerSecond: number | null };
+  };
   onClose?: () => void;
 }
 

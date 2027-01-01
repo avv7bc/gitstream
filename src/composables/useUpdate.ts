@@ -161,6 +161,25 @@ export function useUpdate() {
   }
 
   function startUpdateChecks(busy: () => boolean, prepare: () => Promise<boolean>) {
+    const bytesPerSecond = ref<number | null>(null);
+    const transfer = computed(() => updateStage.value === "downloading" ? updateProgress.value : null);
+    const stopSpeed = watch(() => !!transfer.value, (active, _, onCleanup) => {
+      bytesPerSecond.value = null;
+      if (!active) return;
+      // Замеры по таймеру сглаживают рывки сети и обнуляют скорость при паузе без событий.
+      const sample = () => ({ time: performance.now(), done: transfer.value!.done });
+      const samples = [sample()];
+      const interval = setInterval(() => {
+        const now = sample();
+        const first = samples[0];
+        const elapsed = now.time - first.time;
+        if (elapsed > 0) bytesPerSecond.value = Math.max(0, now.done - first.done) * 1000 / elapsed;
+        samples.push(now);
+        if (samples.length > 4) samples.shift();
+      }, 500);
+      onCleanup(() => clearInterval(interval));
+    }, { flush: "sync" });
+
     function apply() {
       if (updateInfo.value?.install_kind === "manual") return openRelease();
       if (updateStage.value === "available") return downloadUpdate();
@@ -197,7 +216,11 @@ export function useUpdate() {
         icon: error ? undefined : "download",
         onClose: dismissUpdate,
         action: canApply ? { label: error ? t.retry : t.update, run: apply, keepOpen: true } : undefined,
-        progress: canApply ? undefined : { label: progressLabel, percent: stage === "downloading" ? percent.value : null },
+        progress: canApply ? undefined : {
+          label: progressLabel,
+          percent: transfer.value ? percent.value : null,
+          transfer: transfer.value ? { ...transfer.value, bytesPerSecond: bytesPerSecond.value } : undefined,
+        },
       };
     });
     void checkForUpdate();
@@ -205,6 +228,7 @@ export function useUpdate() {
     return () => {
       stopToast();
       stopApply();
+      stopSpeed();
       clearInterval(timer);
       clearTimeout(pendingRetry);
       timer = undefined;

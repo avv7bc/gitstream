@@ -204,6 +204,43 @@ it("waits for one click, keeps the same toast through progress and restarts auto
   expect(toasts.value).toHaveLength(0);
 });
 
+it("measures recent throughput, drops to zero on stalls and resets the meter on retry", async () => {
+  vi.useFakeTimers();
+  const update = await createUpdate();
+  const { toasts, runToastAction } = (await import("./useToast")).useToasts();
+  const stop = update.startUpdateChecks(() => false, async () => true);
+  const mb = 1024 ** 2;
+  const report = (done: number) => onProgress!({ payload: { done, total: 10 * mb } });
+  const transfer = () => toasts.value[0].progress?.transfer;
+  await vi.advanceTimersByTimeAsync(0);
+  const timers = vi.getTimerCount();
+  runToastAction(toasts.value[0]);
+  await vi.advanceTimersByTimeAsync(1000);
+  report(0);
+  await vi.advanceTimersByTimeAsync(400);
+  report(mb);
+  await vi.advanceTimersByTimeAsync(100);
+  expect(transfer()).toEqual({ done: mb, total: 10 * mb, bytesPerSecond: 2 * mb });
+  await vi.advanceTimersByTimeAsync(500);
+  expect(transfer()?.bytesPerSecond).toBe(mb);
+  await vi.advanceTimersByTimeAsync(1500);
+  expect(transfer()?.bytesPerSecond).toBe(0);
+  fail("interrupted");
+  await vi.advanceTimersByTimeAsync(0);
+  expect(transfer()).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(timers);
+  runToastAction(toasts.value[0]);
+  await vi.advanceTimersByTimeAsync(0);
+  report(0);
+  await vi.advanceTimersByTimeAsync(0);
+  expect(transfer()).toEqual({ done: 0, total: 10 * mb, bytesPerSecond: null });
+  finish();
+  await vi.advanceTimersByTimeAsync(0);
+  expect(transfer()).toBeUndefined();
+  expect(vi.getTimerCount()).toBe(timers);
+  stop();
+});
+
 it("keeps a dismissed version hidden until manual check, and never starts a download on close", async () => {
   vi.useFakeTimers();
   const update = await createUpdate();

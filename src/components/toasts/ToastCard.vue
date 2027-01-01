@@ -2,6 +2,7 @@
 import { onBeforeUnmount, onMounted, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import type { ToastItem, ToastKind } from "@/composables/useToast";
+import ToastProgress from "./ToastProgress.vue";
 
 const props = withDefaults(defineProps<{
   title: string;
@@ -84,11 +85,7 @@ onBeforeUnmount(stopTimer);
         </button>
       </div>
       <div v-if="$slots.default" class="toast-text"><slot /></div>
-      <div v-if="progress" class="toast-progress">
-        <span>{{ progress.label }}</span>
-        <progress :value="progress.percent ?? undefined" max="100" :aria-label="progress.label" />
-        <strong v-if="progress.percent !== null">{{ progress.percent }}%</strong>
-      </div>
+      <ToastProgress v-if="progress" :progress="progress" />
       <div v-else-if="$slots.actions" class="toast-actions"><slot name="actions" /></div>
     </div>
   </div>
