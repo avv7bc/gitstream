@@ -1,3 +1,4 @@
+pub mod commit_graph;
 pub mod conflicts;
 pub mod diagnose;
 pub mod error;

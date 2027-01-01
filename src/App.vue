@@ -153,10 +153,12 @@ const canUnstageGlobal = computed(
 );
 
 async function refreshAll(minimumGraphRows = 0, restoreOid?: string | null) {
+  const path = repoPath.value;
   await Promise.all([
-    refreshFiles(),
-    refreshBranches(),
-    refreshLog(undefined, minimumGraphRows, restoreOid),
+    refreshFiles().then(changed => {
+      if (path === repoPath.value) return refreshBranches(undefined, changed === undefined ? undefined : files.value.length > 0);
+    }),
+    refreshLog(undefined, minimumGraphRows, restoreOid, Math.floor(viewport.scrollTop / GRAPH_ROW_HEIGHT)),
     refreshConflicts(),
     // HEAD и текущая ветка (StatusBar, Push-диалог) меняются после коммита и
     // checkout — без этого repoInfo оставался от момента открытия репозитория.
@@ -751,8 +753,10 @@ async function pollTick() {
     try {
       const options = { silent: true };
       const [filesChanged, graphChanged] = await Promise.all([
-        refreshFiles(options), refreshLog(options), refreshBranches(options),
+        refreshFiles(options), refreshLog(options, 0, null, Math.floor(viewport.scrollTop / GRAPH_ROW_HEIGHT)),
       ]);
+      if (repoPath.value !== path || restoringRepo.value || graphChanged === undefined) return;
+      await refreshBranches(options, filesChanged === undefined ? undefined : files.value.length > 0, { graphChanged });
       return filesChanged || graphChanged;
     } catch {
       await repositoriesPanelRef.value?.recoverWorktreeSource(path, canSwitch);

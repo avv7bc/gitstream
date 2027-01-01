@@ -318,8 +318,9 @@ pub fn do_op_continue(repo_path: String, state: String) -> Result<(), String> {
 }
 
 #[tauri::command]
-pub fn get_status(repo_path: String) -> Result<Vec<FileStatus>, String> {
-    query::status(Path::new(&repo_path)).map_err(|e| e.to_string())
+pub async fn get_status(repo_path: String) -> Result<Vec<FileStatus>, String> {
+    tokio::task::spawn_blocking(move || query::status(Path::new(&repo_path)).map_err(|e| e.to_string()))
+        .await.map_err(|e| e.to_string())?
 }
 
 #[tauri::command]
@@ -344,10 +345,27 @@ pub async fn open_graph_history(
         let id = graph.open(request_id, repo_path.as_deref().map(Path::new))?;
         if id == Some(request_id) || repo_path.is_none() {
             let snapshot = id.and_then(|id| graph.search_snapshot(id));
+            if let Some((path, key)) = &snapshot {
+                crate::git::commit_graph::schedule(path, key);
+            }
             let search = app.state::<crate::git::history_search::HistorySearch>();
             tauri::async_runtime::spawn(search.warm(request_id, snapshot));
         }
         Ok(id)
+    }).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_graph_window(
+    app: tauri::AppHandle,
+    id: u64,
+    minimum_rows: usize,
+    anchor: usize,
+    selected_oid: Option<String>,
+) -> Result<crate::git::graph_history::Window, String> {
+    tokio::task::spawn_blocking(move || {
+        app.state::<crate::git::graph_history::GraphHistory>()
+            .window(id, minimum_rows, anchor, selected_oid.as_deref())
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -413,9 +431,15 @@ pub async fn get_blame(
 }
 
 #[tauri::command]
-pub async fn get_branches(repo_path: String) -> Result<Vec<BranchInfo>, String> {
+pub async fn get_branch_stamp(repo_path: String) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || query::branch_stamp(Path::new(&repo_path)).map_err(|e| e.to_string()))
+        .await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+pub async fn get_branches(repo_path: String, active_dirty: Option<bool>) -> Result<Vec<BranchInfo>, String> {
     tokio::task::spawn_blocking(move || {
-        query::branches(Path::new(&repo_path)).map_err(|e| e.to_string())
+        query::branches_with_status(Path::new(&repo_path), active_dirty).map_err(|e| e.to_string())
     })
     .await
     .map_err(|e| e.to_string())?
@@ -533,7 +557,7 @@ pub async fn get_commit_paths(
 }
 
 #[tauri::command]
-pub async fn get_diff_commit(repo_path: String, oid: String) -> Result<Vec<FileDiff>, String> {
+pub async fn get_diff_commit(repo_path: String, oid: String) -> Result<Vec<CommitFile>, String> {
     // Sync-команда блокировала бы главный поток Tauri: при удержании стрелки
     // в CommitGraph каждый шаг ждёт `git diff` целого коммита, и UI замирает.
     let path = std::path::PathBuf::from(repo_path);

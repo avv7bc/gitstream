@@ -324,52 +324,22 @@ pub(super) fn unpushed_set(repo_path: &Path) -> std::collections::HashSet<String
         .unwrap_or_default()
 }
 
-// Upstream remote-tracking ref'ы локальных веток (`origin/main` для `main` и
-// т.п.), которые РЕАЛЬНО существуют. Нужны графу, чтобы показать «входящие»
-// (fetched, но ещё не влитые) коммиты: добавленные в `git log` они оказываются
-// выше HEAD и подсвечиваются приглушённо (.above-head). Берём ТОЛЬКО upstream'ы
-// локальных веток, а не все `--remotes`, иначе в граф лезут orphan remote-ветки
-// (origin/Demo-topic и т.п.), не связанные ни с одной локальной веткой.
-fn upstream_refs(repo_path: &Path) -> Vec<String> {
-    run_git(repo_path, &["for-each-ref", "--format=%(upstream)", "refs/heads/"])
-        .map(|o| {
-            o.lines()
-                .filter(|l| !l.is_empty())
-                // %(upstream) печатает настроенный upstream, даже если ref не
-                // существует (ветка удалена на remote / ещё не зафетчена). Такой
-                // ref уронил бы `git log` с кодом 128 → пустой граф. Отсеиваем.
-                .filter(|r| {
-                    run_git(repo_path, &["rev-parse", "--verify", "--quiet", r]).is_ok()
-                })
-                .map(|s| s.to_string())
-                .collect()
-        })
-        .unwrap_or_default()
+pub(super) fn refs_snapshot(path: &Path) -> Result<String, GitError> {
+    run_git(path, &["for-each-ref", "--format=%(refname) %(objectname) %(upstream)"])
 }
 
-pub(super) fn graph_log_args(repo_path: &Path) -> Vec<String> {
-    // --branches: локальные ветки. Плюс upstream'ы локальных веток (см.
-    // upstream_refs) — чтобы «входящие» (fetched, но не влитые) коммиты попали
-    // в граф выше HEAD и подсветились приглушённо.
-    // Голый `--remotes` (как и подмешивание всех remote-веток «с общей
-    // историей») намеренно НЕ включаем: в обычном однокорневом репозитории
-    // ВСЕ ветки делят initial-коммит, поэтому такой критерий тащит в граф любую
-    // чужую topic-ветку (origin/Demo-topic, origin/temp_master и т.п.). Будучи
-    // ahead от HEAD, они выстраиваются сплошным столбцом над текущей веткой и
-    // задвигают её с Working Tree в середину — граф выглядит «сломанным».
-    // Граф строим вокруг локальной работы; remote-ветка без локального аналога
-    // попадёт в него, когда её явно чекаутят. Теги тоже НЕ включаем (в отличие
-    // от --all), иначе коммиты, живые лишь из-за тега (после squash/amend в
-    // ветке), рисуются паразитной отдельной веткой. Ref-лейблы remote/тегов на
-    // достижимых коммитах всё равно показываются.
-    // HEAD добавляем явно ради detached-режима.
-    // --topo-order: коммиты одной ветки идут подряд, не перемешиваясь по дате
-    // с коммитами других веток (как --date-order). Это даёт чистый граф в
-    // стиле gitk: лейн смерженной ветки не «зигзагует» через mainline, а
-    // тянется сплошным столбцом справа до своего мержа.
-    let mut args: Vec<String> = vec!["log".into(), "--branches".into(), "HEAD".into()];
-    args.extend(upstream_refs(repo_path));
-    args.push("--topo-order".into());
+// В граф входят только upstream локальных веток. Git сообщает настроенное
+// имя даже для уже удалённых refs, поэтому проверяем его в том же снимке.
+pub(super) fn upstream_refs(refs: &str) -> Vec<String> {
+    let mut args = Vec::new();
+    let names: HashSet<_> = refs.lines().filter_map(|line| line.split_once(' ').map(|r| r.0)).collect();
+    let mut seen = HashSet::new();
+    for upstream in refs.lines().filter(|line| line.starts_with("refs/heads/"))
+        .filter_map(|line| line.split_whitespace().nth(2)) {
+        if names.contains(upstream) && seen.insert(upstream) {
+            args.push(upstream.to_owned());
+        }
+    }
     args
 }
 
@@ -381,7 +351,8 @@ pub fn log(repo_path: &Path, limit: usize) -> Result<Vec<CommitInfo>, GitError> 
         return Ok(Vec::new());
     }
     let limit_str = format!("-{}", limit);
-    let mut args = graph_log_args(repo_path);
+    let mut args = vec!["log".to_owned(), "--branches".into(), "HEAD".into(), "--topo-order".into()];
+    args.extend(upstream_refs(&refs_snapshot(repo_path)?));
     args.push(format!("--format={}", LOG_FORMAT));
     args.push(limit_str);
     let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -596,7 +567,25 @@ fn local_branch_creators(repo_path: &Path) -> HashMap<String, String> {
     creators
 }
 
+pub fn branch_stamp(path: &Path) -> Result<String, GitError> {
+    let paths = run_git(path, &[
+        "rev-parse", "--git-path", "config", "--git-path", "config.worktree",
+        "--git-path", "logs/HEAD", "--git-path", "logs/refs/stash",
+        "--git-path", "logs/refs/heads", "--git-path", "worktrees",
+    ])?;
+    let stamps: Vec<_> = paths.lines().map(|name| {
+        let metadata = std::fs::metadata(path.join(name)).ok()?;
+        Some((metadata.len(), metadata.modified().ok()?))
+    }).collect();
+    Ok(format!("{stamps:?}"))
+}
+
+#[cfg(test)]
 pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
+    branches_with_status(repo_path, None)
+}
+
+pub fn branches_with_status(repo_path: &Path, active_dirty: Option<bool>) -> Result<Vec<BranchInfo>, GitError> {
     // %(refname) — полный путь (refs/heads/... vs refs/remotes/...) для
     // надёжной классификации local/remote (имя со слешем вроде `feature/auth`
     // — локальная ветка, не remote).
@@ -624,7 +613,7 @@ pub fn branches(repo_path: &Path) -> Result<Vec<BranchInfo>, GitError> {
     }
     let output = String::from_utf8_lossy(&output.stdout).to_string();
     let mut creators = local_branch_creators(repo_path);
-    let mut worktrees = super::workflows::branch_worktrees(repo_path).unwrap_or_default();
+    let mut worktrees = super::workflows::branch_worktrees(repo_path, active_dirty).unwrap_or_default();
     let mut result = Vec::new();
     for line in output.lines() {
         if line.is_empty() {
@@ -964,27 +953,65 @@ pub fn diff_file(
     Ok(diff)
 }
 
-pub fn diff_commit(repo_path: &Path, oid: &str) -> Result<Vec<FileDiff>, GitError> {
-    // Корневой коммит не имеет parent — `oid^..oid` падает с «unknown
-    // revision». Для остальных оставляем диапазон: на merge-коммитах он
-    // отдаёт diff против первого родителя (`oid^` ≡ `oid^1`), а `git show`/
-    // `git log -p` вернули бы пустой combined-diff и панель файлов осталась
-    // бы пуста.
-    let has_parent = run_git(
-        repo_path,
-        &["rev-parse", "--verify", "--quiet", &format!("{}^", oid)],
-    )
-    .is_ok();
-    let output = if has_parent {
-        let range = format!("{}^..{}", oid, oid);
-        run_git(repo_path, &["-c", "core.quotepath=false", "diff", &range])?
+pub fn diff_commit(repo_path: &Path, oid: &str) -> Result<Vec<CommitFile>, GitError> {
+    // --raw и --numstat используют одну очередь изменений, включая rename/copy.
+    // Для merge нужен именно первый родитель, а для root — пустое дерево.
+    let parent = format!("{oid}^");
+    let mut args = if run_git(repo_path, &["rev-parse", "--verify", "--quiet", &parent]).is_ok() {
+        vec!["diff", parent.as_str(), oid]
     } else {
-        run_git(
-            repo_path,
-            &["-c", "core.quotepath=false", "show", oid, "--format="],
-        )?
+        vec!["diff-tree", "--root", "--no-commit-id", "-r", oid]
     };
-    Ok(parse_diff_multi(&output))
+    args.extend(["--no-ext-diff", "--raw", "--numstat", "-z", "--"]);
+    let output = run_git(repo_path, &args)?;
+    parse_commit_files(&output).ok_or_else(|| GitError::CommandFailed {
+        message: "Invalid git diff --raw --numstat output".into(),
+        hint: None,
+    })
+}
+
+fn parse_commit_files(output: &str) -> Option<Vec<CommitFile>> {
+    let mut fields = output.split_terminator('\0').peekable();
+    let mut files = Vec::new();
+    while fields.peek().is_some_and(|field| field.starts_with(':')) {
+        let status = fields.next()?.split_whitespace().last()?.chars().next()?;
+        let original_path = match status {
+            'R' | 'C' => Some(fields.next()?.to_owned()),
+            _ => None,
+        };
+        files.push(CommitFile {
+            state: match status {
+                'A' | 'C' => "added",
+                'D' => "deleted",
+                'R' => "renamed",
+                _ => "modified",
+            },
+            path: fields.next()?.to_owned(),
+            original_path,
+            binary: false,
+            insertions: 0,
+            deletions: 0,
+        });
+    }
+    for file in &mut files {
+        let mut stats = fields.next()?.splitn(3, '\t');
+        let added = stats.next()?;
+        let deleted = stats.next()?;
+        let mut path = stats.next()?;
+        if path.is_empty() {
+            fields.next()?;
+            path = fields.next()?;
+        }
+        if path != file.path {
+            return None;
+        }
+        file.binary = added == "-" && deleted == "-";
+        if !file.binary {
+            file.insertions = added.parse().ok()?;
+            file.deletions = deleted.parse().ok()?;
+        }
+    }
+    fields.next().is_none().then_some(files)
 }
 
 /// Дифф одного файла внутри коммита.
@@ -1180,27 +1207,6 @@ pub(super) fn parse_diff_single(diff_text: &str, fallback_path: &str) -> FileDif
         new_image: None,
         byte_size: None,
     }
-}
-
-fn parse_diff_multi(diff_text: &str) -> Vec<FileDiff> {
-    let mut diffs = Vec::new();
-    let mut current_chunk = String::new();
-    let mut current_path = String::new();
-    for line in diff_text.lines() {
-        if line.starts_with("diff --git") {
-            if !current_chunk.is_empty() {
-                diffs.push(parse_diff_single(&current_chunk, &current_path));
-            }
-            current_chunk = String::new();
-            current_path = line.split(" b/").last().unwrap_or("").to_string();
-        }
-        current_chunk.push_str(line);
-        current_chunk.push('\n');
-    }
-    if !current_chunk.is_empty() {
-        diffs.push(parse_diff_single(&current_chunk, &current_path));
-    }
-    diffs
 }
 
 pub fn repo_stats(repo_path: &Path, since_days: Option<u32>) -> Result<RepoStats, GitError> {
@@ -1775,6 +1781,26 @@ mod diff_commit_tests {
         run_git(dir, &["rev-parse", "HEAD"]).unwrap().trim().to_string()
     }
 
+    #[test]
+    fn summary_preserves_literal_paths_and_change_kinds() {
+        let dir = temp_repo("summary");
+        let before = branch_stamp(&dir).unwrap();
+        git(&dir, &["config", "remote.origin.url", "local"]);
+        assert_ne!(before, branch_stamp(&dir).unwrap());
+        let name = if cfg!(windows) { "new name" } else { "new\tname\nfile" };
+        fs::write(dir.join(name), "one\ntwo\n").unwrap();
+        fs::remove_file(dir.join("seed.txt")).unwrap();
+        git(&dir, &["add", "-A"]);
+        git(&dir, &["commit", "-qm", "replace"]);
+        let files = diff_commit(&dir, &head(&dir)).unwrap();
+        assert_eq!(files.len(), 2);
+        let new = files.iter().find(|f| f.path == name).unwrap();
+        assert_eq!((new.state, new.insertions), ("added", 2));
+        let old = files.iter().find(|f| f.path == "seed.txt").unwrap();
+        assert_eq!((old.state, old.deletions), ("deleted", 1));
+        let _ = fs::remove_dir_all(&dir);
+    }
+
     // Имя файла на кириллице не должно превращаться в мусор: git c
     // core.quotepath=false отдаёт путь дословно, парсер берёт его как есть.
     #[test]
@@ -1818,6 +1844,7 @@ mod diff_commit_tests {
         git(&dir, &["add", "."]);
         git(&dir, &["commit", "-qm", "bin"]);
 
+        assert!(diff_commit(&dir, &head(&dir)).unwrap()[0].binary);
         let d = diff_commit_file(&dir, &head(&dir), "blob.bin", None).unwrap();
         assert!(d.binary, "бинарный файл должен быть помечен");
         assert_eq!(d.byte_size, Some(6));
@@ -1845,7 +1872,8 @@ mod diff_commit_tests {
             .into_iter()
             .find(|d| d.path == "new/m.rs")
             .expect("переименованный файл присутствует в списке");
-        assert!(listed.hunks.is_empty(), "rename в `git diff` без хунков");
+        assert_eq!(listed.state, "renamed");
+        assert_eq!(listed.original_path.as_deref(), Some("old/m.rs"));
 
         // diff_commit_file ограничен пайспеком `-- new/m.rs`: git не видит
         // удалённый old/m.rs и показывает файл как добавление с содержимым.

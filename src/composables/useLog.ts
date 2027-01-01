@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch } from "vue";
 import { invoke, logError, type InvokeOptions } from "@/composables/useProgress";
 import type { CommitInfo } from "@/types";
+import { filterCommits } from "@/utils/commitFilter";
 import { useRepo } from "@/composables/useRepo";
 
 const PAGE_SIZE = 500;
@@ -36,6 +37,14 @@ function nextGraphRequest() {
 
 function readPage(id: number, offset: number, options?: InvokeOptions) {
   return invoke<GraphPage>("get_graph_page", { id, offset }, options);
+}
+
+interface GraphWindow extends GraphPage {
+  count: number;
+  start: number;
+  head_index: number;
+  first: CommitInfo | null;
+  selected: CommitInfo | null;
 }
 
 interface HistoryResults {
@@ -108,13 +117,19 @@ async function runSearch(id: number, offset: number, selectExact = true) {
   if (!path) return;
   const query = historyQuery.value.trim();
   historyPending.value = true;
+  const preview = offset === 0 ? setTimeout(() => {
+    if (id === requestId && repoPath.value === path) {
+      historyResults.value = filterCommits(commits.value, query).slice(0, 100);
+    }
+  }, 125) : undefined;
   try {
     const result = await invoke<HistoryResults>("search_history", {
       repoPath: path, requestId: id, query, offset,
     }, { silent: true });
     if (id !== requestId || repoPath.value !== path) return;
-    const seen = new Set(historyResults.value.map(row => row.oid));
-    historyResults.value = [...historyResults.value, ...result.commits.filter(row => !seen.has(row.oid))];
+    const previous = offset === 0 ? [] : historyResults.value;
+    const seen = new Set(previous.map(row => row.oid));
+    historyResults.value = [...previous, ...result.commits.filter(row => !seen.has(row.oid))];
     historyOffset.value = result.next_offset;
     historyAmbiguous.value = result.ambiguous;
     if (offset === 0 && ((result.exact && selectExact) || selectOnResult) && result.commits[0]) {
@@ -123,9 +138,11 @@ async function runSearch(id: number, offset: number, selectExact = true) {
     }
   } catch (error) {
     if (id !== requestId || repoPath.value !== path) return;
+    if (!offset) historyResults.value = [];
     historyError.value = String(error);
     logError(historyError.value);
   } finally {
+    clearTimeout(preview);
     if (id === requestId) {
       historyPending.value = false;
       selectOnResult = false;
@@ -149,7 +166,7 @@ function setHistoryQuery(value: string) {
   searchTimer = setTimeout(() => {
     searchTimer = undefined;
     void runSearch(id, 0);
-  }, 180);
+  }, Array.from(value.trim()).length >= 3 ? 65 : 180);
 }
 
 function openHistoryResult() {
@@ -159,7 +176,7 @@ function openHistoryResult() {
     searchTimer = undefined;
     selectOnResult = true;
     void runSearch(requestId, 0);
-  } else if (historyPending.value && !historyResults.value.length) {
+  } else if (historyPending.value && historyOffset.value === null) {
     selectOnResult = true;
   } else if (historyError.value && !historyResults.value.length) {
     historyError.value = "";
@@ -240,7 +257,7 @@ function clearGraph() {
 watch(repoPath, clearGraph, { flush: "sync" });
 
 export function useLog() {
-  async function refresh(options?: InvokeOptions, minimumRows = 0, restoreOid?: string | null) {
+  async function refresh(options?: InvokeOptions, minimumRows = 0, restoreOid?: string | null, anchor?: number) {
     const path = repoPath.value;
     if (!path) return;
     const seq = ++refreshSeq;
@@ -255,33 +272,27 @@ export function useLog() {
         loadingPage = null;
         isLoadingMore.value = false;
         const target = Math.max(PAGE_SIZE, graphCount.value, minimumRows);
-        const replacement: CommitInfo[] = [];
-        let more = true;
-        let count = 0;
-        let head = -1;
-        let first: CommitInfo | undefined;
-        let selected: CommitInfo | undefined;
-        while (more && count < target) {
-          const page = await readPage(id, count, options);
-          if (seq !== refreshSeq) return;
-          first ??= page.commits[0];
-          selected ??= page.commits.find(c => c.oid === (restoreOid ?? selectedCommit.value));
-          if (head < 0) head = findHead(page.commits, count);
-          replacement.push(...page.commits);
-          if (replacement.length > WINDOW_SIZE) replacement.splice(0, PAGE_SIZE);
-          count += page.commits.length;
-          more = page.has_more;
-        }
-        graphStart.value = count - replacement.length;
-        graphCount.value = count;
-        graphHeadIndex.value = head;
+        const selectedOid = restoreOid ?? selectedCommit.value;
+        const window = target > PAGE_SIZE
+          ? await invoke<GraphWindow>("get_graph_window", {
+              id, minimumRows: target, selectedOid,
+              anchor: anchor ?? (graphCount.value ? graphStart.value + PAGE_SIZE : target - 1),
+            }, options)
+          : null;
+        const page = window ?? await readPage(id, 0, options);
+        if (seq !== refreshSeq) return;
+        const selected = window?.selected ?? page.commits.find(c => c.oid === selectedOid);
+        const first = window?.first ?? page.commits[0];
+        graphStart.value = window?.start ?? 0;
+        graphCount.value = window?.count ?? page.commits.length;
+        graphHeadIndex.value = window?.head_index ?? findHead(page.commits, 0);
         firstOid.value = first?.oid ?? null;
         graphSelection.value = selected ?? first ?? null;
         const refreshSearch = graphId.value !== null && historyActive.value;
         graphId.value = id;
-        commits.value = replacement;
+        commits.value = page.commits;
         if (selected && restoreOid === selected.oid) selectedCommit.value = restoreOid;
-        hasMore.value = more;
+        hasMore.value = page.has_more;
         graphPageError.value = "";
         if (refreshSearch) {
           stopSearch(repoPath.value);

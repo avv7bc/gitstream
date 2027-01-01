@@ -148,6 +148,7 @@ export const en: Translations = {
     retryPage: "Retry loading history",
     search: "Search history",
     searchHint: "Search local and remote branches and tags. Enter a SHA, branch, tag or revision like HEAD~3 to open a commit.",
+    localResults: "Matches in loaded commits. Searching all history…",
     searching: "Searching…",
     searchResults: "Search results",
     noResults: "No matching commits",

@@ -11,7 +11,7 @@ import { useFileCompare } from "@/composables/useFileCompare";
 import { useFileHistory } from "@/composables/useFileHistory";
 import { useBlame } from "@/composables/useBlame";
 import { useSettings } from "@/composables/useSettings";
-import type { FileDiff, FileStatus } from "@/types";
+import type { CommitFile, FileStatus } from "@/types";
 import { highlight } from "@/utils/highlight";
 
 const props = defineProps<{ restoreFile?: { commit: string; path: string } }>();
@@ -409,14 +409,13 @@ const commitChangedPaths = computed(() => new Set(commitFiles.value.map((f) => f
 
 // "Show all files" для коммита: к изменённым файлам добавляем все остальные
 // файлы дерева коммита как неизменённые (пустой дифф). Симметрично workingFiles.
-const commitFilesDisplay = computed<FileDiff[]>(() => {
+const commitFilesDisplay = computed<CommitFile[]>(() => {
   if (!filesShowAll.value || commitAllPaths.value.length === 0) return commitFiles.value;
   const changed = commitChangedPaths.value;
-  const extra: FileDiff[] = commitAllPaths.value
+  const extra: CommitFile[] = commitAllPaths.value
     .filter((p) => !changed.has(p))
     .map((p) => ({
-      path: p, hunks: [], insertions: 0, deletions: 0, header: "",
-      binary: false, old_image: null, new_image: null, byte_size: null,
+      path: p, state: "unchanged" as const, insertions: 0, deletions: 0, binary: false,
     }));
   return [...commitFiles.value, ...extra].sort((a, b) => a.path.localeCompare(b.path));
 });
@@ -439,6 +438,58 @@ const dirFilteredFiles = computed(() => filteredFiles.value.filter((f) => inSele
 const dirFilteredCommitFiles = computed(() => filteredCommitFiles.value.filter((f) => inSelectedDir(f.path)));
 
 const displayCount = computed(() => isWorkingTree.value ? dirFilteredFiles.value.length : dirFilteredCommitFiles.value.length);
+
+const fileHeight = ref(24);
+const fileScroll = ref(0);
+const fileViewport = ref(0);
+const fileWindow = computed(() => {
+  const count = displayCount.value;
+  const first = Math.min(Math.floor(fileScroll.value / fileHeight.value), count);
+  const start = Math.max(0, first - 10);
+  const end = Math.min(count, first + Math.ceil(fileViewport.value / fileHeight.value) + 11);
+  return { start, end, top: start * fileHeight.value, bottom: (count - end) * fileHeight.value };
+});
+const visibleFiles = computed(() => dirFilteredFiles.value.slice(fileWindow.value.start, fileWindow.value.end));
+const visibleCommitFiles = computed(() => dirFilteredCommitFiles.value.slice(fileWindow.value.start, fileWindow.value.end));
+
+function measureFiles() {
+  fileViewport.value = listBodyRef.value?.clientHeight ?? 0;
+  fileScroll.value = listBodyRef.value?.scrollTop ?? 0;
+}
+
+// Тема может менять высоту строки, даже когда размер панели остаётся прежним.
+watch([listBodyRef, () => isWorkingTree.value ? visibleFiles.value[0]?.path : visibleCommitFiles.value[0]?.path],
+  ([body], _, onCleanup) => {
+    if (!body) return;
+    const row = body.querySelector<HTMLElement>(".file-item");
+    const update = () => {
+      if (row?.offsetHeight) fileHeight.value = row.offsetHeight;
+      measureFiles();
+    };
+    const observer = new ResizeObserver(update);
+    if (row) observer.observe(row);
+    observer.observe(body);
+    update();
+    onCleanup(() => observer.disconnect());
+  }, { flush: "post" });
+
+watch([fileFilter, selectedDir, selectedCommit, stateFilters], () => {
+  if (listBodyRef.value) listBodyRef.value.scrollTop = 0;
+  fileScroll.value = 0;
+});
+
+watch(selectedFile, path => {
+  const body = listBodyRef.value;
+  if (!body || !path) return;
+  const list = isWorkingTree.value ? dirFilteredFiles.value : dirFilteredCommitFiles.value;
+  const top = list.findIndex(file => file.path === path) * fileHeight.value;
+  if (top < 0) return;
+  if (top < body.scrollTop) body.scrollTop = top;
+  else if (top + fileHeight.value > body.scrollTop + body.clientHeight) {
+    body.scrollTop = top + fileHeight.value - body.clientHeight;
+  }
+  measureFiles();
+}, { flush: "post" });
 
 // --- Построение дерева папок из текущего (отфильтрованного) списка ---
 interface TreeNode {
@@ -600,10 +651,10 @@ const stateIcons: Record<string, { letter: string; i18nKey: string }> = {
 // Текстовая метка состояния файла (колонка State). Помимо
 // state добавляем суффикс staged-статуса, чтобы было видно, попадёт ли файл
 // в коммит: «Modified · staged» / «Modified · unstaged» / «Modified · partial».
-function stateText(f: FileStatus): string {
+function stateText(f: FileStatus | CommitFile): string {
   const fl = i18n.value.files as Record<string, string>;
   const base = fl[stateIcons[f.state]?.i18nKey] || f.state;
-  if (f.state === "unchanged" || f.state === "untracked") return base;
+  if (!("staged" in f) || f.state === "unchanged" || f.state === "untracked") return base;
   if (f.staged === "staged") return `${base} · ${i18n.value.files.staged}`;
   if (f.staged === "partial") return `${base} · ${i18n.value.files.partiallyStaged}`;
   return base;
@@ -794,15 +845,17 @@ function compareCommitFile(path: string) {
       <div
         ref="listBodyRef"
         class="file-list-body"
+        @scroll.passive="measureFiles"
         tabindex="-1"
         @mousedown="onBodyMousedown"
         @keydown="onListKeydown"
         @contextmenu.prevent
       >
+      <div :style="{ height: fileWindow.top + 'px' }" />
       <!-- Working tree files -->
       <template v-if="isWorkingTree">
         <div
-          v-for="file in dirFilteredFiles"
+          v-for="file in visibleFiles"
           :key="file.path"
           class="file-item"
           :data-state="file.state"
@@ -842,30 +895,31 @@ function compareCommitFile(path: string) {
       <!-- Commit files -->
       <template v-else>
         <div
-          v-for="cf in dirFilteredCommitFiles"
+          v-for="cf in visibleCommitFiles"
           :key="cf.path"
           class="file-item"
-          :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
+          :data-state="cf.state"
           :class="{ selected: selectedPaths.includes(cf.path) }"
           @click="selectCommitFile(cf.path, $event)"
           @dblclick="compareCommitFile(cf.path)"
         >
           <span
             class="state-badge"
-            :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
-          >{{ commitChangedPaths.has(cf.path) ? 'M' : '·' }}</span>
+            :data-state="cf.state"
+          >{{ stateIcons[cf.state]?.letter }}</span>
           <span class="file-name" v-html="highlight(fileName(cf.path), fileFilter)" />
           <span class="file-dir" v-html="highlight(fileDir(cf.path), fileFilter)" />
           <span
             class="state-text"
-            :data-state="commitChangedPaths.has(cf.path) ? 'modified' : 'unchanged'"
-          >{{ commitChangedPaths.has(cf.path) ? i18n.files.stModified : i18n.files.stUnchanged }}</span>
-          <span v-if="commitChangedPaths.has(cf.path)" class="file-stats">
+            :data-state="cf.state"
+          >{{ stateText(cf) }}</span>
+          <span v-if="cf.state !== 'unchanged' && !cf.binary" class="file-stats">
             <span class="stat-add">+{{ cf.insertions }}</span>
             <span class="stat-del">-{{ cf.deletions }}</span>
           </span>
         </div>
       </template>
+      <div :style="{ height: fileWindow.bottom + 'px' }" />
       </div>
     </div>
 
@@ -1019,6 +1073,7 @@ function compareCommitFile(path: string) {
 }
 
 .file-list-body {
+  overflow-anchor: none;
   flex: 1;
   overflow-y: auto;
   outline: none;
@@ -1136,6 +1191,8 @@ function compareCommitFile(path: string) {
 }
 
 .file-item {
+  box-sizing: border-box;
+  height: 24px;
   display: flex;
   align-items: center;
   gap: 6px;

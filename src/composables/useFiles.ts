@@ -1,6 +1,6 @@
 import { ref, watch } from "vue";
 import { invoke, type InvokeOptions } from "@/composables/useProgress";
-import type { FileDiff, FileStatus, LineOp, LineHunkSelection } from "@/types";
+import type { CommitFile, FileStatus, LineOp, LineHunkSelection } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 import { useDiff } from "@/composables/useDiff";
 import { useLog } from "@/composables/useLog";
@@ -17,7 +17,7 @@ const selectedPaths = ref<string[]>([]);
 // Файлы выбранного коммита (с +/−). Загружает FileList; CommitDetails берёт
 // отсюда сводку для заголовка. commitFilesOid — коммит, к которому относится
 // список (пока новый грузится, там ещё старый — по oid это видно).
-const commitFiles = ref<FileDiff[]>([]);
+const commitFiles = ref<CommitFile[]>([]);
 const commitFilesOid = ref<string | null>(null);
 
 // Защита от гонки перекрывающихся refresh: применяем только самый свежий ответ.
@@ -54,9 +54,10 @@ export function useFiles() {
     if (seq !== refreshSeq || repoPath.value !== repo) return;
     const changed = files.value.length !== data.length || data.some((row, i) => {
       const current = files.value[i];
-      return row.path !== current.path || row.state !== current.state || row.staged !== current.staged;
+      return row.path !== current.path || row.state !== current.state || row.staged !== current.staged
+        || row.original_path !== current.original_path || row.worktree_state !== current.worktree_state;
     });
-    files.value = data;
+    if (changed) files.value = data;
     // Полный список файлов нужен только для "Show all files" (вся структура
     // рабочей копии). Без него дерево показывает только папки с изменениями.
     if (filesShowAll.value) {

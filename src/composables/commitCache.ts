@@ -1,5 +1,5 @@
 import { invoke } from "@/composables/useProgress";
-import type { FileDiff } from "@/types";
+import type { CommitFile, FileDiff } from "@/types";
 
 export function commitCache(maxEntries: number, maxBytes: number) {
   const entries = new Map<string, { value: Promise<unknown>; size: number }>();
@@ -37,7 +37,7 @@ export function commitCache(maxEntries: number, maxBytes: number) {
 const read = commitCache(96, 16 * 1024 * 1024);
 
 export function commitFiles(repoPath: string, oid: string) {
-  return read(repoPath, oid, "changes", () => invoke<FileDiff[]>("get_diff_commit", { repoPath, oid }));
+  return read(repoPath, oid, "changes", () => invoke<CommitFile[]>("get_diff_commit", { repoPath, oid }));
 }
 
 export function commitTree(repoPath: string, oid: string) {

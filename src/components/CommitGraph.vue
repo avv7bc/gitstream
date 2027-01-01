@@ -480,8 +480,8 @@ let graphScrollTop = 0;
 
 const worktreeIndex = computed(() => historyActive.value ? -1 : Math.max(0, headIdx.value));
 const rowCount = computed(() => historyActive.value ? historyResults.value.length : graphCount.value + 1);
-watch([firstVisibleRow, viewportHeight, historyActive, isLoadingMore, replacingGraph, graphStart, graphCount], () => {
-  if (historyActive.value || graphPageError.value || replacingGraph.value || isLoadingMore.value) return;
+watch([() => props.restoring, firstVisibleRow, viewportHeight, historyActive, isLoadingMore, replacingGraph, graphStart, graphCount], () => {
+  if (props.restoring || historyActive.value || graphPageError.value || replacingGraph.value || isLoadingMore.value) return;
   const first = Math.max(0, firstVisibleRow.value - 1);
   const last = first + Math.ceil(viewportHeight.value / GRAPH_ROW_H);
   const end = graphStart.value + commits.value.length;
@@ -705,7 +705,8 @@ function formatDate(iso: string): string {
     </div>
     <div v-else-if="overlapPending" class="overlap-status" role="status">{{ i18n.commitOverlap.loading }}</div>
     <div v-if="historyActive" class="overlap-status" role="status" :title="historyError || i18n.commitGraph.searchHint">
-      <template v-if="historyPending">{{ i18n.commitGraph.searching }}</template>
+      <template v-if="historyPending && historyResults.length && historyOffset === null">{{ i18n.commitGraph.localResults }}</template>
+      <template v-else-if="historyPending">{{ i18n.commitGraph.searching }}</template>
       <template v-else-if="historyError">{{ i18n.commitGraph.searchError }}</template>
       <template v-else-if="historyAmbiguous">{{ i18n.commitGraph.ambiguous }}</template>
       <template v-else-if="!historyResults.length">{{ i18n.commitGraph.noResults }}</template>

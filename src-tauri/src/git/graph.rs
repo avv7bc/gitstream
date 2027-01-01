@@ -9,101 +9,81 @@ pub fn assign_lanes(commits: &mut [CommitInfo]) {
     extend_lanes(commits, &mut Vec::new());
 }
 
-// Индексы lanes нужны: внутри циклов мы и читаем, и мутируем `lanes[i]` (снять
-// lane после мержа/прохода), и сравниваем номера колонок i/col между собой —
-// итераторный вариант ломает borrow и теряет смысл алгоритма колонок.
-#[allow(clippy::needless_range_loop)]
 pub(super) fn extend_lanes(commits: &mut [CommitInfo], lanes: &mut Vec<Option<String>>) {
-    for idx in 0..commits.len() {
-        let oid = commits[idx].oid.clone();
-        let parents = commits[idx].parents.clone();
-        let mut lines: Vec<GraphLine> = Vec::new();
-
-        // 1. колонка узла. `lane_was_active` = lane уже указывал на этот коммит
-        // (тянулась сверху); иначе lane появляется здесь впервые — над dot
-        // ничего нет, и его вертикаль рисуется только от dot вниз (`tip`),
-        // иначе получится «палка в воздух».
-        let (col, lane_was_active) = match lanes
-            .iter()
-            .position(|l| l.as_deref() == Some(oid.as_str()))
-        {
-            Some(c) => (c, true),
-            None => match lanes.iter().position(|l| l.is_none()) {
-                Some(c) => (c, false),
-                None => {
-                    lanes.push(None);
-                    (lanes.len() - 1, false)
-                }
-            },
-        };
-
-        // 2. входящие мержи: другие lane, указывающие на oid
-        for i in 0..lanes.len() {
-            if i != col && lanes[i].as_deref() == Some(oid.as_str()) {
-                let style = if i > col { "merge-left" } else { "merge-right" };
-                lines.push(GraphLine {
-                    from_column: i as u32,
-                    to_column: col as u32,
-                    color: (i as u32) % COLORS,
-                    style: style.to_string(),
-                });
-                lanes[i] = None;
-            }
-        }
-
-        // 3. узел разрешён
-        lanes[col] = None;
-
-        // 4. сквозные lane
-        for i in 0..lanes.len() {
-            if i != col && lanes[i].is_some() {
-                lines.push(GraphLine {
-                    from_column: i as u32,
-                    to_column: i as u32,
-                    color: (i as u32) % COLORS,
-                    style: "straight".to_string(),
-                });
-            }
-        }
-
-        // 5. вертикаль узла (всегда). Если lane появился здесь впервые,
-        // рисуем только нижнюю половину (`tip`).
-        lines.push(GraphLine {
-            from_column: col as u32,
-            to_column: col as u32,
-            color: (col as u32) % COLORS,
-            style: if lane_was_active { "straight" } else { "tip" }.to_string(),
-        });
-
-        // исходящие родители
-        if let Some((first, rest)) = parents.split_first() {
-            lanes[col] = Some(first.clone());
-            for p in rest {
-                let j = lanes
-                    .iter()
-                    .position(|l| l.as_deref() == Some(p.as_str()))
-                    .or_else(|| lanes.iter().position(Option::is_none))
-                    .unwrap_or_else(|| {
-                        lanes.push(None);
-                        lanes.len() - 1
-                    });
-                if j == col {
-                    continue;
-                }
-                lanes[j] = Some(p.clone());
-                lines.push(GraphLine {
-                    from_column: col as u32,
-                    to_column: j as u32,
-                    color: (j as u32) % COLORS,
-                    style: "fork".to_string(),
-                });
-            }
-        }
-        // корень (нет родителей): lanes[col] остаётся None
-
-        commits[idx].column = col as u32;
-        commits[idx].lines = lines;
+    for row in commits {
+        row.lines.clear();
+        row.column = advance_lanes(
+            lanes,
+            &row.oid,
+            row.parents.iter().map(String::as_str),
+            Some(&mut row.lines),
+        );
     }
+}
+
+// При восстановлении далёкой позиции нужны только переходы между колонками.
+// Линии рисуем тем же алгоритмом, когда страница попадает в видимое окно.
+pub(super) fn advance_lanes<'a>(
+    lanes: &mut Vec<Option<String>>,
+    oid: &str,
+    mut parents: impl Iterator<Item = &'a str>,
+    mut lines: Option<&mut Vec<GraphLine>>,
+) -> u32 {
+    let mut draw = |from: usize, to: usize, color: usize, style: &str| {
+        if let Some(lines) = lines.as_mut() {
+            lines.push(GraphLine {
+                from_column: from as u32,
+                to_column: to as u32,
+                color: color as u32 % COLORS,
+                style: style.to_owned(),
+            });
+        }
+    };
+    let active = lanes.iter().position(|lane| lane.as_deref() == Some(oid));
+    let col = active
+        .or_else(|| lanes.iter().position(Option::is_none))
+        .unwrap_or_else(|| {
+            lanes.push(None);
+            lanes.len() - 1
+        });
+    for (i, lane) in lanes.iter_mut().enumerate() {
+        if i != col && lane.as_deref() == Some(oid) {
+            draw(
+                i,
+                col,
+                i,
+                if i > col { "merge-left" } else { "merge-right" },
+            );
+            *lane = None;
+        }
+    }
+    for (i, lane) in lanes.iter().enumerate() {
+        if i != col && lane.is_some() {
+            draw(i, i, i, "straight");
+        }
+    }
+    draw(
+        col,
+        col,
+        col,
+        if active.is_some() { "straight" } else { "tip" },
+    );
+    lanes[col] = parents.next().map(str::to_owned);
+    for parent in parents {
+        let j = lanes
+            .iter()
+            .position(|lane| lane.as_deref() == Some(parent))
+            .or_else(|| lanes.iter().position(Option::is_none))
+            .unwrap_or_else(|| {
+                lanes.push(None);
+                lanes.len() - 1
+            });
+        if j != col {
+            lanes[j] = Some(parent.to_owned());
+            draw(col, j, j, "fork");
+        }
+    }
+    col as u32
 }
 
 #[cfg(test)]

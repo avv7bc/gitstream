@@ -52,14 +52,16 @@ pub fn worktree_paths(repo: &Path) -> Result<Vec<String>, GitError> {
         .collect())
 }
 
-pub fn branch_worktrees(repo: &Path) -> Result<HashMap<String, BranchWorktree>, GitError> {
+pub fn branch_worktrees(repo: &Path, active_dirty: Option<bool>) -> Result<HashMap<String, BranchWorktree>, GitError> {
     let output = run_git(repo, &["worktree", "list", "--porcelain", "-z"])?;
     Ok(worktree_records(&output)
         .filter_map(|record| {
             let branch = record.branch?;
             let path = Path::new(record.path);
             // A missing .git must not make Git report a parent repository's status.
-            let dirty = if path.join(".git").exists() {
+            let dirty = if path == repo && active_dirty.is_some() {
+                active_dirty
+            } else if path.join(".git").exists() {
                 run_git(
                     path,
                     &[
@@ -827,7 +829,14 @@ mod tests {
         let path = destination.0.join("external worktree");
         repo.git(&["worktree", "add", "-b", "review", path.to_str().unwrap()]);
 
-        let review = || branch_worktrees(&repo.0).unwrap().remove("refs/heads/review").unwrap();
+        let current_dirty = |cached| branch_worktrees(&repo.0, cached).unwrap().into_values()
+            .find(|tree| Path::new(&tree.path) == repo.0).unwrap().dirty;
+        fs::create_dir(repo.0.join("nested")).unwrap();
+        repo.write("nested/new", "untracked");
+        let dirty = !super::super::query::status(&repo.0).unwrap().is_empty();
+        assert!(dirty);
+        assert_eq!(current_dirty(Some(dirty)), current_dirty(None));
+        let review = || branch_worktrees(&repo.0, None).unwrap().remove("refs/heads/review").unwrap();
         assert_eq!(Path::new(&review().path), path.canonicalize().unwrap());
         assert_eq!(review().dirty, Some(false));
         fs::write(path.join("untracked"), "new").unwrap();

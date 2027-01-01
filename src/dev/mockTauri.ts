@@ -478,11 +478,21 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       }
       return version.id;
     }
+    case "get_graph_window":
     case "get_graph_page": {
       const snapshot = [...repos.values()].find(repo => graphVersions.get(repo)?.id === args.id);
       if (!snapshot) throw new Error("Graph history changed");
       const offset = Number(args.offset ?? 0);
       const commits = graphVersions.get(snapshot)!.commits;
+      if (cmd === "get_graph_window") {
+        const count = Math.min(commits.length, Math.ceil(Number(args.minimumRows) / 500) * 500);
+        const start = Math.max(0, Math.floor(Math.min(Number(args.anchor), count - 1) / 500) * 500 - 500);
+        return {
+          count, start, first: commits[0], selected: commits.slice(0, count).find(c => c.oid === args.selectedOid),
+          commits: commits.slice(start, Math.min(start + 1500, count)), has_more: count < commits.length,
+          head_index: commits.slice(0, count).findIndex(c => c.refs.some(r => r.kind === "current-branch")),
+        };
+      }
       return { commits: commits.slice(offset, offset + 500), has_more: commits.length > offset + 500 };
     }
     case "get_log": {
@@ -513,6 +523,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
     case "get_branches": return branches(st());
     case "get_tags": return tags(st());
     case "get_stashes": return st().stashes;
+    case "get_branch_stamp": return "mock";
     case "get_remotes": return ["origin"];
     case "get_remote_urls": return [{ name: "origin", url: `git@github.com:example-dev/${st().name}.git` }];
     case "get_tag_sync_status":
@@ -547,7 +558,7 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       const oids = args.oids as string[];
       return Object.fromEntries(oids.map((oid) => [oid, commitDiffs(st(), oid).map((diff) => diff.path)]));
     }
-    case "get_diff_commit": return commitDiffs(st(), String(args.oid ?? ""));
+    case "get_diff_commit": return commitDiffs(st(), String(args.oid ?? "")).map(f => ({ ...f, state: "modified" }));
     case "get_diff_commit_file": {
       const file = String(args.file ?? "");
       return commitDiffs(st(), String(args.oid ?? "")).find((d) => d.path === file) ?? emptyDiff(file);

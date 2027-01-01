@@ -175,12 +175,13 @@ it("bounds the resident graph and restores evicted pages in either direction", a
 
 it("restores a tab with a selection outside the visible graph window without opening search", async () => {
   const oid = "e".repeat(40);
-  invoke.mockImplementation(async (name: string, args: {offset: number}) =>
-    name !== "get_graph_page" ? 41 : {
-      commits: Array.from({ length: 500 }, (_, i) => row(args.offset + i === 20 ? oid : String(args.offset + i))),
-      has_more: true,
-    });
+  invoke.mockImplementation(async (name: string) => name === "get_graph_window" ? {
+    commits: Array.from({ length: 1000 }, (_, i) => row(String(4000 + i))),
+    count: 5000, start: 4000, first: row("0"), selected: row(oid), head_index: 0, has_more: true,
+  } : 41);
   await log.refresh(undefined, 5000, oid);
+  expect(invoke.mock.calls.filter(([name]) => name === "get_graph_page")).toHaveLength(0);
+  expect(log.graphStart.value).toBe(4000);
   await log.restoreCommit(oid);
   expect(log.selectedCommitInfo.value?.oid).toBe(oid);
   expect(log.historyActive.value).toBe(false);
@@ -192,9 +193,37 @@ it("reads a Shift selection across evicted pages without replacing the viewport"
       commits: Array.from({ length: 500 }, (_, i) => row(String(args.offset + i))),
       has_more: true,
     });
-  await log.refresh(undefined, 5000);
+  await log.refresh();
+  for (let i = 1; i < 10; i++) await log.loadMore();
   const ids = await log.readGraphRange(498, 4502, c => c.oid);
   expect(ids).toEqual(Array.from({ length: 4004 }, (_, i) => String(i + 498)));
   expect(log.graphStart.value).toBe(2500);
   expect(log.commits.value).toHaveLength(2500);
+});
+
+it("previews slow searches, then replaces local matches and applies Enter to the final result", async () => {
+  const pending = deferred<ReturnType<typeof result>>();
+  invoke.mockImplementation((name: string) => name === "search_history" ? pending.promise
+    : Promise.resolve(name === "get_graph_page" ? { commits: [row("local")], has_more: false } : 10));
+  await log.refresh();
+  log.setHistoryQuery("loc");
+  await vi.advanceTimersByTimeAsync(80);
+  expect(invoke.mock.calls[invoke.mock.calls.length - 1]?.[0]).toBe("search_history");
+  await vi.advanceTimersByTimeAsync(160);
+  expect(log.historyResults.value.map(c => c.oid)).toEqual(["local"]);
+  expect(log.historyPending.value).toBe(true);
+  log.openHistoryResult();
+  pending.resolve(result("global", false));
+  await vi.advanceTimersByTimeAsync(1);
+  expect(log.historyResults.value.map(c => c.oid)).toEqual(["global"]);
+  expect(log.selectedCommit.value).toBe("global");
+});
+
+it("keeps a longer debounce for short scans", async () => {
+  invoke.mockClear().mockResolvedValue(result("ok"));
+  log.setHistoryQuery("яя");
+  await vi.advanceTimersByTimeAsync(150);
+  expect(invoke).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(35);
+  expect(invoke).toHaveBeenCalledOnce();
 });

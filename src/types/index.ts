@@ -139,6 +139,15 @@ export interface DiffHunk {
   raw: string;
 }
 
+export interface CommitFile {
+  path: string;
+  state: FileState;
+  original_path?: string;
+  insertions: number;
+  deletions: number;
+  binary: boolean;
+}
+
 export interface FileDiff {
   path: string;
   hunks: DiffHunk[];

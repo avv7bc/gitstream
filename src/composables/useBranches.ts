@@ -12,10 +12,13 @@ const remoteUrls = ref<RemoteInfo[]>([]);
 
 // Защита от гонки перекрывающихся refresh: применяем только самый свежий ответ.
 let refreshSeq = 0;
+let cachedStamp: string | undefined;
+let lastCheck = 0;
 
 const { repoPath } = useRepo();
 watch(repoPath, () => {
   ++refreshSeq;
+  cachedStamp = undefined;
   branches.value = [];
   tags.value = [];
   stashes.value = [];
@@ -26,15 +29,22 @@ watch(repoPath, () => {
 export function useBranches() {
   const { networkTimeoutSecs } = useSettings();
 
-  async function refresh(options?: InvokeOptions) {
+  async function refresh(options?: InvokeOptions, activeDirty?: boolean, poll?: { graphChanged: boolean }) {
     const path = repoPath.value;
     if (!path) return;
     const seq = ++refreshSeq;
-    const [b, t, s, r, ru] = await Promise.all([
-      invoke<BranchInfo[]>("get_branches", { repoPath: path }, options),
+    const stamp = await invoke<string>("get_branch_stamp", { repoPath: path }, options);
+    if (seq !== refreshSeq || repoPath.value !== path) return;
+    if (poll && !poll.graphChanged && cachedStamp === stamp && performance.now() - lastCheck < 30_000) {
+      const current = branches.value.find(branch => branch.is_current)?.worktree;
+      if (current && activeDirty !== undefined) current.dirty = activeDirty;
+      return;
+    }
+    cachedStamp = undefined;
+    const [b, t, s, ru] = await Promise.all([
+      invoke<BranchInfo[]>("get_branches", { repoPath: path, activeDirty }, options),
       invoke<TagInfo[]>("get_tags", { repoPath: path }, options),
       invoke<StashEntry[]>("get_stashes", { repoPath: path }, options),
-      invoke<string[]>("get_remotes", { repoPath: path }, options),
       invoke<RemoteInfo[]>("get_remote_urls", { repoPath: path }, options),
     ]);
     // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
@@ -42,7 +52,9 @@ export function useBranches() {
     branches.value = b;
     tags.value = t;
     stashes.value = s;
-    remotes.value = r;
+    remotes.value = [...new Set(ru.map(remote => remote.name))];
+    cachedStamp = stamp;
+    lastCheck = performance.now();
     remoteUrls.value = ru;
   }
 

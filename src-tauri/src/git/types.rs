@@ -191,3 +191,14 @@ pub struct RepoStats {
     pub by_day: Vec<DayEntry>,
 }
 
+
+#[derive(Serialize, Debug)]
+pub struct CommitFile {
+    pub path: String,
+    pub state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_path: Option<String>,
+    pub insertions: u64,
+    pub deletions: u64,
+    pub binary: bool,
+}
