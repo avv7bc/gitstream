@@ -134,3 +134,22 @@ describe("graph pagination", () => {
     expect(log.isLoadingMore.value).toBe(false);
   });
 });
+
+it("replaces active search results when a fetch changes the graph snapshot", async () => {
+  let snapshot = 20;
+  invoke.mockImplementation(async (name: string) => {
+    if (name === "open_graph_history") return snapshot;
+    if (name === "get_graph_page") return { commits: [row("head")], has_more: false };
+    return result(String(snapshot), false);
+  });
+  await log.refresh();
+  log.setHistoryQuery("feature");
+  await vi.advanceTimersByTimeAsync(200);
+  expect(log.historyResults.value.map(c => c.oid)).toEqual(["20"]);
+  await log.refresh();
+  expect(invoke.mock.calls.filter(([name]) => name === "search_history")).toHaveLength(1);
+  snapshot++;
+  await log.refresh();
+  await vi.advanceTimersByTimeAsync(200);
+  expect(log.historyResults.value.map(c => c.oid)).toEqual(["21"]);
+});

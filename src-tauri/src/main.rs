@@ -40,7 +40,6 @@ fn main() {
             tray::restore(app)
         }))
         .manage(tray::TrayState::default())
-        .manage(git::history_search::HistorySearch::default())
         .manage(git::graph_history::GraphHistory::default())
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -59,6 +58,7 @@ fn main() {
                 }
                 Err(e) => eprintln!("askpass server failed to start: {e}"),
             }
+            app.manage(git::history_search::HistorySearch::new(app.path().app_cache_dir().ok()));
             app.manage(crate::mail::MailState::open(app.handle()));
             if let Some(window) = app.get_webview_window("main") {
                 #[cfg(target_os = "linux")]

@@ -1,10 +1,12 @@
-use std::{collections::HashSet, path::Path, process::Stdio};
+mod index;
+
+use std::{
+    collections::HashSet,
+    path::{Path, PathBuf},
+};
 
 use serde::Serialize;
-use tokio::{
-    io::{AsyncBufReadExt, BufReader},
-    sync::watch,
-};
+use tokio::sync::watch;
 
 use super::{
     query::{is_full_oid, parse_commit_record, LOG_FORMAT},
@@ -17,6 +19,7 @@ const PAGE_SIZE: usize = 100;
 #[derive(Default)]
 pub struct HistorySearch {
     latest: watch::Sender<u64>,
+    index: index::SearchIndex,
 }
 
 #[derive(Default, Serialize)]
@@ -28,6 +31,13 @@ pub struct Results {
 }
 
 impl HistorySearch {
+    pub fn new(cache: Option<PathBuf>) -> Self {
+        Self {
+            index: index::SearchIndex::new(cache),
+            ..Self::default()
+        }
+    }
+
     pub async fn run(
         &self,
         id: u64,
@@ -39,6 +49,7 @@ impl HistorySearch {
             if id <= *latest {
                 return false;
             }
+            self.index.switch(repo.unwrap_or_else(|| Path::new("")));
             *latest = id;
             true
         });
@@ -49,7 +60,7 @@ impl HistorySearch {
         tokio::select! {
             biased;
             _ = latest.wait_for(|&latest| latest > id) => Ok(Results::default()),
-            result = search(repo, query, offset) => result,
+            result = self.search(repo, query, offset, self.latest.subscribe()) => result,
         }
     }
 }
@@ -95,110 +106,82 @@ async fn ambiguous_prefix(repo: &Path, query: &str) -> Result<bool, String> {
             > 1)
 }
 
-async fn search(repo: &Path, query: &str, offset: usize) -> Result<Results, String> {
-    let revision = resolve(repo, query).await?;
-    if revision.is_none() && ambiguous_prefix(repo, query).await? {
-        return Ok(Results {
-            ambiguous: true,
-            ..Results::default()
-        });
-    }
+impl HistorySearch {
+    async fn search(
+        &self,
+        repo: &Path,
+        query: &str,
+        offset: usize,
+        latest: watch::Receiver<u64>,
+    ) -> Result<Results, String> {
+        // Следующие страницы относятся к уже выбранному снимку. Для ревизий страниц нет.
+        if offset > 0 {
+            return self.index.page(repo, query, offset, latest).await;
+        }
+        let revision = resolve(repo, query).await?;
+        if revision.is_none() && ambiguous_prefix(repo, query).await? {
+            return Ok(Results {
+                ambiguous: true,
+                ..Results::default()
+            });
+        }
 
-    let remotes = git(repo)
-        .arg("remote")
-        .output()
-        .await
-        .map_err(|e| e.to_string())?;
-    let remotes = String::from_utf8_lossy(&remotes.stdout)
-        .lines()
-        .map(str::to_owned)
-        .collect::<Vec<_>>();
-    let format = format!("--format=tformat:{}", LOG_FORMAT.trim_start_matches("%x1e"));
-    let mut command = git(repo);
-    command.args([
-        "log",
-        "--no-show-signature",
-        "--no-notes",
-        "--topo-order",
-        "-z",
-        &format,
-    ]);
-    if let Some(oid) = &revision {
-        command.args(["-1", oid]);
-    } else {
-        command.args(["--branches", "--remotes", "--tags"]);
-        if let Some(head) = resolve(repo, "HEAD").await? {
-            command.arg(head);
-        }
-    }
-    let mut child = command
-        .arg("--")
-        .stdout(Stdio::piped())
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    let mut stdout = BufReader::new(child.stdout.take().expect("piped git stdout"));
-    let mut record = Vec::new();
-    let mut result = Results {
-        exact: revision.is_some(),
-        ..Results::default()
-    };
-    let mut skipped = 0;
-    let query = query.to_lowercase();
-    let unpushed = HashSet::new();
-    // With -z, the final NUL terminates the eighth field and the record.
-    'records: loop {
-        record.clear();
-        for _ in 0..8 {
-            if stdout
-                .read_until(0, &mut record)
-                .await
-                .map_err(|e| e.to_string())?
-                == 0
-            {
-                break 'records;
-            }
-        }
-        let Some(commit) = parse_commit_record(
-            &String::from_utf8_lossy(&record[..record.len() - 1]),
-            &remotes,
-            &unpushed,
-        ) else {
-            continue;
+        let Some(oid) = revision else {
+            return self.index.page(repo, query, offset, latest).await;
         };
-        if !result.exact
-            && ![
-                &commit.message,
-                &commit.author,
-                &commit.author_email,
-                &commit.oid,
-                &commit.date,
-            ]
-            .into_iter()
-            .chain(commit.refs.iter().map(|r| &r.name))
-            .any(|value| value.to_lowercase().contains(&query))
-        {
-            continue;
+
+        // Переход к конкретной ревизии работает и до построения индекса.
+        let remotes = git(repo)
+            .arg("remote")
+            .output()
+            .await
+            .map_err(|e| e.to_string())?;
+        let remotes = String::from_utf8_lossy(&remotes.stdout)
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        let output = git(repo)
+            .args([
+                "log",
+                "-1",
+                "--no-show-signature",
+                "--no-notes",
+                "-z",
+                &format!("--format=tformat:{}", LOG_FORMAT.trim_start_matches("%x1e")),
+                &oid,
+                "--",
+            ])
+            .output()
+            .await
+            .map_err(|e| e.to_string())?;
+        if !output.status.success() {
+            return Err(format!("git log exited with {}", output.status));
         }
-        if skipped < offset {
-            skipped += 1;
-        } else if result.commits.len() == PAGE_SIZE {
-            result.next_offset = Some(offset + PAGE_SIZE);
-            return Ok(result);
-        } else {
-            result.commits.push(commit);
-        }
+        let record = output
+            .stdout
+            .strip_suffix(&[0])
+            .ok_or("Truncated git log")?;
+        let commit =
+            parse_commit_record(&String::from_utf8_lossy(record), &remotes, &HashSet::new())
+                .ok_or("Malformed git log")?;
+        Ok(Results {
+            commits: vec![commit],
+            exact: true,
+            ..Results::default()
+        })
     }
-    let status = child.wait().await.map_err(|e| e.to_string())?;
-    if !status.success() {
-        return Err(format!("git log exited with {status}"));
-    }
-    Ok(result)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{io::Write, path::PathBuf};
+    use std::{io::Write, process::Stdio};
+
+    async fn search(repo: &Path, query: &str, offset: usize) -> Result<Results, String> {
+        HistorySearch::default()
+            .run(1, Some(repo), query, offset)
+            .await
+    }
 
     fn run(repo: &Path, args: &[&str]) -> String {
         super::super::query::run_git(repo, args).unwrap()
@@ -337,5 +320,82 @@ mod tests {
         state.run(2, None, "", 0).await.unwrap();
         let stale = state.run(1, Some(repo), "HEAD", 0).await.unwrap();
         assert!(stale.commits.is_empty());
+    }
+
+    #[tokio::test]
+    async fn index_reuses_pages_and_survives_restart_and_ref_changes() {
+        let fixture = Repo::new("index");
+        let repo = &fixture.0;
+        fixture.history(501);
+        let dir = tempfile::tempdir().unwrap();
+        let state = HistorySearch::new(Some(dir.path().into()));
+        let mut ids = HashSet::new();
+        for n in 0..5 {
+            let page = state
+                .run(n + 1, Some(repo), "newer entry", n as usize * PAGE_SIZE)
+                .await
+                .unwrap();
+            assert_eq!(page.commits.len(), PAGE_SIZE);
+            assert!(page.commits.iter().all(|c| ids.insert(c.oid.clone())));
+            assert_eq!(page.next_offset.is_some(), n < 4);
+        }
+        let first = state.run(6, Some(repo), "СТАРЫЙ", 0).await.unwrap();
+        assert_eq!(first.commits.len(), 1);
+        assert_eq!(state.index.stats(), (1, 501));
+        drop(state);
+        let state = HistorySearch::new(Some(dir.path().into()));
+        for (i, term) in [
+            "ПЕ",
+            "@example.",
+            "2023-",
+            "новый OR ",
+            r#""quoted""#,
+            "e",
+            "%_",
+        ]
+        .iter()
+        .enumerate()
+        {
+            let page = state.run(i as u64 + 1, Some(repo), term, 0).await.unwrap();
+            assert_eq!(page.commits.is_empty(), matches!(i, 3 | 4 | 6), "{term}");
+        }
+        assert_eq!(state.index.stats(), (0, 0));
+        run(repo, &["tag", "my-tag-marker", "HEAD~500"]);
+        let page = state.run(20, Some(repo), "tag-mark", 0).await.unwrap();
+        assert_eq!(page.commits[0].oid, first.commits[0].oid);
+        assert_eq!(state.index.stats(), (1, 1));
+        run(repo, &["tag", "-d", "my-tag-marker"]);
+        run(repo, &["update-ref", "refs/heads/main", "HEAD~500"]);
+        assert!(state
+            .run(21, Some(repo), "newer entry", 0)
+            .await
+            .unwrap()
+            .commits
+            .is_empty());
+        assert!(state
+            .run(22, Some(repo), "tag-mark", 0)
+            .await
+            .unwrap()
+            .commits
+            .is_empty());
+    }
+    #[tokio::test]
+    async fn damaged_cache_falls_back_to_a_temporary_index() {
+        let fixture = Repo::new("corrupt");
+        fixture.history(2);
+        let dir = tempfile::tempdir().unwrap();
+        let state = HistorySearch::new(Some(dir.path().into()));
+        state.run(1, Some(&fixture.0), "newer", 0).await.unwrap();
+        drop(state);
+        let file = std::fs::read_dir(dir.path().join("history-v1"))
+            .unwrap()
+            .next()
+            .unwrap()
+            .unwrap()
+            .path();
+        std::fs::write(file, b"broken cache").unwrap();
+        let state = HistorySearch::new(Some(dir.path().into()));
+        let page = state.run(2, Some(&fixture.0), "newer", 0).await.unwrap();
+        assert_eq!(page.commits.len(), 1);
     }
 }

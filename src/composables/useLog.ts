@@ -59,12 +59,12 @@ function nextRequestId() {
   return requestId;
 }
 
-function stopSearch() {
+function stopSearch(path: string | null = null) {
   clearTimeout(searchTimer);
   searchTimer = undefined;
   const id = nextRequestId();
   if (historyPending.value) {
-    void invoke("search_history", { requestId: id, query: "", offset: 0 }, { silent: true })
+    void invoke("search_history", { repoPath: path, requestId: id, query: "", offset: 0 }, { silent: true })
       .catch(error => logError(String(error)));
   }
   historyPending.value = false;
@@ -74,14 +74,18 @@ watch(selectedCommit, oid => {
   searchedSelection.value = historyResults.value.find(row => row.oid === oid) ?? null;
 }, { flush: "sync" });
 
-function clearSearch() {
-  stopSearch();
-  historyQuery.value = "";
+function resetResults() {
   historyResults.value = [];
-  searchedSelection.value = null;
   historyOffset.value = null;
   historyError.value = "";
   historyAmbiguous.value = false;
+}
+
+function clearSearch() {
+  stopSearch();
+  resetResults();
+  historyQuery.value = "";
+  searchedSelection.value = null;
   selectOnResult = false;
   if (selectedCommit.value !== "__worktree__" && !commits.value.some(row => row.oid === selectedCommit.value)) {
     selectedCommit.value = commits.value[0]?.oid ?? null;
@@ -126,11 +130,8 @@ function setHistoryQuery(value: string) {
   const changed = value.trim() !== historyQuery.value.trim();
   historyQuery.value = value;
   if (!changed || !repoPath.value) return;
-  stopSearch();
-  historyResults.value = [];
-  historyOffset.value = null;
-  historyError.value = "";
-  historyAmbiguous.value = false;
+  stopSearch(repoPath.value);
+  resetResults();
   selectOnResult = false;
   historyPending.value = true;
   const id = nextRequestId();
@@ -216,10 +217,16 @@ export function useLog() {
           replacement.push(...page.commits);
           more = page.has_more;
         }
+        const refreshSearch = graphId !== null && historyActive.value;
         graphId = id;
         commits.value = replacement;
         hasMore.value = more;
         graphPageError.value = "";
+        if (refreshSearch) {
+          stopSearch(repoPath.value);
+          resetResults();
+          void runSearch(nextRequestId(), 0);
+        }
       }
       const oid = selectedCommit.value;
       if (oid !== "__worktree__" && searchedSelection.value?.oid !== oid

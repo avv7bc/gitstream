@@ -44,7 +44,7 @@ struct Pages {
     failed: bool,
 }
 
-struct LogStream {
+pub(super) struct LogStream {
     child: Child,
     stdout: BufReader<ChildStdout>,
     remotes: Vec<String>,
@@ -57,7 +57,7 @@ fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 
-fn fingerprint(path: &Path) -> Result<String> {
+pub(super) fn fingerprint(path: &Path) -> Result<String> {
     let refs = query::run_git(
         path,
         &[
@@ -114,7 +114,7 @@ impl GraphHistory {
     }
 
     pub fn page(&self, id: u64, offset: usize) -> Result<Page> {
-        if offset % PAGE_SIZE != 0 {
+        if !offset.is_multiple_of(PAGE_SIZE) {
             return Err("Invalid graph page offset".into());
         }
         let snapshot = self
@@ -174,11 +174,8 @@ impl Pages {
         }
         self.done = self.next_row.is_none();
         if self.done {
-            if let Some(mut stream) = self.stream.take() {
-                let status = stream.child.wait().map_err(error)?;
-                if !status.success() {
-                    return Err(format!("git log exited with {status}"));
-                }
+            if let Some(stream) = self.stream.take() {
+                stream.finish()?;
             }
         }
         graph::extend_lanes(&mut commits, &mut self.lanes);
@@ -210,31 +207,73 @@ impl LogStream {
         } else {
             query::unpushed_set(path)
         };
+        Self::start(
+            path,
+            query::graph_log_args(path),
+            remotes,
+            unpushed,
+            all_unpushed,
+        )
+        .map(Some)
+    }
+
+    pub(super) fn search(path: &Path) -> Result<Self> {
+        // Поиск включает также историю, доступную только через теги и удалённые ветки.
+        let mut args = vec!["log", "--topo-order", "--branches", "--remotes", "--tags"];
+        if query::run_git(path, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok() {
+            args.push("HEAD");
+        }
+        Self::start(
+            path,
+            args,
+            query::remotes(path).map_err(error)?,
+            HashSet::new(),
+            false,
+        )
+    }
+
+    fn start<S: AsRef<std::ffi::OsStr>>(
+        path: &Path,
+        args: Vec<S>,
+        remotes: Vec<String>,
+        unpushed: HashSet<String>,
+        all_unpushed: bool,
+    ) -> Result<Self> {
         let mut child = crate::shell_env::command("git")
             .args(["-c", "core.quotePath=false", "-C"])
             .arg(path)
-            .args(query::graph_log_args(path))
+            .args(args)
             .args(["--no-show-signature", "--no-notes", "-z"])
             .arg(format!(
                 "--format=tformat:{}",
                 query::LOG_FORMAT.trim_start_matches("%x1e")
             ))
+            .arg("--")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
             .map_err(error)?;
         let stdout = BufReader::new(child.stdout.take().expect("piped git stdout"));
-        Ok(Some(Self {
+        Ok(Self {
             child,
             stdout,
             remotes,
             unpushed,
             all_unpushed,
             record: Vec::new(),
-        }))
+        })
     }
 
-    fn next(&mut self) -> Result<Option<CommitInfo>> {
+    pub(super) fn finish(mut self) -> Result<()> {
+        let status = self.child.wait().map_err(error)?;
+        if status.success() {
+            Ok(())
+        } else {
+            Err(format!("git log exited with {status}"))
+        }
+    }
+
+    pub(super) fn next(&mut self) -> Result<Option<CommitInfo>> {
         self.record.clear();
         // -z terminates the eighth field and permits record separators in commit messages.
         for field in 0..8 {

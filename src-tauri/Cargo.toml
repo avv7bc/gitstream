@@ -31,7 +31,7 @@ mail-parser = { version = "1", features = ["full_encoding"] }
 ammonia = "4"
 # Только встроенный CSS писем. Без загрузки таблиц стилей по сети и с диска.
 css-inline = { version = "1.0", default-features = false }
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.37", features = ["bundled", "hooks"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "0.8"
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }

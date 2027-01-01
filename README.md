@@ -33,7 +33,8 @@ GitStream is a desktop Git client for Linux, macOS, and Windows. Group repositor
 - Highlights unpushed commits (filled circles)
 - Working Tree / Index row above the graph — double-click opens the commit dialog
 - Selected commit details: author, date, message, changed files
-- Filter commits by message, author, SHA, date, or ref name
+- Search all reachable commits by message, author, email, SHA, date, or ref name. Enter a Git revision such as `HEAD~20` to jump directly to it.
+- The first text search builds a local SQLite index in the app cache (`history-v1`). It stores commit metadata and messages across restarts, including commits reachable only from tags or remote branches. Queries of three or more characters use trigrams. Shorter queries scan the cached text.
 - **File History** — commit log of a single file (`git log --follow`), its diff at the selected commit, and jump-to-commit in the graph
 - **Blame** — per-line authorship (`git blame --porcelain`) with a commit/author/date gutter; click a line to jump to its commit
 
