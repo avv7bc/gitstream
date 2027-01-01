@@ -12,6 +12,8 @@ import MailIcon from "@/components/mail/MailIcon.vue";
 import { isRelation, label, objectKey, qualified, sections, toolsFor } from "@/utils/sqlStudio";
 import { tableData, type Row, type DataAction } from "@/utils/sqlData";
 import SqlDataEditor from "./SqlDataEditor.vue";
+import SqlCompare from "./SqlCompare.vue";
+import SqlRelations from "./SqlRelations.vue";
 import SqlExplorer from "./SqlExplorer.vue";
 import SqlDesigner from "./SqlDesigner.vue";
 import SqlEditor from "./SqlEditor.vue";
@@ -61,6 +63,7 @@ const editorPage = ref<"editor" | "results">("editor");
 const resultPage = ref<"rows" | "structure" | "log">("rows");
 const libraries = ["saved", "history"] as const;
 const library = ref<typeof libraries[number] | null>(null);
+const comparing = ref(false);
 const queryName = ref("");
 const saveNameOpen = ref(false);
 function reportError(error: unknown) {
@@ -179,6 +182,7 @@ function pickObject(object: SqlObject) {
 }
 
 async function inspect(object: SqlObject, section: SqlSection) {
+  comparing.value = false;
   if (selectedKey.value !== objectKey(object)) clearSelection();
   if (view.columnRequest) void cancelSql(view.columnRequest).catch(() => undefined);
   const request = crypto.randomUUID();
@@ -306,7 +310,7 @@ async function run(sql: string, tab = activeTab.value) {
     if (tab.pending === request) {
       tab.result = markRaw(result);
       log.queryResult(result, performance.now() - started);
-      if (/^\s*(?:create|alter|drop|rename|comment|truncate|refresh|reindex)\b/i.test(sql)) {
+      if (/^\s*(?:create|alter|drop|rename|comment|truncate|refresh|reindex|grant|revoke)\b/i.test(sql)) {
         log.notify({ kind: "success", title: i18n.value.sql.complete, text: tab.name });
         await connect();
       }
@@ -493,11 +497,17 @@ async function createQuery(item?: SavedSql) {
             <div class="sql-strip sql-inspector">
               <button v-for="section in availableSections" :key="section" class="toolbar-btn" :aria-pressed="section === view.section"
                 :disabled="!available" @click="inspect(view.selected,section)">{{ i18n.studio.section[section] }}</button>
+              <button v-if="view.section === 'columns' && view.columns" class="toolbar-btn compare" :aria-pressed="comparing"
+                @click="comparing = !comparing">{{ i18n.studio.compare }}</button>
               <button v-if="sourceSql" class="btn btn-secondary" @click="newTab(label(view.selected),sourceSql)">{{ i18n.studio.openSql }}</button>
               <button v-if="!node.profile.readOnly || isRelation(view.selected)" class="toolbar-btn" :disabled="!available"
                 @click="editObject(view.selected)"><MailIcon name="pen" :size="13" />{{ i18n.studio.actions }}</button>
             </div>
             <p v-if="view.columnRequest" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
+            <SqlCompare v-else-if="comparing && view.columns" :object="view.selected" :columns="view.columns" :objects="view.objects"
+              :profile="node.profile" @error="reportError" @close="comparing=false" @open="newTab(i18n.studio.compare,$event)" />
+            <SqlRelations v-else-if="view.section === 'relations' && view.details" :result="view.details"
+              :engine="engine" :objects="view.objects" @pick="pickObject" @open="newTab('JOIN',$event)" />
             <pre v-else-if="sourceSql" class="sql-source" tabindex="0">{{ sourceSql }}</pre>
             <SqlResultTable v-else-if="view.details" :result="view.details" structure />
           </template>

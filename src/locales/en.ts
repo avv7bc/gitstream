@@ -998,6 +998,10 @@ export const en: Translations = {
     keys: "J/K to move, R to reply, E to archive, Ctrl+A to select all, Del to delete",
   },
   studio: {
+    role: "Role",
+    compare: "Compare columns",
+    sets: "Distinct row differences",
+    differences: "Differences",
     create: "Create object",
     edit: "Edit object",
     actions: "Actions",
@@ -1039,6 +1043,7 @@ export const en: Translations = {
     value: "Value",
     ignore: "Skip",
     section: {
+      relations: "Relationships",
       columns: "Columns",
       indexes: "Indexes",
       keys: "Constraints",
@@ -1061,6 +1066,8 @@ export const en: Translations = {
       dictionary: "Dictionaries",
     },
     action: {
+      grant: "Grant privileges",
+      revoke: "Revoke privileges",
       database: "Database",
       schema: "Schema",
       table: "Table",

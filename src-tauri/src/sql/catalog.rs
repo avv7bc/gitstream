@@ -10,6 +10,7 @@ pub enum Section {
     Triggers,
     Properties,
     Access,
+    Relations,
 }
 
 pub fn objects(engine: Engine) -> &'static str {
@@ -101,6 +102,13 @@ pub fn details(
                     UNION ALL SELECT s,pos+2000 FROM chunks WHERE length(s)>=pos+2000)
                     SELECT substr(s,pos,2000) AS source FROM chunks ORDER BY pos",quoted(kind)),
                 Indexes => format!("SELECT name, [unique], origin, partial FROM pragma_index_list({table})"),
+                Relations => format!("SELECT s.name || ':' || fk.id AS constraint_id,
+                    'main' AS child_schema, s.name AS child_table, fk.[from] AS child_column,
+                    'main' AS parent_schema, fk.[table] AS parent_table, coalesce(fk.[to], pk.name) AS parent_column
+                    FROM sqlite_schema AS s JOIN pragma_foreign_key_list(s.name) AS fk
+                    LEFT JOIN pragma_table_info(fk.[table]) AS pk ON pk.pk=fk.seq+1
+                    WHERE s.type='table' AND (s.name={table} OR fk.[table]={table} COLLATE NOCASE)
+                    ORDER BY s.name, fk.id, fk.seq"),
                 Keys => format!("SELECT id, seq, [from], [table], [to], on_update, on_delete FROM pragma_foreign_key_list({table})"),
                 Triggers => format!("SELECT name, sql FROM sqlite_schema WHERE type='trigger' AND tbl_name={table}"),
                 _ => return Err("Unsupported SQLite object section".into()),
@@ -143,6 +151,17 @@ pub fn details(
                 }
                 Indexes => format!("SELECT indexrelid::regclass AS name, indisunique AS unique_index, indisprimary AS pk,
                     pg_get_indexdef(indexrelid) AS definition FROM pg_catalog.pg_index WHERE indrelid={id} ORDER BY 1"),
+                Relations => format!("SELECT k.oid AS constraint_id, ns.nspname AS child_schema, c.relname AS child_table,
+                    a.attname AS child_column, ps.nspname AS parent_schema, p.relname AS parent_table, b.attname AS parent_column
+                    FROM pg_catalog.pg_constraint k
+                    JOIN pg_catalog.pg_class c ON c.oid=k.conrelid
+                    JOIN pg_catalog.pg_class p ON p.oid=k.confrelid
+                    JOIN pg_catalog.pg_namespace ns ON ns.oid=c.relnamespace
+                    JOIN pg_catalog.pg_namespace ps ON ps.oid=p.relnamespace
+                    CROSS JOIN LATERAL generate_subscripts(k.conkey, 1) AS i
+                    JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid AND a.attnum=k.conkey[i]
+                    JOIN pg_catalog.pg_attribute b ON b.attrelid=p.oid AND b.attnum=k.confkey[i]
+                    WHERE k.contype='f' AND (k.conrelid={id} OR k.confrelid={id}) ORDER BY k.oid, i"),
                 Keys => format!("SELECT conname AS name, pg_get_constraintdef(oid,true) AS definition,
                     convalidated AS validated FROM pg_catalog.pg_constraint WHERE conrelid={id} ORDER BY 1"),
                 Triggers => format!("SELECT tgname AS name, tgenabled AS enabled, pg_get_triggerdef(oid,true) AS definition

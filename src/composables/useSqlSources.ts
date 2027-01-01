@@ -2,7 +2,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { ref, shallowRef } from "vue";
 import type { SqlNode, SqlProfile } from "@/utils/sourceTree";
 
-export type SqlSection = "columns" | "source" | "indexes" | "keys" | "triggers" | "properties" | "access";
+export type SqlSection = "columns" | "source" | "indexes" | "keys" | "triggers" | "properties" | "access" | "relations";
 
 export type SqlOperation =
   | { kind: "probe"; createIfMissing?: boolean }

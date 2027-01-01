@@ -33,19 +33,19 @@ export function sections(engine: SqlEngine, o: SqlObject): SqlSection[] {
     if (o.kind === "index" || o.kind === "trigger") return ["source"];
     if (o.kind === "view") return ["columns", "source", "access", "properties"];
     if (o.kind === "materialized") return ["columns", "source", "indexes", "properties"];
-    if (isRelation(o)) return ["columns", "keys", "indexes", "triggers", "access", "properties"];
+    if (isRelation(o)) return ["columns", "keys", "relations", "indexes", "triggers", "access", "properties"];
     return ["properties"];
   }
   if (!isRelation(o)) return ["source"];
   if (o.kind !== "table") return ["columns", "source"];
-  return engine === "sqlite" ? ["columns", "keys", "indexes", "triggers", "source"]
+  return engine === "sqlite" ? ["columns", "keys", "relations", "indexes", "triggers", "source"]
     : ["columns", "source", "indexes", "properties"];
 }
 
 export type Action = "database" | "schema" | "table" | "view" | "sequence" | "function" | "procedure"
   | "rename" | "drop" | "addColumn" | "renameColumn" | "dropColumn" | "modifyType" | "setDefault"
   | "nullable" | "index" | "constraint" | "foreignKey" | "dropConstraint" | "comment" | "owner"
-  | "select" | "refresh" | "call" | "truncate" | "enum" | "analyze" | "trigger" | "reindex";
+  | "grant" | "revoke" | "select" | "refresh" | "call" | "truncate" | "enum" | "analyze" | "trigger" | "reindex";
 
 export function creations(engine: SqlEngine): Action[] {
   if (engine === "postgres") return ["table", "schema", "view", "function", "procedure", "sequence", "enum", "database"];
@@ -66,6 +66,7 @@ export function actions(engine: SqlEngine, o: SqlObject): Action[] {
   }
   if (engine === "postgres") {
     if (isRoutine(o)) list.push("call");
+    if (isRelation(o)) list.push("grant", "revoke");
     if (o.kind === "materialized") list.push("refresh");
     if (o.kind !== "trigger") list.push("rename", "comment");
     if (!["index", "trigger"].includes(o.kind)) list.push("owner");
@@ -85,7 +86,7 @@ export function draft(engine: SqlEngine, schema: string) {
     name: "", schema, column: "", fields: [emptyField(engine)], selected: [] as string[], expression: "",
     args: "", returns: "integer", language: "sql", unique: false, required: false, key: "UNIQUE",
     target: "", targetSchema: schema, targetColumn: "", condition: "", limit: 100, descending: false,
-    timing: "AFTER", event: "INSERT", owner: "",
+    privilege: "SELECT", timing: "AFTER", event: "INSERT", owner: "",
   };
 }
 export type Draft = ReturnType<typeof draft>;
@@ -171,6 +172,8 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
       ? `${alter} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${q(d.targetSchema)}.${q(d.target)} (${q(d.targetColumn)});` : "";
     case "dropConstraint": return `${alter} DROP CONSTRAINT ${name};`;
     case "comment": return `COMMENT ON ${type} ${identity} IS ${valueSql(engine, d.expression || null)};`;
+    case "grant": return valid(d.owner) ? `GRANT ${d.privilege} ON TABLE ${obj} TO ${q(d.owner)};` : "";
+    case "revoke": return valid(d.owner) ? `REVOKE ${d.privilege} ON TABLE ${obj} FROM ${q(d.owner)};` : "";
     case "owner": return valid(d.owner) ? `ALTER ${type} ${identity} OWNER TO ${q(d.owner)};` : "";
     case "refresh": return `REFRESH MATERIALIZED VIEW ${obj};`;
     case "analyze": return `ANALYZE ${obj};`;

@@ -435,3 +435,30 @@ async fn sqlite_studio_catalog_and_full_source() {
     let indexes = load(serde_json::json!({"kind":"details", "section":"indexes", "schema":"main", "table":"sample", "objectKind":"table"})).await.unwrap();
     assert_eq!(indexes.rows[0][0].as_deref(), Some("ix"));
 }
+
+#[tokio::test]
+async fn sqlite_studio_foreign_keys_include_inbound_and_implicit_composite_keys() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("relations.sqlite");
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.execute_batch(
+        "CREATE TABLE parent (a TEXT, b INTEGER, PRIMARY KEY (a, b));
+        CREATE TABLE child (c TEXT, d INTEGER, FOREIGN KEY (c, d) REFERENCES parent);",
+    )
+    .unwrap();
+    for name in ["parent", "child"] {
+        let op = serde_json::from_value(serde_json::json!({"kind":"details","section":"relations","schema":"main","table":name,"objectKind":"table"})).unwrap();
+        let data = execute(
+            &sqlite_profile(&path),
+            None,
+            None,
+            op,
+            CancellationToken::new(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(data.rows.len(), 2);
+        assert_eq!(data.rows[0][3].as_deref(), Some("c"));
+        assert_eq!(data.rows[1][6].as_deref(), Some("b"));
+    }
+}

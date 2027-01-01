@@ -69,6 +69,12 @@ watch(() => [action.value, form.value.column], ([,value]) => {
         <input v-model="form.name" class="form-input studio-name" spellcheck="false" />
       </label>
       <label v-if="pg && ['schema','database','owner'].includes(action)">{{ t.owner }}<input v-model="form.owner" class="form-input" /></label>
+      <template v-if="action === 'grant' || action === 'revoke'">
+        <label>{{ t.role }}<input v-model="form.owner" class="form-input" /></label>
+        <label>{{ t.section.access }}<select v-model="form.privilege" class="form-select">
+          <option v-for="right in ['SELECT','INSERT','UPDATE','DELETE','TRUNCATE','REFERENCES','TRIGGER']" :key="right">{{ right }}</option>
+        </select></label>
+      </template>
       <label v-if="action === 'constraint'">{{ t.action.constraint }}
         <select v-model="form.key" class="form-select"><option>UNIQUE</option><option>PRIMARY KEY</option><option>CHECK</option></select>
       </label>

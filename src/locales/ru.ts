@@ -1007,6 +1007,10 @@ const _ru = {
     keys: "J/K — листать, R — ответить, E — в архив, Ctrl+A — выбрать все, Del — удалить",
   },
   studio: {
+    role: "Роль",
+    compare: "Сравнить столбцы",
+    sets: "Различия уникальных строк",
+    differences: "Различий",
     create: "Создать объект",
     edit: "Изменить объект",
     actions: "Действия",
@@ -1048,6 +1052,7 @@ const _ru = {
     value: "Значение",
     ignore: "Пропустить",
     section: {
+      relations: "Связи",
       columns: "Столбцы",
       indexes: "Индексы",
       keys: "Ограничения",
@@ -1070,6 +1075,8 @@ const _ru = {
       dictionary: "Словари",
     },
     action: {
+      grant: "Выдать права",
+      revoke: "Отозвать права",
       database: "База данных",
       schema: "Схема",
       table: "Таблица",
