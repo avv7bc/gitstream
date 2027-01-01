@@ -16,6 +16,12 @@ it("keeps procedural bodies, nested comments, and quoted semicolons together",()
   expect(transactionState(true,"ROLLBACK")).toBe(false);
 });
 
+it.each(["sqlite", "postgres", "clickhouse"] as const)("opens %s table previews on the first 100 rows", engine => {
+  const page = firstPage(["id"]);
+  expect(pageSql(engine, table, page)).toBe('SELECT * FROM "main"."orders" ORDER BY "id" LIMIT 100 OFFSET 0;');
+  expect(pageSql(engine, table)).toBe('SELECT * FROM "main"."orders" LIMIT 100 OFFSET 0;');
+});
+
 it("quotes column filters and adds unique tie breakers to server order",()=>{
   const page=firstPage(["id"]);
   page.filters.push({name:'a"b',value:"' OR 1=1 --"});

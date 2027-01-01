@@ -76,9 +76,11 @@ const selectedKey = computed(() => props.selected && objectKey(props.selected));
       </details>
     </div>
     <button v-if="more" class="toolbar-btn sql-load-more" :disabled="!available" @click="emit('refresh',true)">{{ i18n.sql.loadMore }}</button>
-    <div v-if="selected" class="object-actions">
-      <button v-if="isRelation(selected)" class="toolbar-btn sql-preview" :disabled="!available" @click="emit('preview',selected)">{{ i18n.sql.preview }}</button>
-      <button v-if="!profile.readOnly || isRelation(selected)" class="toolbar-btn studio-edit" :disabled="!available" @click="emit('edit',selected)">
+    <div v-if="objects.length" class="object-actions">
+      <button class="toolbar-btn sql-preview" :disabled="!available || !selected || !isRelation(selected)"
+        @click="selected && emit('preview',selected)">{{ i18n.sql.preview }}</button>
+      <button class="toolbar-btn studio-edit" :disabled="!available || !selected || (profile.readOnly && !isRelation(selected))"
+        @click="selected && emit('edit',selected)">
         <MailIcon name="settings" :size="13" />{{ i18n.studio.actions }}
       </button>
     </div>

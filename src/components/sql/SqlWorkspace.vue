@@ -24,7 +24,7 @@ import SqlDataEditor from "./SqlDataEditor.vue";
 import SqlCompare from "./SqlCompare.vue";
 import SqlRelations from "./SqlRelations.vue";
 import SqlExplorer from "./SqlExplorer.vue";
-import { closePanel, isTool, locate, showPanel } from "@/utils/sqlDock";
+import { closePanel, isTool, locate, showPanel, showStructure } from "@/utils/sqlDock";
 import SqlDock from "./SqlDock.vue";
 import SqlQueryPane from "./SqlQueryPane.vue";
 import SqlResultTable from "./SqlResultTable.vue";
@@ -298,8 +298,8 @@ function clearSelection() {
   view.columns = view.details = null;
 }
 
-function pickObject(object: SqlObject) {
-  showPanel(view.dock, "structure");
+function pickObject(object: SqlObject, fromTree = false) {
+  showStructure(view.dock, fromTree && isRelation(object));
   if (selectedKey.value === objectKey(object) && (view.columnRequest || view.details)) return;
   void inspect(object, sections(engine, object)[0]);
 }
@@ -489,7 +489,7 @@ async function run(sql: string, tab = activeTab.value, mode: "single" | "editor"
   tab.pending = request;
   view.current = tab.id;
   const output = locate(view.dock, "rows");
-  if (output?.active !== "log") showPanel(view.dock, "rows");
+  if (tab.preview || output?.active !== "log") showPanel(view.dock, "rows");
   tab.results = [];
   tab.errorOffset = undefined;
   tab.result = null;
@@ -685,7 +685,7 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
         <SqlExplorer v-if="id === 'objects'" :profile="node.profile" :objects="matches ?? view.objects" :selected="view.selected"
           :term="searchTerm" @search="search"
           :available="available" :loading="!!view.connectRequest || retrying" :more="matches ? searchMore : view.moreObjects"
-          @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject" @refresh="matches ? search(searchTerm,false,$event) : connect($event)" />
+          @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject($event, true)" @refresh="matches ? search(searchTerm,false,$event) : connect($event)" />
         <div v-else-if="id === 'history'" class="sql-history">
           <button v-for="(item, index) in view.history" :key="index" class="toolbar-btn" @click="createQuery(item)">{{ item.name }}</button>
           <p v-if="!view.history.length" class="sql-hint">{{ i18n.sql.noQueries }}</p>

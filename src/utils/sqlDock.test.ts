@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closePanel, dockPanel, groups, initialDock, locate, restoreDock, saveDock, showPanel, splitEdge } from "./sqlDock";
+import { closePanel, dockPanel, groups, initialDock, locate, restoreDock, saveDock, showPanel, showStructure, splitEdge } from "./sqlDock";
 
 describe("SQL workbench", () => {
   it("reorders a strip in either direction and merges groups without duplicates", () => {
@@ -100,4 +100,20 @@ it("removes the old saved queries panel without resetting the other tabs", () =>
 
   const closed = restoreDock(JSON.stringify({ ...layout, side: null, closed: ["saved", "log"] }), "new");
   expect(closed.closed.map(item => item.id)).toEqual(["log"]);
+});
+
+it("keeps the table under the pointer when structure shares the tree's tab group", () => {
+  const dock = initialDock(["q"]);
+  const tree = locate(dock, "objects")!;
+  showStructure(dock, true);
+  expect(locate(dock, "structure")?.active).toBe("structure");
+  dockPanel(dock, "structure", tree.id, "center");
+  showPanel(dock, "objects");
+  showStructure(dock, true);
+  expect(tree.active).toBe("objects");
+  closePanel(dock, "structure");
+  showStructure(dock, true);
+  expect(tree.active).toBe("objects");
+  showStructure(dock, false);
+  expect(tree.active).toBe("structure");
 });

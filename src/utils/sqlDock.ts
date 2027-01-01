@@ -113,6 +113,14 @@ export function showPanel(dock: Dock, id: string, preferred?: string) {
   else dockPanel(dock, id, candidates[0].id, isTool(id) ? "bottom" : "top");
 }
 
+export function showStructure(dock: Dock, keepTree: boolean) {
+  const tree = locate(dock, "objects");
+  const keepVisible = keepTree && tree?.active === "objects";
+  showPanel(dock, "structure");
+  // Восстановленная вкладка может закрыть дерево между двумя кликами по таблице.
+  if (keepVisible) tree.active = "objects";
+}
+
 export function splitEdge(x: number, y: number): Edge {
   const distances = [x, 1 - x, y, 1 - y];
   const nearest = Math.min(...distances);
