@@ -14,7 +14,7 @@ import StatusBar from "./components/StatusBar.vue";
 import ConflictToast from "./components/toasts/ConflictToast.vue";
 import SyncToast from "./components/toasts/SyncToast.vue";
 import PullToast from "./components/toasts/PullToast.vue";
-import UpdateToast from "./components/toasts/UpdateToast.vue";
+import UpdatePanel from "./components/UpdatePanel.vue";
 import ToastCard from "./components/toasts/ToastCard.vue";
 import { useToasts } from "@/composables/useToast";
 import CommitDialog from "./components/dialogs/CommitDialog.vue";
@@ -56,7 +56,7 @@ import { useConflicts } from "@/composables/useConflicts";
 import { useAuth } from "./composables/useAuth";
 import { useI18n } from "./composables/useI18n";
 import { useSync } from "./composables/useSync";
-import { toggleLog, logError, logNotice } from "@/composables/useProgress";
+import { toggleLog, logError, logNotice, repoNetworkOps } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
 import { useMail } from "@/composables/useMail";
 import { createRepoPoll, handleWindowClose, inTray } from "@/composables/tray";
@@ -101,7 +101,17 @@ const { i18n } = useI18n();
 const { notice: pullNotice } = usePullNotice();
 const { situation } = useSync();
 const { toasts, dismissToast } = useToasts();
-const { updateInfo, updateDismissed, startUpdateChecks } = useUpdate();
+const { startUpdateChecks, installAndRestart } = useUpdate();
+const updateBlocked = computed(() => indexBusy.value || remoteBusy.value || repoNetworkOps.value.size > 0);
+
+function applyUpdate() {
+  return installAndRestart(() => updateBlocked.value, async () => {
+    if (!await closeComposer()) return false;
+    persistActiveView();
+    await flushSettings();
+    return true;
+  });
+}
 
 // Список источников общий, остальные панели зависят от выбранного источника.
 const mailToolbar = ref<InstanceType<typeof MailToolbar> | null>(null);
@@ -798,7 +808,7 @@ onMounted(async () => {
     window.addEventListener(event, poll.activity, { passive: true });
     unlisten.push(() => window.removeEventListener(event, poll.activity));
   }
-  startUpdateChecks();
+  unlisten.push(startUpdateChecks());
   const main = getCurrentWindow();
   unlisten.push(await listen<boolean>("tray-hidden", ({ payload }) => {
     inTray.value = payload;
@@ -928,6 +938,9 @@ function onLayoutAction(action: LayoutAction) {
       <template #repos>
         <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
       </template>
+      <template #update>
+        <UpdatePanel :blocked="updateBlocked" @apply="applyUpdate" />
+      </template>
       <template #branches>
         <MailFilters v-if="mailActive" />
         <BranchPanel
@@ -1003,7 +1016,7 @@ function onLayoutAction(action: LayoutAction) {
     <DiscardDialog v-if="showDiscardDialog" @close="showDiscardDialog = false; refreshAll()" />
     <StashSaveDialog v-if="showStashSaveDialog" @close="showStashSaveDialog = false" @confirm="handleStashSave" />
     <RecoveryDialog v-if="showRecoveryDialog && repoPath" :key="repoPath" :repo-path="repoPath" @close="showRecoveryDialog = false" @changed="onBranchCheckedOut" />
-    <SettingsDialog v-if="showSettingsDialog" @close="showSettingsDialog = false" />
+    <SettingsDialog v-if="showSettingsDialog" :update-blocked="updateBlocked" @apply-update="applyUpdate" @close="showSettingsDialog = false" />
     <StatsDialog v-if="showStatsDialog" @close="showStatsDialog = false" />
     <AddTagDialog
       v-if="showAddTagDialog"
@@ -1045,7 +1058,6 @@ function onLayoutAction(action: LayoutAction) {
       />
       <PullToast v-if="!mailActive && pullNotice" key="pull" @changed="refreshAll()" />
       <SyncToast v-if="!mailActive && showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
-      <UpdateToast v-if="updateInfo && !updateDismissed" key="update" :info="updateInfo" @dismiss="updateDismissed = true" />
       <ToastCard
         v-for="toast in toasts"
         :key="toast.id"

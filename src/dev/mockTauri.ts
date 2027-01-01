@@ -8,7 +8,7 @@
 // URL-параметры:
 //   ?lang=ru|en              — язык (settings.language), по умолчанию en
 //   ?mockPush=reject         — push отклоняется (non-fast-forward) → SyncToast
-//   ?mockUpdate=appimage|deb — найдено обновление, загрузка идёт ~6 с;
+//   ?mockUpdate=appimage|deb|manual|pending|offline — найдено обновление, загрузка идёт ~6 с;
 //                hold — загрузка замирает на 41%, fail — обрывается
 //   ?act=<steps> / ?preset=  — сценарий действий после загрузки (см. scenario.ts)
 //   ?mockKeepStorage=1       — не перезаписывать localStorage фикстурами
@@ -83,11 +83,12 @@ const mockUpdate = () => new URLSearchParams(window.location.search).get("mockUp
 function mockUpdateInfo(): UpdateInfo | null {
   const kind = mockUpdate();
   if (!kind) return null;
+  if (kind === "offline") throw "HTTP 403";
   return {
     version: "9.9.9",
     release_url: "https://github.com/avv7bc/gitstream/releases",
-    install_kind: kind === "deb" ? "deb" : "appimage",
-    assets_pending: false,
+    install_kind: kind === "deb" || kind === "manual" ? kind : "appimage",
+    assets_pending: kind === "pending",
   };
 }
 

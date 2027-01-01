@@ -167,8 +167,9 @@ The tray icon shows the total unread inbox count. Right-click it to open GitStre
 - Draggable modal dialogs
 - Resizable panels
 - Status bar: current branch, ahead/behind, operation progress
-- Non-blocking toast notifications in the bottom-right corner (pull results, sync problems, conflicts, updates), each mirrored in Git output
-- **Automatic updates** — new releases are checked at startup and every 6 hours and downloaded in the background with SHA-256 verification; a notification shows the download progress. AppImage swaps itself in place (no password) and starts the new version on restart; `.deb` / `.rpm` offer one-click install via the system password prompt (`pkexec`). Other platforms get a notification with a link to the release
+- Non-blocking toast notifications in the bottom-right corner (pull results, sync problems, conflicts), each mirrored in Git output
+- **Updates** — GitStream checks GitHub Releases at startup and every 6 hours. Open the indicator at the bottom of the sidebar to see progress, release notes and actions. **Later** hides that version. **Settings → Updates** lets you check manually, restore the indicator or turn off automatic downloads.
+- On Linux x86-64, GitStream verifies the size and SHA-256 of each download and checks it again before installation. **Install and restart** replaces the AppImage without a password or installs a `.deb` / `.rpm` via the system password prompt. Other installations provide a link to download the release manually.
 - AppImage desktop integration: menu entry and icon are created automatically, so the window can be pinned to the taskbar
 - Git, hooks and other external programs run with your login-shell `PATH` (nvm, volta, `~/.local/bin`), even when GitStream is started from the desktop menu
 - i18n: Russian / English

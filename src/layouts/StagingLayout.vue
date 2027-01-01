@@ -20,6 +20,7 @@ const details = ref<HTMLElement | null>(null);
       <div ref="repos" class="staging-slot" :style="sizes.flexBox('repos')"><slot name="repos" /></div>
       <div class="resize-handle-h" @mousedown="sizes.start($event, 'repos', repos)" />
       <div class="staging-slot"><slot name="branches" /></div>
+      <slot name="update" />
     </aside>
     <div class="resize-handle-v" @mousedown="sizes.start($event, 'sources')" />
 

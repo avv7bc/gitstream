@@ -142,8 +142,7 @@
 }
 /* Главное действие тоста залито акцентом:
    - SyncToast помечает его сам (.recommended);
-   - в ConflictToast (Continue), PullToast (Restore) и UpdateToast
-     (Download / Install / Restart) основная кнопка — единственная без
+   - в ConflictToast (Continue) и PullToast (Restore) основная кнопка — единственная без
      модификатора: второстепенные там .muted (Changelog) или .danger (Abort).
    В SyncToast у каждой кнопки есть модификатор (recommended/muted/danger),
    поэтому второе правило его не задевает. */

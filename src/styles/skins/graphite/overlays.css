@@ -192,8 +192,7 @@
 /* Действия: маленькие кнопки 22px.
    Главное действие залито --gr-solid:
    - SyncToast помечает его сам (.recommended);
-   - в ConflictToast (Continue), PullToast (Restore), UpdateToast
-     (Download / Install / Restart) главная — единственная без модификатора:
+   - в ConflictToast (Continue) и PullToast (Restore) главная — единственная без модификатора:
      второстепенные там .muted, опасные — .danger.
    .muted — обычная контурная кнопка, .danger — красный контур. */
 :root[data-skin="graphite"] .toast-stack .toast .toast-actions {

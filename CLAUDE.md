@@ -53,7 +53,7 @@ src/                          # Vue.js frontend
 │   ├── DiffLinesPair.vue     # Пара строк (старая/новая) для side-by-side
 │   ├── StatusBar.vue         # Строка состояния
 │   ├── RefIcon.vue           # Иконки веток/тегов/HEAD
-│   ├── toasts/               # Уведомления-тосты (правый нижний угол): ToastCard, Conflict/Pull/Sync/UpdateToast
+│   ├── toasts/               # Уведомления-тосты (правый нижний угол): ToastCard, Conflict/Pull/SyncToast
 │   └── dialogs/              # Модальные диалоги (см. ниже)
 ├── layouts/                  # Раскладки панелей скинов (Classic/Focus), README.md — контракт слотов и хуков
 ├── skins/                    # Реестр скинов (registry.ts), превью, компоненты скинов (focus/)
@@ -186,7 +186,7 @@ src-tauri/src/                # Rust backend
 - File compare диалог (произвольные ревизии; показ файла целиком с выравниванием колонок)
 - Stats — статистика репозитория
 - i18n (русский / английский)
-- **Автообновление** (`updater.rs`, `useUpdate.ts`, `UpdateToast.vue`) — проверка GitHub Releases при старте и каждые 6 ч, фоновая загрузка с проверкой SHA-256 (`digest` из API); ход загрузки — в уведомлении (событие `update_progress`, dev: `?mockUpdate=appimage|deb|hold|fail`). AppImage: новый файл рядом со старым, ярлык перенаправляется, старый удаляется, «Перезапустить» (без пароля). deb/rpm: «Установить» → `pkexec apt-get/dnf/zypper/rpm`, затем перезапуск. Прочие платформы — уведомление со ссылкой. Заголовок окна `GitStream v{version}`
+- **Автообновление** (`updater.rs`, `useUpdate.ts`, `UpdatePanel.vue`) — GitHub Releases при старте и каждые 6 ч. Индикатор внизу боковой панели и раздел «Параметры → Обновления» с ручной проверкой и переключателем фоновой загрузки. Скачанное проверяется по SHA-256 при загрузке и перед установкой. «Установить и перезапустить» заменяет AppImage и обновляет ярлык либо ставит deb/rpm через pkexec. На прочих платформах — ссылка на релиз. Dev: `?mockUpdate=appimage|deb|hold|fail|manual|pending|offline`.
 - **AppImage-интеграция** (`desktop_entry.rs`) — при запуске из AppImage пишет `~/.local/share/applications/GitStream.desktop` — то же имя и `StartupWMClass=gitstream`, что у deb/rpm (закреплённый значок из deb-эпохи продолжает работать, без дублей на панели); ярлык `gitstream.desktop` от 1.3.0–1.3.1 удаляет; иконки hicolor
 - **Окружение дочерних процессов** (`shell_env.rs`) — PATH login-shell при старте (хуки с node/nvm из меню); все внешние программы запускать через `shell_env::command`/`tokio_command` — они вычищают переменные AppImage (`LD_LIBRARY_PATH`, `PYTHONHOME`, `APPDIR`…)
 

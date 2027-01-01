@@ -1,14 +1,10 @@
 //! Автообновление GitStream из GitHub Releases.
 //!
 //! Схема зависит от того, как установлено приложение:
-//! - **AppImage** — новый файл качается в папку текущего AppImage, проверяется
-//!   (размер + SHA-256 из GitHub API), получает права на исполнение и
-//!   подменяет старый файл; ярлык в меню перенаправляется на новый файл.
-//!   Пароль не нужен. Новая версия стартует при перезапуске (кнопка в
-//!   уведомлении) или при следующем запуске из меню.
-//! - **deb / rpm** — пакет качается в `~/.cache/gitstream/updates` и
-//!   проверяется так же; установка — только по кнопке, через `pkexec`
-//!   (системное окно ввода пароля), затем перезапуск.
+//! - **AppImage** — загружается рядом с текущим файлом. Только по кнопке
+//!   установки проверенный образ заменяет старый и обновляется ярлык.
+//! - **deb / rpm** — загружаются в `~/.cache/gitstream/updates`,
+//!   установка через `pkexec` (системное окно ввода пароля).
 //! - Прочее (Windows, macOS, сборка из исходников) — только уведомление со
 //!   ссылкой на релиз.
 
@@ -90,7 +86,7 @@ struct Release {
 struct Ready {
     version: String,
     kind: InstallKind,
-    /// AppImage — новый файл; deb/rpm — скачанный пакет.
+    asset: Asset,
     path: PathBuf,
     installed: bool,
 }
@@ -204,45 +200,53 @@ fn client(timeout: Option<Duration>) -> Result<reqwest::Client, String> {
     builder.build().map_err(|e| e.to_string())
 }
 
-/// Проверка новой версии. Ошибки сети — `Ok(None)`: проверка фоновая.
 pub async fn check(current: &str) -> Result<Option<UpdateInfo>, String> {
-    let Ok(resp) = client(Some(Duration::from_secs(10)))?
+    let _busy = BusyGuard::acquire()?;
+    let json = client(Some(Duration::from_secs(10)))?
         .get(LATEST_RELEASE_API)
         .send()
         .await
-    else {
-        return Ok(None);
-    };
-    if !resp.status().is_success() {
-        return Ok(None);
+        .and_then(|response| response.error_for_status())
+        .map_err(|e| e.without_url().to_string())?
+        .json::<serde_json::Value>()
+        .await
+        .map_err(|e| e.without_url().to_string())?;
+    let result = parse_release(&json, current, INSTALL.0)?;
+    *lock(&LATEST) = result.as_ref().map(|(_, release)| release.clone());
+    Ok(result.map(|(info, _)| info))
+}
+
+fn parse_release(
+    json: &serde_json::Value,
+    current: &str,
+    detected: InstallKind,
+) -> Result<Option<(UpdateInfo, Release)>, String> {
+    let tag = json["tag_name"].as_str().ok_or("Missing release tag")?;
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    if version.split('.').count() != 3 || !version.split('.').all(|n| n.parse::<u32>().is_ok()) {
+        return Err("Invalid release version".into());
     }
-    let Ok(json) = resp.json::<serde_json::Value>().await else {
-        return Ok(None);
-    };
-    let (Some(tag), Some(release_url)) = (
-        json["tag_name"].as_str(),
-        json["html_url"].as_str().filter(|u| !u.is_empty()),
-    ) else {
-        return Ok(None);
-    };
+    let release_url = json["html_url"]
+        .as_str()
+        .filter(|url| url.starts_with("https://github.com/avv7bc/gitstream/releases/"))
+        .ok_or("Invalid release URL")?;
     if !crate::commands::version_gt(tag, current) {
         return Ok(None);
     }
 
-    let version = tag.trim_start_matches('v').to_string();
-    let detected = INSTALL.0;
-    let asset = pick_asset(&json, detected);
+    let asset = pick_asset(json, detected);
     let (install_kind, assets_pending) = classify(detected, asset.is_some());
-    *lock(&LATEST) = Some(Release {
-        version: version.clone(),
-        asset,
-    });
-    Ok(Some(UpdateInfo {
-        version,
+    let info = UpdateInfo {
+        version: version.to_string(),
         release_url: release_url.to_string(),
         install_kind,
         assets_pending,
-    }))
+    };
+    let release = Release {
+        version: version.to_string(),
+        asset,
+    };
+    Ok(Some((info, release)))
 }
 
 /// Способ обновления по найденному файлу релиза. Нет файла для автоустановки
@@ -301,28 +305,19 @@ pub async fn download(on_progress: impl Fn(DownloadProgress)) -> Result<(), Stri
         .ok_or("No installable file for this system in the release.")?;
     let kind = INSTALL.0;
 
-    let ready_path = match kind {
+    let target = match kind {
         InstallKind::AppImage => {
-            let current = INSTALL.1.clone().ok_or("AppImage path is unknown.")?;
-            let dir = current
-                .parent()
-                .ok_or("AppImage folder is unknown.")?
-                .to_path_buf();
-            let part = dir.join(format!(".{}.part", asset.name));
-            fetch(&asset, &part, &on_progress).await?;
-            let target = install_appimage(&part, &current, &dir.join(&asset.name))?;
-            // Ярлык меню — здесь, а не в install_appimage: та покрыта
-            // юнит-тестом и не должна трогать настоящий ~/.local/share.
-            if target != current {
-                crate::desktop_entry::point_to(&target);
-            }
-            target
+            // В том же каталоге, чтобы при установке хватило атомарного rename.
+            let current = INSTALL.1.as_ref().ok_or("AppImage path is unknown.")?;
+            let name = current
+                .file_name()
+                .ok_or("AppImage file name is unknown.")?;
+            current.with_file_name(format!(".{}.ready", name.to_string_lossy()))
         }
         InstallKind::Deb | InstallKind::Rpm => {
             let dir = cache_dir().ok_or("Cache folder is unknown.")?;
             std::fs::create_dir_all(&dir)
                 .map_err(|e| format!("Could not create {}: {e}", dir.display()))?;
-            // Старые скачанные пакеты больше не нужны.
             if let Ok(entries) = std::fs::read_dir(&dir) {
                 for entry in entries.flatten() {
                     if entry.file_name() != asset.name.as_str() {
@@ -330,36 +325,45 @@ pub async fn download(on_progress: impl Fn(DownloadProgress)) -> Result<(), Stri
                     }
                 }
             }
-            let target = dir.join(&asset.name);
-            if !matches_asset(&target, &asset) {
-                let part = dir.join(format!("{}.part", asset.name));
-                fetch(&asset, &part, &on_progress).await?;
-                std::fs::rename(&part, &target).map_err(|e| e.to_string())?;
-            }
-            target
+            dir.join(&asset.name)
         }
         InstallKind::Manual => return Err("Automatic update is not supported here.".into()),
     };
 
+    if asset.sha256.is_none() {
+        return Err("Missing SHA-256 digest".into());
+    }
+    if !matches_asset(&target, &asset) {
+        let part = target.with_file_name(format!(".{}.part", asset.name));
+        // После аварийного выхода может остаться незавершённая загрузка.
+        let _ = std::fs::remove_file(&part);
+        fetch(&asset, &part, &on_progress).await?;
+        std::fs::rename(&part, &target).map_err(|e| e.to_string())?;
+    }
     *lock(&READY) = Some(Ready {
         version: release.version,
         kind,
-        path: ready_path,
-        installed: kind == InstallKind::AppImage,
+        asset,
+        path: target,
+        installed: false,
     });
     Ok(())
 }
 
 /// Уже скачанный ранее файл совпадает с релизом (размер + хеш).
 fn matches_asset(path: &Path, asset: &Asset) -> bool {
-    let Ok(bytes) = std::fs::read(path) else {
+    if !path
+        .symlink_metadata()
+        .is_ok_and(|m| m.is_file() && m.len() == asset.size)
+    {
+        return false;
+    }
+    let (Ok(mut file), Some(expected)) = (std::fs::File::open(path), &asset.sha256) else {
         return false;
     };
-    bytes.len() as u64 == asset.size
-        && asset
-            .sha256
-            .as_deref()
-            .is_none_or(|expected| hex(&Sha256::digest(&bytes)) == expected)
+    let mut hasher = Sha256::new();
+    std::io::copy(&mut file, &mut hasher).is_ok_and(|size| size == asset.size)
+        && hex(&hasher.finalize()) == *expected
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -375,9 +379,9 @@ async fn fetch(
 ) -> Result<(), String> {
     use std::io::Write;
 
+    let mut file = std::fs::File::create_new(part)
+        .map_err(|e| format!("Could not write {}: {e}", part.display()))?;
     let result = async {
-        let mut file = std::fs::File::create(part)
-            .map_err(|e| format!("Could not write {}: {e}", part.display()))?;
         let mut resp = client(None)?
             .get(&asset.url)
             .send()
@@ -453,10 +457,8 @@ fn install_appimage(part: &Path, current: &Path, named: &Path) -> Result<PathBuf
     } else {
         current.to_path_buf()
     };
-    std::fs::rename(part, &target).map_err(|e| {
-        let _ = std::fs::remove_file(part);
-        format!("Could not place {}: {e}", target.display())
-    })?;
+    std::fs::rename(part, &target)
+        .map_err(|e| format!("Could not place {}: {e}", target.display()))?;
     if target != current {
         let _ = std::fs::remove_file(current);
     }
@@ -471,11 +473,32 @@ fn is_versioned_appimage_name(name: &str) -> bool {
         })
 }
 
-/// Установка скачанного deb/rpm через pkexec (окно ввода пароля).
+/// Между загрузкой и нажатием кнопки файл мог измениться.
 pub async fn install() -> Result<(), String> {
     let _busy = BusyGuard::acquire()?;
     let ready = lock(&READY).clone().ok_or("Nothing to install.")?;
     if ready.installed {
+        return Ok(());
+    }
+    if !matches_asset(&ready.path, &ready.asset) {
+        *lock(&READY) = None;
+        return Err("invalid_download".into());
+    }
+    if ready.kind == InstallKind::AppImage {
+        let current = INSTALL.1.as_ref().ok_or("AppImage path is unknown.")?;
+        let target = install_appimage(
+            &ready.path,
+            current,
+            &current.with_file_name(&ready.asset.name),
+        )?;
+        if target != *current {
+            crate::desktop_entry::point_to(&target);
+        }
+        *lock(&READY) = Some(Ready {
+            installed: true,
+            path: target,
+            ..ready
+        });
         return Ok(());
     }
     if !has_program("pkexec") {
@@ -597,6 +620,23 @@ mod tests {
     }
 
     #[test]
+    fn distinguishes_current_pending_and_invalid_releases() {
+        let mut json = release_json();
+        assert!(parse_release(&json, "1.3.0", InstallKind::AppImage).is_err());
+        json["tag_name"] = "v1.3.0".into();
+        json["html_url"] = "https://github.com/avv7bc/gitstream/releases/tag/v1.3.0".into();
+        assert!(parse_release(&json, "1.3.0", InstallKind::AppImage)
+            .unwrap()
+            .is_none());
+        let (info, _) = parse_release(&json, "1.2.0", InstallKind::Rpm)
+            .unwrap()
+            .unwrap();
+        assert!(info.assets_pending);
+        json["tag_name"] = "invalid".into();
+        assert!(parse_release(&json, "1.3.0", InstallKind::AppImage).is_err());
+    }
+
+    #[test]
     fn picks_asset_for_install_kind() {
         let json = release_json();
         let deb = pick_asset(&json, InstallKind::Deb).unwrap();
@@ -612,11 +652,26 @@ mod tests {
 
     #[test]
     fn missing_asset_for_auto_install_is_pending_not_manual() {
-        assert_eq!(classify(InstallKind::AppImage, true), (InstallKind::AppImage, false));
-        assert_eq!(classify(InstallKind::AppImage, false), (InstallKind::Manual, true));
-        assert_eq!(classify(InstallKind::Deb, false), (InstallKind::Manual, true));
-        assert_eq!(classify(InstallKind::Manual, false), (InstallKind::Manual, false));
-        assert_eq!(classify(InstallKind::Manual, true), (InstallKind::Manual, false));
+        assert_eq!(
+            classify(InstallKind::AppImage, true),
+            (InstallKind::AppImage, false)
+        );
+        assert_eq!(
+            classify(InstallKind::AppImage, false),
+            (InstallKind::Manual, true)
+        );
+        assert_eq!(
+            classify(InstallKind::Deb, false),
+            (InstallKind::Manual, true)
+        );
+        assert_eq!(
+            classify(InstallKind::Manual, false),
+            (InstallKind::Manual, false)
+        );
+        assert_eq!(
+            classify(InstallKind::Manual, true),
+            (InstallKind::Manual, false)
+        );
     }
 
     #[test]
@@ -679,6 +734,8 @@ mod tests {
         assert!(matches_asset(&path, &asset));
         asset.sha256 = Some("00".into());
         assert!(!matches_asset(&path, &asset));
+        asset.sha256 = None;
+        assert!(!matches_asset(&path, &asset));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }
@@ -713,7 +770,20 @@ mod live_tests {
         assert_eq!(last.done, last.total);
 
         let ready = lock(&READY).clone().unwrap();
-        println!("ready: {ready:?}");
+        assert!(!ready.installed);
+        assert!(old.exists());
+        assert!(ready.path.is_file());
+        let backup = dir.join("verified");
+        std::fs::rename(&ready.path, &backup).unwrap();
+        std::fs::write(&ready.path, "corrupt").unwrap();
+        assert_eq!(install().await.unwrap_err(), "invalid_download");
+        assert!(old.exists());
+        std::fs::rename(&backup, &ready.path).unwrap();
+        download(|_| panic!("verified cache should be reused"))
+            .await
+            .unwrap();
+        install().await.unwrap();
+        let ready = lock(&READY).clone().unwrap();
         assert!(ready.installed);
         assert!(!old.exists());
         assert_eq!(
@@ -721,7 +791,10 @@ mod live_tests {
             dir.join(format!("GitStream_{}_amd64.AppImage", info.version))
         );
         use std::os::unix::fs::PermissionsExt;
-        assert_eq!(std::fs::metadata(&ready.path).unwrap().permissions().mode() & 0o777, 0o755);
+        assert_eq!(
+            std::fs::metadata(&ready.path).unwrap().permissions().mode() & 0o777,
+            0o755
+        );
         let entry = std::fs::read_to_string(data.join("applications/GitStream.desktop")).unwrap();
         assert!(entry.contains(&ready.path.display().to_string()), "{entry}");
         let _ = std::fs::remove_dir_all(&dir);

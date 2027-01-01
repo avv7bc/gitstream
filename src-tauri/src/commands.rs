@@ -1154,7 +1154,7 @@ pub async fn check_for_update(
     crate::updater::check(&current).await
 }
 
-/// Фоновая загрузка найденного обновления (AppImage сразу встаёт на место).
+/// Загрузка без замены работающей версии.
 /// Ход загрузки — событие `update_progress`.
 #[tauri::command]
 pub async fn download_update(app: tauri::AppHandle) -> Result<(), String> {
@@ -1164,7 +1164,7 @@ pub async fn download_update(app: tauri::AppHandle) -> Result<(), String> {
     .await
 }
 
-/// Установка скачанного deb/rpm (pkexec спросит пароль).
+/// Замена AppImage или установка пакета через pkexec.
 #[tauri::command]
 pub async fn install_update() -> Result<(), String> {
     crate::updater::install().await

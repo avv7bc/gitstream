@@ -6,11 +6,13 @@ import { isVariantMode, useSkin } from "@/composables/useSkin";
 import { SKINS } from "@/skins/registry";
 import { backgroundFetchIntervals, useSettings } from "@/composables/useSettings";
 import { useMail } from "@/composables/useMail";
+import UpdatePanel from "../UpdatePanel.vue";
 import MailPreferences from "@/components/mail/MailPreferences.vue";
 import { useI18n } from "@/composables/useI18n";
 import { invoke } from "@/composables/useProgress";
 
-const emit = defineEmits<{ close: [] }>();
+defineProps<{ updateBlocked: boolean }>();
+const emit = defineEmits<{ close: []; applyUpdate: [] }>();
 
 const { geom, onTitleMouseDown, onResizeStart } = useDialogGeometry("gitstream-settings-geom");
 onMounted(() => {
@@ -63,6 +65,7 @@ const categories = computed(() => [
   { id: "appearance", label: i18n.value.settings.catAppearance },
   { id: "network", label: i18n.value.settings.catNetwork },
   { id: "mail", label: i18n.value.mail.title },
+  { id: "updates", label: i18n.value.update.title },
 ]);
 
 interface SettingItem {
@@ -145,6 +148,13 @@ const settingItems = computed((): SettingItem[] => [
     category: "network",
     label: i18n.value.settings.backgroundFetch,
     description: i18n.value.settings.backgroundFetchDescription,
+  },
+  {
+    id: "updates",
+    category: "updates",
+    label: "GitStream",
+    description: "",
+    keywords: [i18n.value.update.title, i18n.value.update.check, i18n.value.update.auto].join(" "),
   },
   ...mailItems.value,
 ]);
@@ -246,10 +256,11 @@ watch(locale, () => scheduleSave());
               <input v-model="closeToTray" type="checkbox" />
               {{ s.label }}
             </label>
-            <div v-else class="vs-setting-header">
+            <div v-else-if="s.id !== 'updates'" class="vs-setting-header">
               <span class="vs-setting-label">{{ s.label }}</span>
             </div>
             <div v-if="s.description" class="vs-setting-desc">{{ s.description }}</div>
+            <UpdatePanel v-if="s.id === 'updates'" embedded :blocked="updateBlocked" @apply="emit('applyUpdate')" />
             <MailPreferences v-if="s.category === 'mail'" :section="s.id" />
 
             <div v-if="s.id === 'language'" class="vs-setting-control">

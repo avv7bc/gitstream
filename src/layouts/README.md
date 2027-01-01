@@ -9,6 +9,7 @@
 | слот | содержимое |
 |---|---|
 | `repos` | `RepositoriesPanel` (репозитории и почта) |
+| `update` | `UpdatePanel` внизу боковой панели или на рейке Focus |
 | `branches` | `BranchPanel` для Git или `MailFilters` для почты |
 | `graph` | `CommitGraph` (лог + lane-граф, контекстное меню коммитов) |
 | `details` | `CommitDetails` |

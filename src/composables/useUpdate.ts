@@ -1,136 +1,168 @@
-import { ref } from "vue";
+import { computed, ref, shallowRef } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UpdateInfo, UpdateProgress } from "@/types";
 import { logError, logNotice } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
 
-/**
- * Этапы обновления:
- * - available   — есть новая версия, автоустановка недоступна (ссылка на релиз);
- * - downloading — фоновая загрузка, ход виден в уведомлении (его можно скрыть);
- * - ready       — deb/rpm скачан и проверен, ждёт «Установить» (pkexec спросит пароль);
- * - installing  — идёт установка пакета;
- * - installed   — новая версия на месте (AppImage — сразу после загрузки), нужен перезапуск.
- */
-export type UpdateStage = "available" | "downloading" | "ready" | "installing" | "installed";
+export type UpdateStage =
+  | "idle" | "checking" | "current" | "pending" | "checkFailed"
+  | "available" | "downloading" | "ready" | "installing" | "installed" | "restarting";
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
-// Релиз уже виден, но файл для автообновления ещё собирается — проверяем чаще.
 const PENDING_RETRY_MS = 15 * 60 * 1000;
+const AUTO_KEY = "gitstream-auto-download";
+const LATER_KEY = "gitstream-update-later";
 
-const updateInfo = ref<UpdateInfo | null>(null);
-const updateStage = ref<UpdateStage>("available");
+function preference(key: string) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function save(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* Session only. */ }
+}
+
+const autoDownload = ref(preference(AUTO_KEY) !== "false");
+const dismissedVersion = ref(preference(LATER_KEY));
+const updateInfo = shallowRef<UpdateInfo | null>(null);
+const updateStage = ref<UpdateStage>("idle");
 const updateError = ref("");
-/** null — загрузка началась, но данных о ходе ещё нет. */
-const updateProgress = ref<UpdateProgress | null>(null);
-const updateDismissed = ref(false);
-let timer: ReturnType<typeof setInterval> | null = null;
-let pendingRetry: ReturnType<typeof setTimeout> | null = null;
+const updateProgress = shallowRef<UpdateProgress | null>(null);
+const canCheck = computed(() => ["idle", "current", "pending", "checkFailed", "available"].includes(updateStage.value));
+const showUpdate = computed(() => !!updateInfo.value && !updateInfo.value.assets_pending
+  && updateInfo.value.version !== dismissedVersion.value);
+const percent = computed(() => {
+  const p = updateProgress.value;
+  if (!p?.total) return null;
+  return p.done >= p.total ? 100 : Math.min(99, Math.round(p.done * 100 / p.total));
+});
+
+let timer: ReturnType<typeof setInterval> | undefined;
+let pendingRetry: ReturnType<typeof setTimeout> | undefined;
 
 export function useUpdate() {
   const { i18n } = useI18n();
 
-  async function checkForUpdate() {
-    // Новая версия уже скачивается/скачана — повторно не проверяем, только
-    // снова показываем уведомление, если его закрыли.
-    if (updateInfo.value && updateStage.value !== "available") {
-      if (updateStage.value !== "downloading") updateDismissed.value = false;
-      return;
-    }
+  function dismissUpdate() {
+    dismissedVersion.value = updateInfo.value?.version ?? "";
+    save(LATER_KEY, dismissedVersion.value);
+  }
+
+  function revealUpdate() {
+    dismissedVersion.value = "";
+    save(LATER_KEY, "");
+  }
+
+  function setAutoDownload(enabled: boolean) {
+    autoDownload.value = enabled;
+    save(AUTO_KEY, String(enabled));
+    if (enabled && updateStage.value === "available") void downloadUpdate();
+  }
+
+  async function checkForUpdate(manual = false) {
+    if (!canCheck.value) return;
+    if (manual) revealUpdate();
+    clearTimeout(pendingRetry);
+    const previous = updateInfo.value;
+    updateStage.value = "checking";
+    updateError.value = "";
     let info: UpdateInfo | null;
     try {
       info = await invoke<UpdateInfo | null>("check_for_update");
-    } catch {
-      return; // нет сети или ошибка API — молча, проверка фоновая
-    }
-    if (!info) return;
-    if (info.assets_pending) {
-      // Не показываем «Скачать» вручную: AppImage/deb/rpm появится в релизе
-      // через несколько минут, тогда обновление скачается само.
-      if (!pendingRetry) {
-        pendingRetry = setTimeout(() => {
-          pendingRetry = null;
-          void checkForUpdate();
-        }, PENDING_RETRY_MS);
-      }
+    } catch (e) {
+      updateStage.value = "checkFailed";
+      updateError.value = String(e);
+      if (manual) logNotice(i18n.value.update.checkFailed, [String(e)], true);
       return;
     }
-    const isNew = info.version !== updateInfo.value?.version;
     updateInfo.value = info;
-    updateError.value = "";
-    if (isNew) updateDismissed.value = false;
-
-    if (info.install_kind === "manual") {
-      updateStage.value = "available";
-      if (isNew) logNotice(`${i18n.value.update.available}: v${info.version}`, [info.release_url]);
+    if (!info) {
+      updateStage.value = "current";
       return;
     }
-    // Повторная попытка после неудачи, уведомление о которой уже закрыли, —
-    // не напоминаем о ней каждые 6 часов.
-    const muted = !isNew && updateDismissed.value;
+    if (info.assets_pending) {
+      updateStage.value = "pending";
+      pendingRetry = setTimeout(() => void checkForUpdate(), PENDING_RETRY_MS);
+      return;
+    }
+    updateStage.value = "available";
+    if (previous?.version !== info.version || previous.assets_pending) {
+      logNotice(`${i18n.value.update.available} · v${info.version}`, [info.release_url]);
+    }
+    if (autoDownload.value && showUpdate.value) await downloadUpdate();
+  }
+
+  async function downloadUpdate() {
+    const info = updateInfo.value;
+    if (!info || info.install_kind === "manual" || updateStage.value !== "available") return;
+    revealUpdate();
     updateProgress.value = null;
+    updateError.value = "";
     updateStage.value = "downloading";
-    // Без событий о ходе загрузка всё равно должна пройти.
     const unlisten = await listen<UpdateProgress>("update_progress", ({ payload }) => {
       updateProgress.value = payload;
     }).catch(() => null);
     try {
       await invoke("download_update");
-      updateStage.value = info.install_kind === "appimage" ? "installed" : "ready";
-      updateDismissed.value = false;
-      logNotice(`${i18n.value.update.downloaded}: v${info.version}`);
+      updateStage.value = "ready";
+      logNotice(`${i18n.value.update.downloaded} · v${info.version}`);
     } catch (e) {
-      // Не вышло скачать — откатываемся к уведомлению со ссылкой.
       updateStage.value = "available";
-      updateError.value = `${i18n.value.update.downloadFailed}: ${e}`;
-      if (!muted) updateDismissed.value = false;
-      logError(updateError.value);
+      updateError.value = String(e);
+      logNotice(i18n.value.update.downloadFailed, [String(e)], true);
     } finally {
       unlisten?.();
     }
   }
 
-  async function installUpdate() {
-    if (updateStage.value !== "ready") return;
-    updateStage.value = "installing";
+  async function installAndRestart(busy: () => boolean, prepare: () => Promise<boolean>) {
+    if (busy() || !["ready", "installed"].includes(updateStage.value)) return;
+    revealUpdate();
     updateError.value = "";
-    try {
-      await invoke("install_update");
-      updateStage.value = "installed";
-      logNotice(`${i18n.value.update.installed}: v${updateInfo.value?.version}`);
-    } catch (e) {
-      updateStage.value = "ready";
-      const message = String(e);
-      updateError.value = message === "cancelled" ? i18n.value.update.cancelled : message;
-      if (message !== "cancelled") logError(`${i18n.value.update.installFailed}: ${message}`);
+    if (updateStage.value === "ready") {
+      updateStage.value = "installing";
+      try {
+        await invoke("install_update");
+        updateStage.value = "installed";
+        logNotice(`${i18n.value.update.installed} · v${updateInfo.value?.version}`);
+      } catch (e) {
+        const message = String(e);
+        updateStage.value = message === "invalid_download" ? "available" : "ready";
+        updateError.value = message === "cancelled" ? i18n.value.update.cancelled
+          : message === "invalid_download" ? i18n.value.update.invalidDownload : message;
+        if (message !== "cancelled") logNotice(i18n.value.update.installFailed, [updateError.value], true);
+        return;
+      }
     }
-  }
-
-  async function restartToUpdate() {
+    // Пока открыт запрос пароля, может начаться новая операция Git.
+    if (busy()) return;
+    updateStage.value = "restarting";
     try {
+      if (!await prepare() || busy()) {
+        updateStage.value = "installed";
+        return;
+      }
       await invoke("restart_to_update");
     } catch (e) {
+      updateStage.value = "installed";
       updateError.value = String(e);
-      logError(`${i18n.value.update.restartFailed}: ${e}`);
+      logError(`${i18n.value.update.restartFailed} · ${e}`);
     }
   }
 
-  /** Проверка при старте и затем периодически. */
   function startUpdateChecks() {
-    checkForUpdate();
-    if (!timer) timer = setInterval(checkForUpdate, CHECK_INTERVAL_MS);
+    void checkForUpdate();
+    timer ??= setInterval(() => void checkForUpdate(), CHECK_INTERVAL_MS);
+    return () => {
+      clearInterval(timer);
+      clearTimeout(pendingRetry);
+      timer = undefined;
+    };
   }
 
   return {
-    updateInfo,
-    updateStage,
-    updateError,
-    updateProgress,
-    updateDismissed,
-    checkForUpdate,
-    startUpdateChecks,
-    installUpdate,
-    restartToUpdate,
+    updateInfo, updateStage, updateError, updateProgress, percent, showUpdate,
+    autoDownload, setAutoDownload, canCheck, checkForUpdate, startUpdateChecks,
+    dismissUpdate, revealUpdate, downloadUpdate, installAndRestart,
   };
 }
