@@ -179,7 +179,13 @@ pub fn stage(repo_path: &Path, files: &[String]) -> Result<(), GitError> {
 }
 
 pub fn unstage(repo_path: &Path, files: &[String]) -> Result<(), GitError> {
-    let mut args = vec!["restore", "--staged", "--"];
+    let has_head = super::query::run_git(repo_path, &["rev-parse", "--verify", "--quiet", "HEAD"]).is_ok();
+    // До первого коммита восстанавливать индекс неоткуда.
+    let mut args = if has_head {
+        vec!["restore", "--staged", "--"]
+    } else {
+        vec!["rm", "--cached", "-f", "--"]
+    };
     let file_refs: Vec<&str> = files.iter().map(|s| s.as_str()).collect();
     args.extend(file_refs);
     run_git_mut(repo_path, &args)?;

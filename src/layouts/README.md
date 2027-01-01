@@ -13,6 +13,7 @@
 | `graph` | `CommitGraph` (лог + lane-граф, контекстное меню коммитов) |
 | `details` | `CommitDetails` |
 | `files` | `FileList` (working tree / файлы коммита) |
+| `staging` | `StagingPanel` вместо `details` и `files` при выбранной рабочей копии в Staging |
 | `diff` | `SideBySideDiffView` (unified + side-by-side, выбор строк) |
 
 В режиме почты или предпросмотра stash слот `workspace` занимает место
@@ -98,3 +99,4 @@ localStorage. У каждой раскладки свой ключ (`gitstream-l
 
 - `ClassicLayout.vue` — Default, Fjord, Graphite.
 - `FocusLayout.vue` — своя (иконочная рейка, выдвижной навигатор, diff-лист).
+- `StagingLayout.vue` — граф и diff в центре, индекс и коммит в правой панели.

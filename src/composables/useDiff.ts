@@ -19,17 +19,19 @@ export function useDiff() {
   const { repoPath } = useRepo();
 
   async function diffFile(path: string, staged: boolean) {
-    if (!repoPath.value) return;
+    const repo = repoPath.value;
+    if (!repo) return;
+    if (lastFile?.path !== path || lastFile.staged !== staged) currentDiff.value = null;
     lastFile = { path, staged };
     lastCommit = null;
     diffContext.value = staged ? "staged" : "unstaged";
     const seq = ++diffSeq;
     const data = await invoke<FileDiff>("get_diff_file", {
-      repoPath: repoPath.value,
+      repoPath: repo,
       file: path,
       staged,
     });
-    if (seq !== diffSeq) return;
+    if (seq !== diffSeq || repoPath.value !== repo) return;
     currentDiff.value = data;
   }
 

@@ -1,9 +1,10 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { invoke, type InvokeOptions } from "@/composables/useProgress";
 import type { FileDiff, FileStatus, LineOp, LineHunkSelection } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 import { useDiff } from "@/composables/useDiff";
 import { useLog } from "@/composables/useLog";
+import { useIndexActivity } from "./useIndexActivity";
 import { useSettings } from "@/composables/useSettings";
 
 const files = ref<FileStatus[]>([]);
@@ -22,11 +23,25 @@ const commitFilesOid = ref<string | null>(null);
 // Защита от гонки перекрывающихся refresh: применяем только самый свежий ответ.
 let refreshSeq = 0;
 
+const { repoPath } = useRepo();
+
+watch(repoPath, () => {
+  ++refreshSeq;
+  files.value = [];
+  allPaths.value = [];
+  selectedFile.value = null;
+  selectedPaths.value = [];
+  commitFiles.value = [];
+  commitFilesOid.value = null;
+}, { flush: "sync" });
+
 export function useFiles() {
-  const { repoPath } = useRepo();
+  const { runIndexOperation } = useIndexActivity();
 
   async function refresh(options?: InvokeOptions) {
-    if (!repoPath.value) {
+    const repo = repoPath.value;
+    const seq = ++refreshSeq;
+    if (!repo) {
       files.value = [];
       allPaths.value = [];
       selectedFile.value = null;
@@ -34,16 +49,15 @@ export function useFiles() {
       return;
     }
     const { filesShowAll } = useSettings();
-    const seq = ++refreshSeq;
-    const data = await invoke<FileStatus[]>("get_status", { repoPath: repoPath.value }, options);
+    const data = await invoke<FileStatus[]>("get_status", { repoPath: repo }, options);
     // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
-    if (seq !== refreshSeq) return;
+    if (seq !== refreshSeq || repoPath.value !== repo) return;
     files.value = data;
     // Полный список файлов нужен только для "Show all files" (вся структура
     // рабочей копии). Без него дерево показывает только папки с изменениями.
     if (filesShowAll.value) {
-      const all = await invoke<string[]>("list_all_files", { repoPath: repoPath.value }, options);
-      if (seq !== refreshSeq) return;
+      const all = await invoke<string[]>("list_all_files", { repoPath: repo }, options);
+      if (seq !== refreshSeq || repoPath.value !== repo) return;
       allPaths.value = all;
     } else {
       allPaths.value = [];
@@ -61,81 +75,53 @@ export function useFiles() {
 
   // После изменения индекса/рабочего дерева: обновить список файлов и
   // синхронизировать дифф выбранного файла с его новым staged-состоянием.
-  async function refreshAfterMutation() {
-    const { diffFile, clearDiff } = useDiff();
+  async function refreshAfterMutation(repo: string) {
+    if (repoPath.value !== repo) return;
     await refresh();
+    const { diffFile, diffContext, clearDiff } = useDiff();
+    const { selectedCommit } = useLog();
     const path = selectedFile.value;
-    if (!path) return;
-    const f = files.value.find((x) => x.path === path);
-    if (!f) {
-      // Файл больше не имеет изменений — дифф пуст.
+    if (repoPath.value !== repo || !path ||
+        (selectedCommit.value && selectedCommit.value !== "__worktree__")) return;
+    const sides = files.value.filter(row => row.path === path);
+    if (!sides.length) {
       clearDiff();
       return;
     }
-    await diffFile(path, f.staged === "staged");
+    const hasStaged = sides.some(row => row.staged === "staged" || row.staged === "partial");
+    const hasUnstaged = sides.some(row => row.staged === "unstaged" || row.staged === "partial");
+    const staged = hasStaged && (!hasUnstaged || diffContext.value === "staged");
+    await diffFile(path, staged);
   }
 
-  async function stageFiles(paths: string[]) {
-    if (!repoPath.value) return;
-    await invoke("stage_files", { repoPath: repoPath.value, files: paths });
-    await refreshAfterMutation();
-  }
-
-  async function unstageFiles(paths: string[]) {
-    if (!repoPath.value) return;
-    await invoke("unstage_files", { repoPath: repoPath.value, files: paths });
-    await refreshAfterMutation();
-  }
-
-  async function discardFiles(paths: string[]) {
-    if (!repoPath.value) return;
-    await invoke("discard_files", { repoPath: repoPath.value, files: paths });
-    await refreshAfterMutation();
-  }
-
-  async function removeFiles(paths: string[]) {
-    if (!repoPath.value) return;
-    await invoke("remove_files", { repoPath: repoPath.value, files: paths });
-    await refreshAfterMutation();
-  }
-
-  async function deleteFiles(paths: string[]) {
-    if (!repoPath.value) return;
-    await invoke("delete_files", { repoPath: repoPath.value, files: paths });
-    await refreshAfterMutation();
-  }
-
-  async function applyHunk(
-    command: "stage_hunk" | "unstage_hunk" | "discard_hunk",
-    patch: string,
-  ) {
-    if (!repoPath.value) return;
-    const { reloadDiff } = useDiff();
-    await invoke(command, { repoPath: repoPath.value, patch });
-    await refresh();
-    await reloadDiff();
-  }
-
-  const stageHunk = (patch: string) => applyHunk("stage_hunk", patch);
-  const unstageHunk = (patch: string) => applyHunk("unstage_hunk", patch);
-  const discardHunk = (patch: string) => applyHunk("discard_hunk", patch);
-
-  async function applyLines(
-    op: LineOp,
-    fileHeader: string,
-    hunks: LineHunkSelection[],
-  ) {
-    if (!repoPath.value) return;
-    if (hunks.length === 0) return;
-    const { reloadDiff } = useDiff();
-    await invoke("apply_lines", {
-      repoPath: repoPath.value,
-      fileHeader,
-      hunks,
-      op,
+  async function mutate(command: string, args: Record<string, unknown>) {
+    const repo = repoPath.value;
+    if (!repo) return;
+    await runIndexOperation(repo, async () => {
+      await invoke(command, { ...args, repoPath: repo });
+      await refreshAfterMutation(repo);
     });
-    await refresh();
-    await reloadDiff();
+  }
+
+  const stageFiles = (paths: string[]) => mutate("stage_files", { files: paths });
+  function unstageFiles(paths: string[]) {
+    const targets = new Set(paths);
+    for (const file of files.value) {
+      if (file.state === "renamed" && file.original_path && targets.has(file.path)) {
+        targets.add(file.original_path);
+      }
+    }
+    return mutate("unstage_files", { files: [...targets] });
+  }
+  const discardFiles = (paths: string[]) => mutate("discard_files", { files: paths });
+  const removeFiles = (paths: string[]) => mutate("remove_files", { files: paths });
+  const deleteFiles = (paths: string[]) => mutate("delete_files", { files: paths });
+  const stageHunk = (patch: string) => mutate("stage_hunk", { patch });
+  const unstageHunk = (patch: string) => mutate("unstage_hunk", { patch });
+  const discardHunk = (patch: string) => mutate("discard_hunk", { patch });
+
+  async function applyLines(op: LineOp, fileHeader: string, hunks: LineHunkSelection[]) {
+    if (hunks.length) await mutate("apply_lines", { op, fileHeader, hunks });
   }
 
   return {

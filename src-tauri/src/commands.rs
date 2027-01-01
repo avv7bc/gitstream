@@ -603,8 +603,12 @@ pub fn apply_lines(
 }
 
 #[tauri::command]
-pub fn do_commit(repo_path: String, message: String, amend: bool) -> Result<String, String> {
-    mutation::commit(Path::new(&repo_path), &message, amend).map_err(|e| e.to_string())
+pub async fn do_commit(repo_path: String, message: String, amend: bool) -> Result<String, String> {
+    tokio::task::spawn_blocking(move || {
+        mutation::commit(Path::new(&repo_path), &message, amend).map_err(|e| e.to_string())
+    })
+    .await
+    .map_err(|e| e.to_string())?
 }
 
 #[tauri::command]

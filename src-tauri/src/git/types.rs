@@ -5,6 +5,10 @@ pub struct FileStatus {
     pub path: String,
     pub state: String,
     pub staged: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub worktree_state: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub original_path: Option<String>,
 }
 
 #[derive(Serialize, serde::Deserialize, Clone, Debug)]

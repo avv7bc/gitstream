@@ -166,6 +166,15 @@ fn full_content_diff(repo_path: &Path, file: &str, src: BlobSrc) -> FileDiff {
     parse_diff_single(&diff_text, file)
 }
 
+fn file_state(code: u8) -> &'static str {
+    match code {
+        b'A' | b'C' => "added",
+        b'D' => "deleted",
+        b'R' => "renamed",
+        _ => "modified",
+    }
+}
+
 pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
     // --untracked-files=all: иначе git схлопывает untracked-каталог в одну
     // запись (`back/ws_server/`); UI должен показывать каждый файл отдельно.
@@ -177,11 +186,10 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
     let mut entries = output.split('\0');
     while let Some(line) = entries.next() {
         if line.starts_with('1') || line.starts_with('2') {
-            let path_index = if line.starts_with('2') {
-                entries.next();
-                9
+            let (path_index, original_path) = if line.starts_with('2') {
+                (9, entries.next().map(str::to_owned))
             } else {
-                8
+                (8, None)
             };
             let parts: Vec<&str> = line.splitn(path_index + 1, ' ').collect();
             if parts.len() <= path_index {
@@ -192,12 +200,7 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
             };
             let path = parts[path_index].to_string();
             // При двух изменениях метка описывает версию, которая войдёт в коммит.
-            let state = match if index == b'.' { worktree } else { index } {
-                b'A' | b'C' => "added",
-                b'D' => "deleted",
-                b'R' => "renamed",
-                _ => "modified",
-            };
+            let state = file_state(if index == b'.' { worktree } else { index });
             let staged = match (index, worktree) {
                 (b'.', _) => "unstaged",
                 (_, b'.') => "staged",
@@ -207,12 +210,16 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
                 path,
                 state: state.to_string(),
                 staged: staged.to_string(),
+                worktree_state: (staged == "partial").then(|| file_state(worktree).to_string()),
+                original_path,
             });
         } else if let Some(path) = line.strip_prefix("? ") {
             files.push(FileStatus {
                 path: path.to_string(),
                 state: "untracked".to_string(),
                 staged: "unstaged".to_string(),
+                worktree_state: None,
+                original_path: None,
             });
         } else if line.starts_with("u ") {
             if let Some(path) = line.splitn(11, ' ').nth(10) {
@@ -220,6 +227,8 @@ pub fn status(repo_path: &Path) -> Result<Vec<FileStatus>, GitError> {
                     path: path.to_string(),
                     state: "conflicted".to_string(),
                     staged: "unstaged".to_string(),
+                    worktree_state: None,
+                    original_path: None,
                 });
             }
         }
@@ -946,9 +955,12 @@ pub fn diff_file(
         return Ok(full_content_diff(repo_path, file, BlobSrc::Disk));
     }
     let mut diff = parse_diff_single(&output, file);
-    // staged: новая версия — индекс (`:path`); unstaged — рабочее дерево.
-    let new = if staged { BlobSrc::Rev("") } else { BlobSrc::Disk };
-    fill_binary(repo_path, &mut diff, Some(BlobSrc::Rev("HEAD")), new);
+    let (old, new) = if staged {
+        (BlobSrc::Rev("HEAD"), BlobSrc::Rev(""))
+    } else {
+        (BlobSrc::Rev(""), BlobSrc::Disk)
+    };
+    fill_binary(repo_path, &mut diff, Some(old), new);
     Ok(diff)
 }
 
@@ -2048,6 +2060,44 @@ mod edge_case_tests {
                 "{path}"
             );
         }
+        let renamed = files.iter().find(|f| f.path == "after rename").unwrap();
+        assert_eq!(renamed.original_path.as_deref(), Some("before rename"));
+        assert_eq!(renamed.worktree_state.as_deref(), Some("modified"));
+        let removed = files.iter().find(|f| f.path == "removed after add").unwrap();
+        assert_eq!(removed.worktree_state.as_deref(), Some("deleted"));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn staged_and_unstaged_image_diffs_use_distinct_baselines() {
+        let dir = with_commits("image_diff_sides");
+        let index = b"\0indexed image";
+        let disk = b"\0edited image";
+        fs::write(dir.join("picture.png"), index).unwrap();
+        git(&dir, &["add", "picture.png"]);
+        fs::write(dir.join("picture.png"), disk).unwrap();
+
+        let staged = diff_file(&dir, "picture.png", true, None).unwrap();
+        let unstaged = diff_file(&dir, "picture.png", false, None).unwrap();
+        assert!(staged.binary && unstaged.binary);
+        assert!(staged.old_image.is_none());
+        assert_eq!(staged.new_image, Some(B64.encode(index)));
+        assert_eq!(unstaged.old_image, staged.new_image);
+        assert_eq!(unstaged.new_image, Some(B64.encode(disk)));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn unstaging_before_first_commit_preserves_worktree_edits() {
+        let dir = empty_repo("unstage_first_commit");
+        fs::write(dir.join("first.txt"), "indexed").unwrap();
+        git(&dir, &["add", "first.txt"]);
+        fs::write(dir.join("first.txt"), "edited").unwrap();
+
+        super::super::mutation::unstage(&dir, &["first.txt".to_owned()]).unwrap();
+        let files = status(&dir).unwrap();
+        assert_eq!(files[0].state, "untracked");
+        assert_eq!(fs::read_to_string(dir.join("first.txt")).unwrap(), "edited");
         fs::remove_dir_all(dir).unwrap();
     }
 

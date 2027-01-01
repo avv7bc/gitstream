@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
+import { useIndexActivity } from "@/composables/useIndexActivity";
 import { useDiff } from "@/composables/useDiff";
 import { useFiles } from "@/composables/useFiles";
 import { useSyncScroll } from "@/composables/useSyncScroll";
@@ -18,9 +19,10 @@ type FlatItem =
   | { type: "line"; hunkIdx: number; lineIdx: number; line: DiffLineWithWordDiff };
 
 const { currentDiff, diffContext } = useDiff();
+const { indexBusy } = useIndexActivity();
 const { files, selectedFile, stageHunk, unstageHunk, discardHunk, applyLines } = useFiles();
 const { repoInfo } = useRepo();
-const { commits, selectedCommit } = useLog();
+const { selectedCommitInfo } = useLog();
 const { leftPanelRef, rightPanelRef } = useSyncScroll();
 const { enrichAllHunks } = useSideBySideDiff();
 
@@ -204,8 +206,11 @@ const fileStateKey = computed<string | null>(() => {
   const d = currentDiff.value;
   if (!d) return null;
   if (diffContext.value === "unstaged" || diffContext.value === "staged") {
-    const st = files.value.find((f) => f.path === d.path)?.state;
-    if (st && st !== "unchanged") return st;
+    const unstaged = diffContext.value === "unstaged";
+    const file = files.value.find(f => f.path === d.path &&
+      (unstaged ? f.staged === "unstaged" || f.staged === "partial" : f.staged === "staged" || f.staged === "partial"));
+    const state = unstaged ? file?.worktree_state ?? file?.state : file?.state;
+    if (state) return state;
   }
   if (/^new file mode/m.test(d.header)) return "added";
   if (/^deleted file mode/m.test(d.header)) return "deleted";
@@ -239,7 +244,7 @@ const sideRefs = computed<{ old: string; new: string } | null>(() => {
     return { old: head ? `HEAD · ${head}` : "HEAD", new: d.sideIndex };
   }
   if (diffContext.value === "commit") {
-    const c = commits.value.find((x) => x.oid === selectedCommit.value);
+    const c = selectedCommitInfo.value;
     if (!c) return null;
     return { old: shortSha(c.parents[0]), new: c.short_oid || shortSha(c.oid) };
   }
@@ -443,10 +448,10 @@ function scrollToHunk() {
       <div v-if="selectionBarOps" class="selection-bar">
         <span class="selection-bar-count">{{ i18n.diff.selectionLines.replace("{n}", String(selectedLines.size)) }}</span>
         <template v-if="selectionBarOps === 'unstaged'">
-          <button class="selection-bar-btn primary" :disabled="busyHunk !== null" @click="onSelectionAction('stage')">{{ i18n.diff.stageLines }}</button>
-          <button class="selection-bar-btn danger" :disabled="busyHunk !== null" @click="onSelectionAction('discard')">{{ i18n.diff.discardLines }}</button>
+          <button class="selection-bar-btn primary" :disabled="busyHunk !== null || indexBusy" @click="onSelectionAction('stage')">{{ i18n.diff.stageLines }}</button>
+          <button class="selection-bar-btn danger" :disabled="busyHunk !== null || indexBusy" @click="onSelectionAction('discard')">{{ i18n.diff.discardLines }}</button>
         </template>
-        <button v-else class="selection-bar-btn primary" :disabled="busyHunk !== null" @click="onSelectionAction('unstage')">{{ i18n.diff.unstageLines }}</button>
+        <button v-else class="selection-bar-btn primary" :disabled="busyHunk !== null || indexBusy" @click="onSelectionAction('unstage')">{{ i18n.diff.unstageLines }}</button>
       </div>
 
       <!-- LEFT: old version — placeholder for added lines -->
@@ -491,11 +496,11 @@ function scrollToHunk() {
           <div v-if="item.type === 'hunk-header'" class="hunk-header hunk-header-actions">
             <span class="hunk-header-text"><span class="hunk-range">{{ hunkHeaderParts[item.hunkIdx]?.range }}</span><span class="hunk-context">{{ hunkHeaderParts[item.hunkIdx]?.context }}</span></span>
             <span v-if="diffContext === 'unstaged'" class="hunk-btns">
-              <button class="hunk-btn" :disabled="busyHunk !== null" @click="onStageBtn(item.hunkIdx)" :title="i18n.diff.stageHunkTitle">{{ i18n.diff.stageHunk }}</button>
-              <button class="hunk-btn danger" :disabled="busyHunk !== null" @click="onDiscardBtn(item.hunkIdx)" :title="i18n.diff.discardHunkTitle">{{ i18n.diff.discardHunk }}</button>
+              <button class="hunk-btn" :disabled="busyHunk !== null || indexBusy" @click="onStageBtn(item.hunkIdx)" :title="i18n.diff.stageHunkTitle">{{ i18n.diff.stageHunk }}</button>
+              <button class="hunk-btn danger" :disabled="busyHunk !== null || indexBusy" @click="onDiscardBtn(item.hunkIdx)" :title="i18n.diff.discardHunkTitle">{{ i18n.diff.discardHunk }}</button>
             </span>
             <span v-else-if="diffContext === 'staged'" class="hunk-btns">
-              <button class="hunk-btn" :disabled="busyHunk !== null" @click="onUnstageBtn(item.hunkIdx)" :title="i18n.diff.unstageHunkTitle">{{ i18n.diff.unstageHunk }}</button>
+              <button class="hunk-btn" :disabled="busyHunk !== null || indexBusy" @click="onUnstageBtn(item.hunkIdx)" :title="i18n.diff.unstageHunkTitle">{{ i18n.diff.unstageHunk }}</button>
             </span>
           </div>
           <template v-else-if="item.type === 'line'">

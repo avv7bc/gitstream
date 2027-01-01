@@ -15,6 +15,8 @@ export interface FileStatus {
   path: string;
   state: FileState;
   staged: StagedState;
+  worktree_state?: FileState;
+  original_path?: string;
 }
 
 // --- Sync Assistant (распознавание git-проблем) ---

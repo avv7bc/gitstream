@@ -7,6 +7,7 @@ import StashPreview from "./components/StashPreview.vue";
 import CommitGraph from "./components/CommitGraph.vue";
 import CommitDetails from "./components/CommitDetails.vue";
 import FileList from "./components/FileList.vue";
+import StagingPanel from "./components/StagingPanel.vue";
 import SideBySideDiffView from "./components/SideBySideDiffView.vue";
 import StatusBar from "./components/StatusBar.vue";
 import ConflictToast from "./components/toasts/ConflictToast.vue";
@@ -45,6 +46,7 @@ import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useBranches } from "@/composables/useBranches";
 import { useLog } from "@/composables/useLog";
+import { useIndexActivity } from "@/composables/useIndexActivity";
 import { useDiff } from "@/composables/useDiff";
 import { useRemote } from "@/composables/useRemote";
 import { useSettings } from "@/composables/useSettings";
@@ -69,8 +71,9 @@ import { LAYOUTS, type LayoutAction } from "@/layouts";
 const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo, captureIdleSelection } = useRepo();
 const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
 const { refresh: refreshBranches, createTag, stashSave, stashes, branches, remotes } = useBranches();
-const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit } = useLog();
-const { clearDiff } = useDiff();
+const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit, clearSearch } = useLog();
+const { clearDiff, diffContext } = useDiff();
+const { indexBusy } = useIndexActivity();
 const { pull, push, fetchRemote, fetchAll, fetchInBackground, isBusy: remoteBusy } = useRemote();
 const { target: compareTarget, close: closeFileCompare } = useFileCompare();
 const { refresh: refreshConflicts, repoState } = useConflicts();
@@ -113,9 +116,13 @@ function showStashPreview(stash: StashEntry, mode: StashPreviewMode) {
   previewStash.value = stash;
 }
 
-const selectedFileStatus = computed(() =>
-  files.value.find((f) => f.path === selectedFile.value) ?? null,
-);
+const selectedFileStatus = computed(() => files.value.find(file => {
+  if (file.path !== selectedFile.value) return false;
+  if (!showStagingPanel.value) return true;
+  return diffContext.value === "staged"
+    ? file.staged === "staged" || file.staged === "partial"
+    : file.staged === "unstaged" || file.staged === "partial";
+}) ?? null);
 const canStageGlobal = computed(
   () => !!selectedFileStatus.value && selectedFileStatus.value.staged !== "staged",
 );
@@ -143,7 +150,7 @@ async function refreshAll() {
 // чистая (нет изменений рабочего дерева), worktree-режим даёт пустую панель
 // Files — пользователю не видно никаких файлов.
 async function onBranchCheckedOut() {
-  selectedCommit.value = null;
+  selectedCommit.value = layout.value === "staging" ? "__worktree__" : null;
   await refreshAll();
 }
 
@@ -154,7 +161,7 @@ async function onBranchCheckedOut() {
 // currentDiff/selectedFile — нет).
 onRepoOpened(async (isCurrent) => {
   mailActive.value = false;
-  selectedCommit.value = null;
+  selectedCommit.value = layout.value === "staging" ? "__worktree__" : null;
   selectedFile.value = null;
   clearDiff();
   await refreshAll();
@@ -530,15 +537,21 @@ function onKeydown(e: KeyboardEvent) {
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "t" || e.key === "T" || e.code === "KeyT")) {
     e.preventDefault();
-    if (canStageGlobal.value && selectedFile.value) stageFiles([selectedFile.value]);
+    if (canStageGlobal.value && selectedFile.value && !indexBusy.value &&
+        (!showStagingPanel.value || (diffContext.value === "unstaged" && selectedFileStatus.value?.state !== "conflicted"))) {
+      void stageFiles([selectedFile.value]).catch(error => logError(String(error)));
+    }
   }
   if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === "t" || e.key === "T" || e.code === "KeyT")) {
     e.preventDefault();
-    if (canUnstageGlobal.value && selectedFile.value) unstageFiles([selectedFile.value]);
+    if (canUnstageGlobal.value && selectedFile.value && !indexBusy.value &&
+        (!showStagingPanel.value || diffContext.value === "staged")) {
+      void unstageFiles([selectedFile.value]).catch(error => logError(String(error)));
+    }
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "k" || e.key === "K" || e.code === "KeyK")) {
     e.preventDefault();
-    if (repoPath.value) showCommitDialog.value = true;
+    openCommit();
   }
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && (e.key === "g" || e.key === "G" || e.code === "KeyG")) {
     e.preventDefault();
@@ -632,9 +645,37 @@ onUnmounted(() => {
 const { layout } = useSkin();
 const layoutComponent = computed(() => LAYOUTS[layout.value]);
 
+const stagingPanel = ref<InstanceType<typeof StagingPanel> | null>(null);
+const showStagingPanel = computed(() => layout.value === "staging"
+  && !!repoPath.value && (!selectedCommit.value || selectedCommit.value === "__worktree__"));
+
+watch(layout, value => {
+  if (value === "staging" && repoPath.value && !mailActive.value && !previewStash.value) {
+    clearSearch();
+    selectedCommit.value = "__worktree__";
+  }
+});
+
+async function openCommit() {
+  if (!repoPath.value || mailActive.value) return;
+  if (layout.value !== "staging") {
+    showCommitDialog.value = true;
+    return;
+  }
+  previewStash.value = null;
+  clearSearch();
+  selectedCommit.value = "__worktree__";
+  await nextTick();
+  stagingPanel.value?.focusMessage();
+}
+
+function onPaneCommitted() {
+  void refreshAll().catch(error => logError(String(error)));
+}
+
 function onLayoutAction(action: LayoutAction) {
   switch (action) {
-    case "commit": showCommitDialog.value = true; break;
+    case "commit": void openCommit(); break;
     case "discard": showDiscardDialog.value = true; break;
     case "push": handlePushRequest("origin", false); break;
     case "pull": openPullDialog(); break;
@@ -655,7 +696,7 @@ function onLayoutAction(action: LayoutAction) {
     <!-- Toolbar -->
     <AppToolbar
       :inert="mailDialogOpen"
-      @commit="showCommitDialog = true"
+      @commit="openCommit"
       @push="handlePushRequest('origin', false)"
       @pull="openPullDialog()"
       @fetch="handleToolbarFetch"
@@ -677,7 +718,7 @@ function onLayoutAction(action: LayoutAction) {
     <component
       :is="layoutComponent"
       :inert="mailDialogOpen"
-      @commit="showCommitDialog = true"
+      @commit="openCommit"
       @discard="showDiscardDialog = true"
       @action="onLayoutAction"
     >
@@ -707,7 +748,7 @@ function onLayoutAction(action: LayoutAction) {
       <template #graph>
         <CommitGraph
           ref="graphRef"
-          @commit="showCommitDialog = true"
+          @commit="openCommit"
           @discard="showDiscardDialog = true"
           @create-tag="openAddTag($event)"
           @changed="refreshAll()"
@@ -716,11 +757,14 @@ function onLayoutAction(action: LayoutAction) {
           @reword="onReword($event)"
         />
       </template>
+      <template v-if="showStagingPanel" #staging>
+        <StagingPanel ref="stagingPanel" @committed="onPaneCommitted" />
+      </template>
       <template #details>
         <CommitDetails />
       </template>
       <template #files>
-        <FileList @commit="showCommitDialog = true" @stash-created="refreshAll()" />
+        <FileList @commit="openCommit" @stash-created="refreshAll()" />
       </template>
       <template #diff>
         <SideBySideDiffView />

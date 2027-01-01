@@ -53,7 +53,7 @@ export function statusLetter(state: FileState): string {
   return STATUS_LETTERS[state] ?? "·";
 }
 
-const STATUS_I18N: Record<FileState, string> = {
+const STATUS_I18N = {
   modified: "stModified",
   added: "stAdded",
   deleted: "stDeleted",
@@ -61,9 +61,9 @@ const STATUS_I18N: Record<FileState, string> = {
   conflicted: "stConflicted",
   untracked: "stUntracked",
   unchanged: "stUnchanged",
-};
+} as const satisfies Record<FileState, string>;
 
 /** Ключ подписи статуса в группе i18n.files (для title бейджа). */
-export function statusI18nKey(state: FileState): string {
+export function statusI18nKey(state: FileState) {
   return STATUS_I18N[state] ?? "stModified";
 }

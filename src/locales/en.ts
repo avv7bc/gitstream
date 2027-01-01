@@ -175,6 +175,19 @@ export const en: Translations = {
     staged: "staged",
     unstaged: "unstaged",
   },
+  staging: {
+    unstaged: "Unstaged",
+    noUnstaged: "No unstaged changes",
+    noStaged: "Stage files to include them in the commit.",
+    stage: "Stage",
+    unstage: "Unstage",
+    stageAll: "Stage all",
+    unstageAll: "Unstage all",
+    message: "Commit message",
+    committing: "Committing…",
+    commitStaged: "Commit staged changes",
+    finishOperation: "Finish the current Git operation before committing here.",
+  },
   files: {
     title: "Files",
     filter: "Filter",
@@ -382,6 +395,7 @@ export const en: Translations = {
     skins: {
       default: { name: "Default", desc: "The classic GitStream interface with all color themes." },
       fjord: { name: "Fjord", desc: "Frosted panel islands over a misty fjord, icy teal accent." },
+      staging: { name: "Staging", desc: "Separate index and working tree lists with a commit form in the right pane." },
       graphite: { name: "Graphite", desc: "Dense graphite interface: hairline dividers, blue accent, monospaced SHAs and tinted ref chips." },
       focus: { name: "Focus", desc: "Minimal chrome: icon rail, command palette, diff slides up from below." },
     },
