@@ -21,6 +21,7 @@ export interface SqlObject {
   kind: string;
 }
 
+export const canShareSsh = !globalThis.navigator?.userAgent.includes("Windows");
 export const sqlEngineNames = { postgres: "PostgreSQL", clickhouse: "ClickHouse", sqlite: "SQLite" };
 
 const activeSql = shallowRef<SqlNode | null>(null);
@@ -33,8 +34,11 @@ export function useSqlSources() {
   return { activeSql, sqlSettings, sqlRemoving, sqlModalBusy };
 }
 
-export function executeSql(profile: SqlProfile, operation: SqlOperation, requestId: string, password?: string) {
-  return invoke<SqlRows>("sql_execute", { profile, operation, requestId, password: password ?? passwords.get(profile.id) });
+export function executeSql(
+  profile: SqlProfile, operation: SqlOperation, requestId: string,
+  { password, background }: { password?: string; background?: boolean } = {},
+) {
+  return invoke<SqlRows>("sql_execute", { profile, operation, requestId, background, password: password ?? passwords.get(profile.id) });
 }
 
 export function cancelSql(requestId: string) {

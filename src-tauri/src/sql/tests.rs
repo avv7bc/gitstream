@@ -13,7 +13,7 @@ fn sqlite_profile(path: &std::path::Path) -> Profile {
         read_only: true,
         saved_password: false,
         ssh: None,
-        control_path: None,
+        master: None,
     }
 }
 
@@ -97,8 +97,10 @@ async fn live_connections() {
     let fixtures: Vec<Fixture> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
     assert_eq!(fixtures.len(), 6);
 
+    let state = commands::SqlState::default();
     for fixture in fixtures {
-        let profile = fixture.profile;
+        let mut profile = fixture.profile;
+        profile.master = state.ssh_master(&profile).unwrap();
         let password = fixture.password.as_deref();
         let call = |operation| {
             execute(
@@ -271,4 +273,37 @@ async fn sqlite_catalog_pages_cross_the_query_limit() {
         assert_eq!(result.rows[0][1], Some(format!("t{offset:04}")));
         assert_eq!(result.truncated, truncated);
     }
+}
+
+#[tokio::test]
+#[ignore = "requires a ClickHouse SSH source in GITSTREAM_SQL_FIXTURE"]
+async fn live_clickhouse_reuses_tunnel() {
+    let path = std::env::var("GITSTREAM_SQL_FIXTURE").unwrap();
+    let fixtures: Vec<Fixture> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let fixture = fixtures
+        .into_iter()
+        .find(|f| f.profile.engine == Engine::Clickhouse && f.profile.ssh.is_some())
+        .unwrap();
+    let mut profile = fixture.profile;
+    let state = commands::SqlState::default();
+    profile.master = state.ssh_master(&profile).unwrap();
+    let port = || {
+        execute(
+            &profile,
+            fixture.password.as_deref(),
+            None,
+            query("SELECT port FROM system.processes WHERE query_id = currentQueryID()"),
+            CancellationToken::new(),
+        )
+    };
+    let first = port().await.unwrap().rows;
+    assert_eq!(first.len(), 1);
+    assert_eq!(first, port().await.unwrap().rows);
+    let other = state.ssh_master(&profile).unwrap().unwrap();
+    assert!(Arc::ptr_eq(profile.master.as_ref().unwrap(), &other));
+    profile.ssh.as_mut().unwrap().forward_only = true;
+    assert!(!Arc::ptr_eq(
+        &other,
+        &state.ssh_master(&profile).unwrap().unwrap()
+    ));
 }

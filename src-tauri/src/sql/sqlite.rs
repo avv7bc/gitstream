@@ -32,7 +32,7 @@ pub fn run(
     let ssh_request = profile.ssh.as_ref().map(|ssh| {
         // File paths and SQL are passed to the fixed remote command over stdin as JSON.
         let helper = include_str!("sqlite_remote.py").replace('\'', "'\"'\"'");
-        let mut command = transport::ssh_command(ssh, askpass, profile.control_path.as_deref());
+        let mut command = transport::ssh_command(ssh, askpass, profile.control_path().as_deref());
         command
             .arg("--")
             .arg(&ssh.host)
@@ -168,12 +168,13 @@ async fn remote(mut command: tokio::process::Command, payload: Vec<u8>) -> Resul
     let output = output.await.map_err(text)?.map_err(text)?;
     let error = error.await.map_err(text)?.map_err(text)?;
     if !status.success() {
-        return Err(format!(
-            "SQLite over SSH: {}",
-            String::from_utf8_lossy(&error).trim()
-        ));
+        let detail = String::from_utf8_lossy(&error);
+        if status.code() == Some(255) || status.code().is_none() {
+            return Err(transport::ssh_error(detail.trim()));
+        }
+        return Err(format!("SQLite over SSH: {}", detail.trim()));
     }
-    written.map_err(text)?;
+    written.map_err(transport::ssh_error)?;
     serde_json::from_slice(&output)
         .map_err(|error| format!("Invalid response from remote SQLite: {error}"))
 }

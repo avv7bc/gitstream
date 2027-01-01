@@ -3,7 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
-import { cancelSql, disconnectSql, executeSql, saveSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
+import { cancelSql, canShareSsh, disconnectSql, executeSql, saveSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
 import type { SqlEngine, SqlNode, SqlProfile } from "@/utils/sourceTree";
 
 const props = defineProps<{ node?: SqlNode }>();
@@ -31,6 +31,7 @@ const sshPort = ref<number | "">(existing?.ssh?.port ?? 22);
 const sshUser = ref(existing?.ssh?.user ?? "");
 const sshAuth = ref<NonNullable<SqlProfile["ssh"]>["auth"]>(existing?.ssh?.auth ?? "agent");
 const sshKey = ref(existing?.ssh?.keyPath ?? "");
+const forwardOnly = ref(existing?.ssh?.forwardOnly ?? false);
 const tab = ref<"database" | "ssh">("database");
 const feedback = ref("");
 const failed = ref(false);
@@ -82,6 +83,7 @@ function profile(): SqlProfile | null {
     ssh: sshEnabled.value ? {
       host: sshHost.value.trim(), port: Number(sshPort.value), user: sshUser.value.trim(),
       auth: sshAuth.value, keyPath: sshAuth.value === "key" ? sshKey.value : undefined,
+      forwardOnly: engine.value === "clickhouse" ? forwardOnly.value : undefined,
     } : undefined,
   };
 }
@@ -122,7 +124,7 @@ async function testConnection() {
   feedback.value = "";
   failed.value = false;
   try {
-    await executeSql(settings, { kind: "probe" }, requestId, password.value || undefined);
+    await executeSql(settings, { kind: "probe" }, requestId, { password: password.value || undefined });
     if (current === generation) feedback.value = i18n.value.sql.connected;
   } catch (error) {
     if (current !== generation) return;
@@ -235,6 +237,10 @@ onUnmounted(() => {
                 <button type="button" class="btn btn-secondary" @click="browse('key')">{{ i18n.sql.browse }}</button>
               </span>
             </label>
+            <template v-if="engine === 'clickhouse' && canShareSsh">
+              <label class="sql-checkbox"><input v-model="forwardOnly" type="checkbox" />{{ i18n.sql.forwardOnly }}</label>
+              <p class="sql-help">{{ i18n.sql.clickhouseSsh }}</p>
+            </template>
             <p class="sql-help">{{ i18n.sql.sshPrompt }}</p>
             <p v-if="isFile" class="sql-help">{{ i18n.sql.sqliteSsh }}</p>
           </template>

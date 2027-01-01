@@ -1,5 +1,8 @@
-import { reactive } from "vue";
-import { cancelSql, type SqlRows, type SqlObject } from "./useSqlSources";
+import { computed, reactive, watch } from "vue";
+import type { SqlNode } from "@/utils/sourceTree";
+import { useI18n } from "./useI18n";
+import { showToast } from "./useToast";
+import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject } from "./useSqlSources";
 
 export interface SqlTab {
   id: string;
@@ -25,6 +28,7 @@ export interface SqlWorkspaceState {
   connectRequest: string | null;
   columnRequest: string | null;
   connected: boolean;
+  reconnectAttempt: number;
   statusError: string;
   structureError: string;
   saved: SavedSql[];
@@ -49,7 +53,7 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   const tab = makeSqlTab(title);
   const state = reactive<SqlWorkspaceState>({
     tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null,
-    connectRequest: null, columnRequest: null, connected: false,
+    connectRequest: null, columnRequest: null, connected: false, reconnectAttempt: 0,
     statusError: "", structureError: "", saved, history: [],
   });
   workspaces.set(id, state);
@@ -64,6 +68,7 @@ export function resetSqlConnection(id: string) {
   }
   state.connectRequest = state.columnRequest = null;
   state.connected = false;
+  state.reconnectAttempt = 0;
   state.objects = [];
   state.moreObjects = false;
   state.selected = null;
@@ -74,6 +79,93 @@ export function resetSqlConnection(id: string) {
     tab.result = null;
     tab.error = "";
   }
+}
+
+const idleInterval = 15000;
+const retryDelays = [1000, 2000, 4000];
+
+export function monitorSqlConnection(state: SqlWorkspaceState, source: () => SqlNode) {
+  const { i18n } = useI18n();
+  const retrying = computed(() => state.reconnectAttempt > 0 && state.reconnectAttempt <= retryDelays.length);
+
+  function failed(error: unknown) {
+    const message = String(error);
+    if (!source().profile.ssh || !message.startsWith("SSH: ")) return false;
+    if (state.connected) {
+      showToast({ kind: "warning", title: i18n.value.sql.sshLost, text: source().name });
+      state.reconnectAttempt = 1;
+    }
+    state.connected = false;
+    state.statusError = message;
+    return true;
+  }
+
+  function restored() {
+    if (state.reconnectAttempt) {
+      showToast({ kind: "success", title: i18n.value.sql.sshRestored, text: source().name });
+    }
+    state.reconnectAttempt = 0;
+    state.connected = true;
+    state.statusError = "";
+  }
+
+  watch([
+    () => source().profile,
+    () => state.connected,
+    () => state.reconnectAttempt,
+    () => !!(state.connectRequest || state.columnRequest || state.tabs.some(tab => tab.pending)),
+  ], ([profile, connected, attempt, busy], _, onCleanup) => {
+    if (!profile.ssh || busy || (!connected && !retrying.value)) return;
+    // A one-shot password login cannot be repeated without a prompt.
+    if (!canShareSsh && profile.ssh.auth === "password") {
+      if (attempt) state.reconnectAttempt = retryDelays.length + 1;
+      return;
+    }
+    let stopped = false;
+    let pending: string | null = null;
+    let timer = setTimeout(check, connected ? idleInterval : retryDelays[attempt - 1]);
+
+    function stop() {
+      stopped = true;
+      clearTimeout(timer);
+      if (pending) void cancelSql(pending).catch(() => undefined);
+      pending = null;
+    }
+    onCleanup(stop);
+
+    function unavailable(error: unknown) {
+      if (!failed(error) || /permission denied|host key verification failed/i.test(String(error))) {
+        state.connected = false;
+        state.statusError = String(error);
+        state.reconnectAttempt = retryDelays.length + 1;
+      } else if (attempt) {
+        state.reconnectAttempt = attempt + 1;
+      }
+    }
+
+    async function check() {
+      timer = setTimeout(() => {
+        stop();
+        unavailable("SSH: " + i18n.value.sql.checkTimeout);
+      }, 6000);
+      try {
+        if (attempt) await disconnectSql(profile.id);
+        if (stopped) return;
+        pending = crypto.randomUUID();
+        await executeSql(profile, { kind: "probe" }, pending, { background: true });
+        if (stopped) return;
+        clearTimeout(timer);
+        if (attempt) restored();
+        else timer = setTimeout(check, idleInterval);
+      } catch (error) {
+        if (!stopped) unavailable(error);
+      } finally {
+        pending = null;
+      }
+    }
+  }, { immediate: true });
+
+  return { failed, restored, retrying };
 }
 
 export function writeSavedSql(id: string, entries: SavedSql[]) {

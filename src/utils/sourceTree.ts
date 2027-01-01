@@ -42,6 +42,7 @@ export interface SqlProfile {
     user: string;
     auth: "agent" | "key" | "password";
     keyPath?: string;
+    forwardOnly?: boolean;
   };
 }
 

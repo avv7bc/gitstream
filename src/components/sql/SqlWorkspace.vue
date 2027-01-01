@@ -4,7 +4,7 @@ import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
 import { useI18n } from "@/composables/useI18n";
 import { cancelSql, disconnectSql, executeSql, sqlEngineNames, useSqlSources, type SqlObject, type SqlRows } from "@/composables/useSqlSources";
-import { resetSqlConnection, makeSqlTab, sqlWorkspace, writeSavedSql, type SavedSql, type SqlTab } from "@/composables/useSqlWorkspace";
+import { monitorSqlConnection, resetSqlConnection, makeSqlTab, sqlWorkspace, writeSavedSql, type SavedSql, type SqlTab } from "@/composables/useSqlWorkspace";
 import { sqlCsv } from "@/utils/sqlRows";
 import type { SqlNode } from "@/utils/sourceTree";
 import MailIcon from "@/components/mail/MailIcon.vue";
@@ -15,6 +15,7 @@ const props = defineProps<{ node: SqlNode }>();
 const { i18n } = useI18n();
 const { sqlSettings } = useSqlSources();
 const view = sqlWorkspace(props.node.id, i18n.value.sql.query);
+const { failed, restored, retrying } = monitorSqlConnection(view, () => props.node);
 const activeTab = computed(() => view.tabs.find(tab => tab.id === view.current) ?? view.tabs[0]);
 const editor = ref<InstanceType<typeof SqlEditor>>();
 const objectFilter = ref("");
@@ -90,7 +91,7 @@ async function connect(append = false) {
     } while (more && objects.length < view.objects.length);
     view.objects = markRaw(objects);
     view.moreObjects = more;
-    view.connected = true;
+    restored();
     if (view.selected && !append) {
       const current = view.objects.find(object => objectKey(object) === selectedKey.value);
       clearSelection();
@@ -98,6 +99,7 @@ async function connect(append = false) {
     }
   } catch (error) {
     if (view.connectRequest === request) {
+      if (failed(error)) return;
       view.statusError = String(error);
       if (!append) {
         clearSelection();
@@ -148,7 +150,10 @@ async function loadColumns(object: SqlObject) {
     const columns = await executeSql(props.node.profile, { kind: "columns", schema: object.schema, table: object.name }, request);
     if (view.columnRequest === request) view.columns = markRaw(columns);
   } catch (error) {
-    if (view.columnRequest === request) view.structureError = String(error);
+    if (view.columnRequest === request) {
+      failed(error);
+      view.structureError = String(error);
+    }
   } finally {
     if (view.columnRequest === request) view.columnRequest = null;
   }
@@ -193,7 +198,7 @@ async function run(sql: string, tab = activeTab.value) {
     if (tab.pending === request) tab.result = markRaw(result);
   } catch (error) {
     if (tab.pending === request) {
-      tab.error = String(error);
+      tab.error = failed(error) ? i18n.value.sql.interrupted : String(error);
       tab.result = null;
     }
   } finally {
@@ -280,9 +285,10 @@ async function createQuery(item?: SavedSql) {
       <span :title="location">{{ sqlEngineNames[node.profile.engine] }} · {{ location }}</span>
       <span v-if="node.profile.readOnly" class="sql-read-only">{{ i18n.sql.readOnly }}</span>
       <span class="sql-status" :class="{ connected: view.connected }" role="status">
-        {{ view.connectRequest ? i18n.sql.testing : view.connected ? i18n.sql.connected : i18n.sql.offline }}
+        {{ retrying ? i18n.sql.reconnecting.replace("{n}", String(view.reconnectAttempt))
+          : view.connectRequest ? i18n.sql.testing : view.connected ? i18n.sql.connected : i18n.sql.offline }}
       </span>
-      <button v-if="view.connected || view.connectRequest" class="btn btn-secondary" @click="disconnect">{{ i18n.sql.disconnect }}</button>
+      <button v-if="view.connected || view.connectRequest || retrying" class="btn btn-secondary" @click="disconnect">{{ i18n.sql.disconnect }}</button>
       <button v-else class="btn btn-secondary" :disabled="disconnecting" @click="connect()">{{ i18n.sql.connect }}</button>
       <button class="btn btn-secondary" @click="sqlSettings = { node }"><MailIcon name="settings" />{{ i18n.sql.settings }}</button>
     </div>
@@ -292,7 +298,7 @@ async function createQuery(item?: SavedSql) {
       <aside class="sql-objects">
         <div class="sql-strip">
           <strong>{{ i18n.sql.objects }}</strong>
-          <button :disabled="!!view.connectRequest" :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="connect()"><MailIcon name="fetch" /></button>
+          <button :disabled="!!view.connectRequest || retrying" :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="connect()"><MailIcon name="fetch" /></button>
         </div>
         <input v-model="objectFilter" :placeholder="i18n.sql.searchObjects" :aria-label="i18n.sql.searchObjects" />
         <div class="sql-object-list" v-memo="[objectGroups, selectedKey, available, view.connectRequest, i18n.sql.noObjects]">

@@ -29,9 +29,9 @@ pub fn ssh_command(ssh: &Ssh, askpass: Option<&Askpass>, control_path: Option<&P
         .args([
             "-T",
             "-o",
-            "ConnectTimeout=10",
+            "ConnectTimeout=6",
             "-o",
-            "ServerAliveInterval=10",
+            "ServerAliveInterval=4",
             "-o",
             "ServerAliveCountMax=2",
             "-o",
@@ -142,7 +142,7 @@ pub async fn open(
     let stream: StreamBox = match &profile.ssh {
         None => Box::new(TcpStream::connect(&target).await.map_err(text)?),
         Some(ssh) => {
-            let mut child = ssh_command(ssh, askpass, profile.control_path.as_deref())
+            let mut child = ssh_command(ssh, askpass, profile.control_path().as_deref())
                 .arg("-W")
                 .arg(&target)
                 .arg("--")
@@ -169,10 +169,27 @@ pub async fn open(
     Ok((stream, diagnostics))
 }
 
-pub fn with_diagnostics(error: impl std::fmt::Display, diagnostics: &Diagnostics) -> String {
+pub fn ssh_error(error: impl std::fmt::Display) -> String {
+    format!("SSH: {error}")
+}
+
+pub fn failure(profile: &Profile, error: impl std::fmt::Display) -> String {
+    if profile.ssh.is_some() {
+        ssh_error(error)
+    } else {
+        error.to_string()
+    }
+}
+
+pub fn with_diagnostics(
+    profile: &Profile,
+    error: impl std::fmt::Display,
+    diagnostics: &Diagnostics,
+) -> String {
+    let error = failure(profile, error);
     let ssh = diagnostics.lock().unwrap();
     if ssh.is_empty() {
-        error.to_string()
+        error
     } else {
         format!("{error}\n{ssh}")
     }
@@ -195,4 +212,46 @@ impl Drop for AbortOnDrop {
     fn drop(&mut self) {
         self.0.abort();
     }
+}
+
+pub async fn prepare_clickhouse_master(profile: &Profile, askpass: Option<&Askpass>) -> Result<()> {
+    let control = profile.control_path();
+    let (Some(ssh), Some(socket)) = (&profile.ssh, control.as_deref()) else {
+        return Ok(());
+    };
+    if ssh.forward_only || socket.exists() {
+        return Ok(());
+    }
+
+    // OpenSSH 9.2 sets TCP_NODELAY on the server when a session starts.
+    // Forwarding alone can stall small, split HTTP responses for a delayed ACK.
+    let mut child = ssh_command(ssh, askpass, Some(socket))
+        .arg("--")
+        .arg(&ssh.host)
+        .arg("true")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .spawn()
+        .map_err(|error| format!("Could not start OpenSSH: {error}"))?;
+    let stderr = child.stderr.take().ok_or("Missing SSH stderr")?;
+    let error = tokio::spawn(read_bounded(stderr, 32 * 1024));
+    let _guard = AbortOnDrop(error.abort_handle());
+
+    // A forwarding-only server may reject sessions or run a forced command.
+    // Once authenticated, do not wait indefinitely for that command to exit.
+    let status = loop {
+        tokio::select! {
+            status = child.wait() => break status.map_err(text)?,
+            _ = tokio::time::sleep(std::time::Duration::from_secs(1)) => {
+                if socket.exists() {
+                    return Ok(());
+                }
+            }
+        }
+    };
+    if !status.success() && !socket.exists() {
+        let message = error.await.map_err(text)?.map_err(text)?;
+        return Err(ssh_error(String::from_utf8_lossy(&message).trim()));
+    }
+    Ok(())
 }

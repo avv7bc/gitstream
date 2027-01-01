@@ -53,6 +53,8 @@ pub struct Ssh {
     user: String,
     auth: SshAuth,
     key_path: Option<String>,
+    #[serde(default)]
+    forward_only: bool,
 }
 
 #[derive(Clone, Deserialize)]
@@ -70,7 +72,7 @@ pub struct Profile {
     pub saved_password: bool,
     ssh: Option<Ssh>,
     #[serde(skip)]
-    control_path: Option<std::path::PathBuf>,
+    master: Option<Arc<commands::SshMaster>>,
 }
 
 #[derive(Clone)]
@@ -156,6 +158,13 @@ fn valid_host(host: &str) -> bool {
 }
 
 impl Profile {
+    fn control_path(&self) -> Option<std::path::PathBuf> {
+        #[cfg(unix)]
+        return self.master.as_ref().map(|master| master.socket());
+        #[cfg(not(unix))]
+        None
+    }
+
     fn validate(&self) -> Result<()> {
         if self.id.is_empty() || self.id.len() > 128 {
             return Err("Invalid SQL source ID".into());
@@ -313,7 +322,7 @@ fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
     Ok((sql, MAX_ROWS, true))
 }
 
-pub async fn execute(
+async fn execute(
     profile: &Profile,
     password: Option<&str>,
     askpass: Option<&Askpass>,
@@ -329,7 +338,10 @@ pub async fn execute(
                 postgres::run(profile, password, askpass, &sql, limit, read_only, &cancel).await
             }
             Engine::Clickhouse => {
-                clickhouse::run(profile, password, askpass, &sql, limit, read_only, &cancel).await
+                tokio::select! {
+                    _ = cancel.cancelled() => Err(CANCELLED.into()),
+                    result = clickhouse::run(profile, password, askpass, &sql, limit, read_only) => result
+                }
             }
             Engine::Sqlite => sqlite::run(profile, askpass, &sql, limit, read_only, &cancel).await,
         }
@@ -338,7 +350,7 @@ pub async fn execute(
         Ok(result) => result,
         Err(_) => {
             cancel.cancel();
-            Err("SQL operation timed out".into())
+            Err(transport::failure(profile, "SQL operation timed out"))
         }
     }
 }

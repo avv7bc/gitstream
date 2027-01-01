@@ -1,7 +1,7 @@
 use super::{execute, text, Askpass, Operation, Profile, Result, Rows};
 use std::collections::{hash_map::Entry, HashMap};
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Manager, State};
 use tokio_util::sync::CancellationToken;
 
@@ -10,19 +10,19 @@ const SERVICE: &str = "GitStream SQL";
 #[derive(Default)]
 pub struct SqlState {
     running: Mutex<HashMap<String, CancellationToken>>,
-    #[cfg(unix)]
-    ssh: Mutex<HashMap<String, std::sync::Arc<SshMaster>>>,
+    ssh: Mutex<HashMap<String, Arc<SshMaster>>>,
 }
 
-#[cfg(unix)]
-struct SshMaster {
+pub(super) struct SshMaster {
     config: super::Ssh,
+    pub(super) clickhouse: super::clickhouse::Pool,
+    #[cfg(unix)]
     directory: tempfile::TempDir,
 }
 
 #[cfg(unix)]
 impl SshMaster {
-    fn socket(&self) -> PathBuf {
+    pub(super) fn socket(&self) -> PathBuf {
         self.directory.path().join("control")
     }
 }
@@ -33,21 +33,32 @@ impl Drop for SshMaster {
         use std::process::Stdio;
         let socket = self.socket();
         if socket.exists() {
-            let _ = crate::shell_env::command("ssh")
+            let Ok(mut child) = crate::shell_env::command("ssh")
                 .arg("-S")
                 .arg(socket)
                 .args(["-O", "exit", "--", &self.config.host])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .status();
+                .spawn()
+            else {
+                return;
+            };
+            let deadline = std::time::Instant::now() + std::time::Duration::from_millis(500);
+            while matches!(child.try_wait(), Ok(None)) {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
         }
     }
 }
 
-#[cfg(unix)]
 impl SqlState {
-    fn ssh_master(&self, profile: &Profile) -> Result<Option<std::sync::Arc<SshMaster>>> {
+    pub(super) fn ssh_master(&self, profile: &Profile) -> Result<Option<Arc<SshMaster>>> {
         let retired;
         let master = {
             let mut masters = self.ssh.lock().unwrap();
@@ -57,12 +68,15 @@ impl SqlState {
             }
             retired = masters.remove(&profile.id);
             if let Some(config) = &profile.ssh {
+                #[cfg(unix)]
                 let directory = tempfile::Builder::new()
                     .prefix("gs-ssh-")
                     .tempdir()
                     .map_err(text)?;
-                let master = std::sync::Arc::new(SshMaster {
+                let master = Arc::new(SshMaster {
                     config: config.clone(),
+                    clickhouse: Default::default(),
+                    #[cfg(unix)]
                     directory,
                 });
                 masters.insert(profile.id.clone(), master.clone());
@@ -119,13 +133,11 @@ pub async fn sql_execute(
     profile: Profile,
     operation: Operation,
     password: Option<String>,
+    background: Option<bool>,
 ) -> Result<Rows> {
     profile.validate()?;
-    #[cfg(unix)]
-    let master = state.ssh_master(&profile)?;
-    #[cfg(unix)]
     let profile = Profile {
-        control_path: master.as_ref().map(|master| master.socket()),
+        master: state.ssh_master(&profile)?,
         ..profile
     };
     let cancel = CancellationToken::new();
@@ -159,10 +171,9 @@ pub async fn sql_execute(
                 nonce: state.nonce.clone(),
             })
         });
+    let askpass = askpass.filter(|_| !background.unwrap_or(false));
     let runtime = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
-        #[cfg(unix)]
-        let _master = master;
         // The driver futures may borrow request data for the lifetime of a query.
         runtime.block_on(execute(
             &profile,
@@ -185,13 +196,8 @@ pub fn sql_cancel(state: State<'_, SqlState>, request_id: String) {
 
 #[tauri::command]
 pub async fn sql_disconnect(state: State<'_, SqlState>, id: String) -> Result<()> {
-    #[cfg(unix)]
-    {
-        let master = state.ssh.lock().unwrap().remove(&id);
-        let _ = tokio::task::spawn_blocking(move || drop(master)).await;
-    }
-    #[cfg(not(unix))]
-    let _ = (state, id);
+    let master = state.ssh.lock().unwrap().remove(&id);
+    let _ = tokio::task::spawn_blocking(move || drop(master)).await;
     Ok(())
 }
 

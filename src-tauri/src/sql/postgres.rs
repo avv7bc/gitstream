@@ -115,7 +115,13 @@ pub async fn run(
                 .await
                 .map(|(client, connection)| (client, tokio::spawn(connection)))
         };
-        connected.map_err(|error| transport::with_diagnostics(postgres_error(error), &diagnostics))
+        connected.map_err(|error| {
+            if error.as_db_error().is_some() {
+                postgres_error(error)
+            } else {
+                transport::with_diagnostics(profile, postgres_error(error), &diagnostics)
+            }
+        })
     };
     let (client, driver) = tokio::select! {
         _ = cancel.cancelled() => return Err(CANCELLED.into()),
@@ -137,6 +143,13 @@ pub async fn run(
             Err(CANCELLED.into())
         }
     };
+    let closed = client.is_closed();
     drop(client);
-    collected
+    collected.map_err(|error| {
+        if closed && error != CANCELLED {
+            transport::failure(profile, error)
+        } else {
+            error
+        }
+    })
 }
