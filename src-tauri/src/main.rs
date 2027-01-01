@@ -9,6 +9,7 @@ mod mail;
 mod mail_desktop;
 mod settings;
 mod shell_env;
+mod sql;
 mod tray;
 mod updater;
 
@@ -40,6 +41,7 @@ fn main() {
             tray::restore(app)
         }))
         .manage(tray::TrayState::default())
+        .manage(sql::commands::SqlState::default())
         .manage(git::graph_history::GraphHistory::default())
         .plugin(
             tauri_plugin_window_state::Builder::new()
@@ -160,6 +162,11 @@ fn main() {
             commands::do_push_tag,
             commands::get_tag_sync_status,
             commands::do_delete_remote_branch,
+            sql::commands::sql_execute,
+            sql::commands::sql_cancel,
+            sql::commands::sql_disconnect,
+            sql::commands::sql_store_password,
+            sql::commands::sql_write_csv,
             settings::get_settings,
             settings::set_settings,
             tray::update_tray,

@@ -1,0 +1,64 @@
+import { invoke } from "@tauri-apps/api/core";
+import { ref, shallowRef } from "vue";
+import type { SqlNode, SqlProfile } from "@/utils/sourceTree";
+
+export type SqlOperation =
+  | { kind: "probe" | "objects" }
+  | { kind: "columns"; schema: string; table: string }
+  | { kind: "query"; sql: string };
+
+export interface SqlRows {
+  columns: { name: string; dataType: string | null }[];
+  rows: (string | null)[][];
+  affected: number | null;
+  truncated: boolean;
+}
+
+export interface SqlObject {
+  schema: string;
+  name: string;
+  kind: string;
+}
+
+export const sqlEngineNames = { postgres: "PostgreSQL", clickhouse: "ClickHouse", sqlite: "SQLite" };
+
+const activeSql = shallowRef<SqlNode | null>(null);
+const sqlSettings = shallowRef<{ node?: SqlNode; folder?: string } | null>(null);
+const sqlRemoving = shallowRef<SqlNode | null>(null);
+const sqlModalBusy = ref(false);
+const passwords = new Map<string, string>();
+
+export function useSqlSources() {
+  return { activeSql, sqlSettings, sqlRemoving, sqlModalBusy };
+}
+
+export function executeSql(profile: SqlProfile, operation: SqlOperation, requestId: string, password?: string) {
+  return invoke<SqlRows>("sql_execute", { profile, operation, requestId, password: password ?? passwords.get(profile.id) });
+}
+
+export function cancelSql(requestId: string) {
+  return invoke("sql_cancel", { requestId });
+}
+
+export function disconnectSql(id: string) {
+  return invoke("sql_disconnect", { id });
+}
+
+export async function saveSqlPassword(profile: SqlProfile, password: string, remember: boolean) {
+  if (remember) {
+    const value = password || passwords.get(profile.id);
+    if (value) await invoke("sql_store_password", { id: profile.id, password: value });
+    passwords.delete(profile.id);
+    return !!value || profile.savedPassword;
+  }
+  if (profile.savedPassword) await invoke("sql_store_password", { id: profile.id, password: null });
+  if (password) passwords.set(profile.id, password);
+  else if (profile.savedPassword) passwords.delete(profile.id);
+  return false;
+}
+
+export async function removeSqlPassword(profile: SqlProfile) {
+  await disconnectSql(profile.id);
+  if (profile.savedPassword) await invoke("sql_store_password", { id: profile.id, password: null });
+  passwords.delete(profile.id);
+}

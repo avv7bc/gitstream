@@ -121,6 +121,15 @@ Google shows an [unverified app warning](https://support.google.com/cloud/answer
 
 Removing the mailbox clears local data. To revoke access at Google, visit [Google Account connections](https://myaccount.google.com/connections).
 
+### SQL sources
+
+Use **+ → Add SQL source** in the Sources tree. PostgreSQL, ClickHouse and SQLite connections can share folders with Git repositories and mail accounts. Selecting a database opens SQL Manager with its schemas, tables, SQL editor and results. Run the full editor or the selected SQL with Ctrl+Enter (⌘+Enter on macOS). You can inspect table columns, save queries per source and export results to CSV.
+
+- **PostgreSQL** uses the database's native protocol. **ClickHouse** uses HTTP or HTTPS. Set the database host, port, name and user in Database settings. The system keychain can store the database password when requested.
+- The **SSH** tab works with OpenSSH Agent, a private key or password authentication. With PostgreSQL and ClickHouse, the database address must be reachable from the SSH host. GitStream uses the same SSH credential and host confirmation dialogs as Git.
+- **SQLite** opens an existing local file. For a remote file, enable SSH and enter the path on the remote host. The remote host needs Python 3 with the standard sqlite3 module. Queries run beside the database file.
+- New sources open in read-only mode. SQL Manager runs a statement per request and displays up to 1,000 result rows. Query history lasts for the session. Saved queries persist locally in GitStream.
+
 ### Keyboard shortcuts
 - **Ctrl+K** — open commit dialog
 - **Ctrl+T** — stage selected files

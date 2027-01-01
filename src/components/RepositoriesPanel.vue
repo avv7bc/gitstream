@@ -10,7 +10,11 @@ import { useRepoTabs } from "@/composables/useRepoTabs";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
-import { loadSources, reconcileMail, removeLinkedWorktreeSources, type RepoNode, type FolderNode, type TreeNode } from "@/utils/sourceTree";
+import { loadSources, reconcileMail, removeLinkedWorktreeSources, type RepoNode, type FolderNode, type SqlNode, type TreeNode } from "@/utils/sourceTree";
+import { removeSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
+import { forgetSqlWorkspace } from "@/composables/useSqlWorkspace";
+import { showToast } from "@/composables/useToast";
+import SqlSettingsDialog from "./sql/SqlSettingsDialog.vue";
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
 import type { RepoInfo } from "@/types";
 import { useSettings } from "@/composables/useSettings";
@@ -22,6 +26,7 @@ import RenameNodeDialog from "@/components/dialogs/RenameNodeDialog.vue";
 
 const { i18n } = useI18n();
 const { networkTimeoutSecs } = useSettings();
+const { activeSql, sqlSettings, sqlRemoving, sqlModalBusy } = useSqlSources();
 
 defineProps<{
   backgroundFetchErrors: Set<string>;
@@ -54,7 +59,7 @@ const { closeTab, renameTab } = useRepoTabs();
 
 const tree = ref<TreeNode[]>(loadTree());
 
-const { activeSource, selectedId, unavailable, selectRepo, openRepoPath, openWorktreePath, locateRepo, selectMail, recoverRemovedWorktree } =
+const { activeSource, selectedId, unavailable, selectRepo, openRepoPath, openWorktreePath, locateRepo, selectMail, selectSql, recoverRemovedWorktree } =
   useSourceSelection(() => findAllRepos(tree.value));
 const { mailActive, accounts, accountsReady, accountOf, accountFilter, inboxCount, showWizard, newMailbox, settingsAccount,
   syncing, syncErrors, loadError, laneColor, updateAccount, removeAccount, fail } = useMail();
@@ -171,7 +176,7 @@ function toggleFolder(node: FolderNode) {
 
 // При выборе папки оставляем подсветку открытого репозитория.
 function isActiveRepo(node: TreeNode): boolean {
-  return !mailActive.value && node === activeSource.value;
+  return !mailActive.value && !activeSql.value && node === activeSource.value;
 }
 
 // Активная сетевая операция репозитория (fetch/pull/push) — крутилка со
@@ -291,6 +296,53 @@ function addMailbox() {
   showWizard(ctxTarget.value?.type === "folder" ? ctxTarget.value.id : null);
   closeCtxMenu();
 }
+function addSql() {
+  sqlSettings.value = { folder: ctxTarget.value?.type === "folder" ? ctxTarget.value.id : undefined };
+  closeCtxMenu();
+}
+
+function editSql(node: SqlNode) {
+  sqlSettings.value = { node };
+  closeCtxMenu();
+}
+
+function saveSql(node: SqlNode) {
+  const prior = findNode(tree.value, node.id);
+  if (prior?.type === "sql") {
+    Object.assign(prior, node);
+    if (activeSql.value?.id === node.id) activeSql.value = { ...prior };
+  } else {
+    const folderId = sqlSettings.value?.folder;
+    const target = folderId ? findNode(tree.value, folderId) : null;
+    if (target?.type === "folder") {
+      target.children.push(node);
+      target.expanded = true;
+    } else {
+      tree.value.push(node);
+    }
+    selectSql(node);
+  }
+  sqlSettings.value = null;
+}
+
+async function confirmRemoveSql() {
+  const node = sqlRemoving.value;
+  if (!node || sqlModalBusy.value) return;
+  sqlModalBusy.value = true;
+  try {
+    await removeSqlPassword(node.profile);
+    forgetSqlWorkspace(node.id);
+    removeNode(tree.value, node.id);
+    if (activeSql.value?.id === node.id) activeSql.value = null;
+    if (selectedId.value === node.id) selectedId.value = "";
+    sqlRemoving.value = null;
+  } catch (error) {
+    showToast({ kind: "error", title: i18n.value.sql.remove, text: String(error) });
+  } finally {
+    sqlModalBusy.value = false;
+  }
+}
+
 function editMailbox(id: string) {
   closeCtxMenu();
   settingsAccount.value = id;
@@ -420,6 +472,10 @@ const addGroupTargetId = ref<string | null>(null);
 
 const showRenameDialog = ref(false);
 const renameTargetId = ref<string | null>(null);
+const renameTarget = computed(() => {
+  const node = renameTargetId.value ? findNode(tree.value, renameTargetId.value) : null;
+  return node?.type === "sql" ? null : node;
+});
 
 function addGroup() {
   addGroupTargetId.value = ctxTargetId.value;
@@ -470,7 +526,7 @@ onMounted(() => {
 });
 
 watch(activeSource, (node) => {
-  if (!mailActive.value && node) selectedId.value = node.id;
+  if (!mailActive.value && !activeSql.value && node) selectedId.value = node.id;
 }, { immediate: true });
 
 // Держим ярлык ветки активного репозитория в дереве в актуальном состоянии:
@@ -497,6 +553,11 @@ function deleteNode() {
       closeCtxMenu();
       return;
     }
+    if (node?.type === "sql") {
+      sqlRemoving.value = node;
+      closeCtxMenu();
+      return;
+    }
     const closesRepo = !!node && node === activeSource.value;
     removeNode(tree.value, ctxTargetId.value);
     // Удаление папки не должно удалять учётки или скрывать их до перезапуска.
@@ -504,7 +565,7 @@ function deleteNode() {
       function restoreAccounts(group: FolderNode) {
         for (const child of group.children) {
           if (child.type === "folder") restoreAccounts(child);
-          if (child.type === "mail") tree.value.push(child);
+          if (child.type === "mail" || child.type === "sql") tree.value.push(child);
         }
       }
       restoreAccounts(node);
@@ -730,6 +791,20 @@ defineExpose({
           <span v-if="node.hasChanges" class="changes-dot" />
         </div>
 
+        <div v-else-if="node.type === 'sql'" class="tree-node sql-source source-node"
+          :class="{ indented: depth > 0, selected: selectedId === node.id, active: activeSql?.id === node.id,
+            dragging: draggedId === node.id, ...dropClass(node) }"
+          draggable="true" role="button" tabindex="0" :aria-current="activeSql?.id === node.id"
+          @dragstart="onDragStart($event, node)" @dragend="onDragEnd"
+          @dragover="onDragOver($event, node)" @dragleave="onDragLeave($event, node)" @drop.stop="onDrop($event, node)"
+          @click="selectSql(node)" @keydown.enter.prevent="selectSql(node)" @keydown.space.prevent="selectSql(node)"
+          @contextmenu.stop="onContextMenu($event, node)">
+          <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
+          <MailIcon name="database" :size="14" class="sql-source-icon" />
+          <span class="node-name">{{ node.name }}</span>
+          <span class="sql-source-kind">{{ sqlEngineNames[node.profile.engine] }}<template v-if="node.profile.ssh"> · SSH</template></span>
+        </div>
+
         <div v-else class="tree-node mail-source source-node"
           :class="{ indented: depth > 0, selected: !selectedId && activeAccount === node.account,
             active: activeAccount === node.account, dragging: draggedId === node.id, ...dropClass(node) }"
@@ -760,13 +835,16 @@ defineExpose({
         @click.stop
       >
         <div v-if="ctxTarget" class="ctx-header ctx-header--name">
-          <MailIcon :name="ctxTarget.type === 'folder' ? 'custom' : ctxTarget.type" />{{ ctxTarget.name }}
+          <MailIcon :name="ctxTarget.type === 'folder' ? 'custom' : ctxTarget.type === 'sql' ? 'database' : ctxTarget.type" />{{ ctxTarget.name }}
         </div>
         <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item" @click="locateTarget">
           <MailIcon name="search" />{{ i18n.repos.locate }}
         </button>
         <button v-if="ctxTarget?.type === 'mail'" class="ctx-item" v-tooltip="i18n.mail.accountSettingsTitle" @click="editMailbox(ctxTarget.account)">
           <MailIcon name="settings" />{{ i18n.mail.accountSettings }}
+        </button>
+        <button v-if="ctxTarget?.type === 'sql'" class="ctx-item" @click="editSql(ctxTarget)">
+          <MailIcon name="settings" />{{ i18n.sql.settings }}
         </button>
         <button class="ctx-item" @click="addRepository">
           <MailIcon name="repo" />{{ i18n.repos.addRepository }}
@@ -777,16 +855,19 @@ defineExpose({
         <button class="ctx-item" v-tooltip="i18n.mail.addTitle" @click="addMailbox">
           <MailIcon name="mail" />{{ i18n.mail.addAccount }}
         </button>
+        <button class="ctx-item" @click="addSql">
+          <MailIcon name="database" />{{ i18n.sql.add }}
+        </button>
         <button class="ctx-item" @click="addGroup">
           <MailIcon name="custom" />{{ i18n.repos.addGroup }}
         </button>
         <template v-if="ctxTargetId && !ctxMenu.adding">
-          <button class="ctx-item" @click="renameNode">
+          <button v-if="ctxTarget?.type !== 'sql'" class="ctx-item" @click="renameNode">
             <MailIcon name="pen" />{{ i18n.repos.rename }}
           </button>
           <div class="ctx-separator" />
           <button class="ctx-item ctx-danger" @click="deleteNode">
-            <MailIcon name="trash" />{{ ctxTarget?.type === 'mail' ? i18n.mail.removeAccount : i18n.repos.delete }}
+            <MailIcon name="trash" />{{ ctxTarget?.type === 'mail' ? i18n.mail.removeAccount : ctxTarget?.type === 'sql' ? i18n.sql.remove : i18n.repos.delete }}
           </button>
         </template>
       </div>
@@ -795,6 +876,10 @@ defineExpose({
       <ConfirmDialog v-if="removing" danger :message="i18n.mail.removeConfirm.replace('{name}', accountOf(removing)?.name ?? '')"
         :confirm-label="i18n.mail.removeButton" :subtitle="accountOf(removing)?.email"
         @keydown.esc="removing = null" @close="removing = null" @confirm="confirmRemove" />
+      <SqlSettingsDialog v-if="sqlSettings" :node="sqlSettings.node" @close="sqlSettings = null" @save="saveSql" />
+      <ConfirmDialog v-if="sqlRemoving" danger focus-cancel :confirm-disabled="sqlModalBusy"
+        :message="i18n.sql.removeConfirm.replace('{name}', sqlRemoving.name)" :confirm-label="i18n.sql.remove"
+        @close="!sqlModalBusy && (sqlRemoving = null)" @confirm="confirmRemoveSql" />
       <AddGroupDialog
         v-if="showAddGroupDialog"
         @close="showAddGroupDialog = false"
@@ -814,9 +899,9 @@ defineExpose({
       />
 
       <RenameNodeDialog
-        v-if="showRenameDialog && renameTargetId"
-        :old-name="findNode(tree, renameTargetId)?.name || ''"
-        :node-type="findNode(tree, renameTargetId)?.type ?? 'folder'"
+        v-if="showRenameDialog && renameTarget"
+        :old-name="renameTarget.name"
+        :node-type="renameTarget.type"
         @close="showRenameDialog = false"
         @confirm="confirmRename"
       />
@@ -881,6 +966,8 @@ defineExpose({
   padding-left: 28px;
 }
 
+.sql-source-icon { color: var(--accent); flex-shrink: 0; }
+.sql-source-kind { font-size: var(--font-size-xs, 11px); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mail-source .node-name { margin-right: auto; }
 .mail-source .mi { flex-shrink: 0; }
 .source-error { color: var(--red); }

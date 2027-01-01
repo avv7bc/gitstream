@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { loadSources, reconcileMail, removeLinkedWorktreeSources, type FolderNode } from "./sourceTree";
+import { loadSources, reconcileMail, removeLinkedWorktreeSources, type FolderNode, type SqlNode } from "./sourceTree";
 
 const work = { id: "work", name: "Team" };
 const home = { id: "home", name: "Personal" };
@@ -42,4 +42,21 @@ it("removes old automatic worktree sources and preserves explicit sources", () =
   const tree = loadSources(JSON.stringify([group]));
   expect(removeLinkedWorktreeSources(tree)).toEqual([linked]);
   expect(tree).toEqual([{ ...group, children: [group.children[0], explicit, main] }]);
+});
+
+it("keeps a SQL profile beside Git and mail when loading and reconciling sources", () => {
+  const group = folder();
+  const node: SqlNode = {
+    id: "database", type: "sql", name: "Remote warehouse",
+    profile: {
+      id: "database", engine: "clickhouse", host: "warehouse", port: 8123,
+      user: "analyst", database: "orders", readOnly: true, security: "off", savedPassword: false,
+      ssh: { host: "bastion", port: 22, user: "developer", auth: "agent" },
+    },
+  };
+  group.children.push(node);
+  reconcileMail([group], [work], { account: work.id, folder: group.id });
+  const restored = loadSources(JSON.stringify([group]));
+  reconcileMail(restored, [work]);
+  expect(restored).toEqual([group]);
 });

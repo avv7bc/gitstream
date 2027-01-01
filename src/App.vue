@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
+import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComponent } from "vue";
+import { useSqlSources } from "@/composables/useSqlSources";
 import AppToolbar from "./components/AppToolbar.vue";
 import RepositoryTabs from "./components/RepositoryTabs.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
@@ -119,6 +120,9 @@ const mailWorkspace = ref<InstanceType<typeof MailWorkspace> | null>(null);
 const mailWizardDialog = ref<InstanceType<typeof MailWizard> | null>(null);
 const accountDialog = ref<InstanceType<typeof MailAccountDialog> | null>(null);
 const { mailActive, wizardOpen: mailWizard, settingsAccount, accountOf, start: startMail, syncSelection, syncAll, accounts, closeComposer } = useMail();
+const SqlWorkspace = defineAsyncComponent(() => import("./components/sql/SqlWorkspace.vue"));
+const { activeSql, sqlSettings, sqlRemoving, sqlModalBusy } = useSqlSources();
+const sourceWorkspace = computed(() => mailActive.value || !!activeSql.value);
 const mailSettings = computed(() => (settingsAccount.value ? accountOf(settingsAccount.value) : undefined));
 const mailDialogOpen = computed(() => mailWizard.value || !!mailSettings.value || !!mailWorkspace.value?.blocking);
 
@@ -214,7 +218,8 @@ function onGraphViewportChanged() {
 }
 
 watch([selectedCommit, selectedFile, diffContext, historyQuery], queueViewSave, { flush: "post" });
-watch(mailActive, async active => {
+watch(mailActive, active => { if (active) activeSql.value = null; });
+watch(sourceWorkspace, async active => {
   if (active) {
     persistActiveView();
     return;
@@ -222,7 +227,7 @@ watch(mailActive, async active => {
   if (!activeViewPath || activeViewPath !== repoPath.value || restoringRepo.value) return;
   const savedViewport = { ...viewport };
   await nextTick();
-  if (!mailActive.value && !restoringRepo.value) {
+  if (!sourceWorkspace.value && !restoringRepo.value) {
     graphRef.value?.restoreViewport(savedViewport.scrollTop, savedViewport.searchScrollTop);
   }
 }, { flush: "sync" });
@@ -247,6 +252,7 @@ const detachRepoOpened = onRepoOpened(async () => {
   const name = repositoriesPanelRef.value?.nameForPath(path);
   openTab(path, worktreeParentPath.value, name);
   mailActive.value = false;
+  activeSql.value = null;
   viewport = { scrollTop: saved?.scrollTop ?? 0, searchScrollTop: saved?.searchScrollTop ?? 0 };
   restoreFile.value = saved?.commit && saved.file ? { commit: saved.commit, path: saved.file } : undefined;
   selectedCommit.value = layout.value === "staging" ? "__worktree__" : null;
@@ -361,6 +367,7 @@ async function handleRepoAdded(path: string) {
 
 async function activateTab(tab: RepositoryTab) {
   if (tab.path === repoPath.value && !mailActive.value) {
+    activeSql.value = null;
     if (openingTab.value && openingTab.value !== tab.path) {
       ++activationGeneration;
       cancelPendingOpen();
@@ -386,7 +393,7 @@ async function removeTab(path: string) {
     openingTab.value = null;
   }
   if (repoPath.value !== path) return;
-  if (mailActive.value) {
+  if (sourceWorkspace.value) {
     closeRepo();
     return;
   }
@@ -634,6 +641,8 @@ const modalRegistry: { key: string; isOpen: () => boolean; close: () => void }[]
   { key: "fileCompare", isOpen: () => !!compareTarget.value, close: () => { closeFileCompare(); } },
   { key: "fileHistory", isOpen: () => fileHistoryOpen.value, close: () => { closeFileHistory(); } },
   { key: "blame", isOpen: () => blameOpen.value, close: () => { closeBlame(); } },
+  { key: "sqlSettings", isOpen: () => !!sqlSettings.value, close: () => { if (!sqlModalBusy.value) sqlSettings.value = null; } },
+  { key: "sqlRemoving", isOpen: () => !!sqlRemoving.value, close: () => { if (!sqlModalBusy.value) sqlRemoving.value = null; } },
   { key: "mail", isOpen: () => !!mailWorkspace.value?.hasOverlay, close: () => mailWorkspace.value?.closeTop() },
   { key: "mailAccounts", isOpen: () => !!mailToolbar.value?.accountMenuOpen, close: () => mailToolbar.value?.closeMenu() },
   { key: "mailWizard", isOpen: () => mailWizard.value, close: () => { if (!mailWizardDialog.value?.saving) mailWizard.value = false; } },
@@ -680,7 +689,7 @@ function onKeydownCapture(e: KeyboardEvent) {
     if (e.repeat || e.isComposing || authPrompt.value || modalRegistry.some(m => m.isOpen())
         || document.querySelector(".modal-overlay, .fc-overlay, .fx-pal-wrap, .ctx-menu, .toolbar .dropdown-menu")) return;
     if (mailActive.value) void syncSelection();
-    else if (repoPath.value && !remoteBusy.value) void handleToolbarFetch();
+    else if (!activeSql.value && repoPath.value && !remoteBusy.value) void handleToolbarFetch();
     return;
   }
   if (e.key !== "Escape" || authPrompt.value || !closeTopModal()) return;
@@ -690,7 +699,7 @@ function onKeydownCapture(e: KeyboardEvent) {
 }
 
 function onKeydown(e: KeyboardEvent) {
-  if (mailDialogOpen.value) return;
+  if (mailDialogOpen.value || sqlSettings.value || sqlRemoving.value) return;
   // Alt+P — параметры в любом скине; Ctrl+P — тоже, кроме раскладки Focus,
   // где Ctrl+P открывает её командную палитру.
   if ((e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey && e.code === "KeyP"
@@ -699,7 +708,7 @@ function onKeydown(e: KeyboardEvent) {
     showSettingsDialog.value = !showSettingsDialog.value;
     return;
   }
-  if (mailActive.value) return;
+  if (sourceWorkspace.value) return;
   if (e.key === "Escape" && previewStash.value && !authPrompt.value) {
     previewStash.value = null;
     return;
@@ -922,7 +931,7 @@ function onLayoutAction(action: LayoutAction) {
       <MailToolbar ref="mailToolbar" :can-show-context="!!mailWorkspace?.hasContextRoom" />
     </AppToolbar>
 
-    <RepositoryTabs v-if="tabs.length" :tabs="tabs" :active="mailActive ? null : repoPath"
+    <RepositoryTabs v-if="tabs.length" :tabs="tabs" :active="sourceWorkspace ? null : repoPath"
       :opening="openingTab" :disabled="mailDialogOpen || indexBusy || remoteBusy"
       @open="activateTab" @close="removeTab" @add="repositoriesPanelRef?.triggerAddRepository()" />
 
@@ -944,7 +953,7 @@ function onLayoutAction(action: LayoutAction) {
       <template #branches>
         <MailFilters v-if="mailActive" />
         <BranchPanel
-          v-show="!mailActive"
+          v-show="!sourceWorkspace"
           ref="branchPanelRef"
           @checkout-remote="checkoutRemoteTarget = $event"
           @checked-out="onBranchCheckedOut()"
@@ -956,8 +965,9 @@ function onLayoutAction(action: LayoutAction) {
           @stash-preview="showStashPreview"
         />
       </template>
-      <template v-if="mailActive || (previewStash && repoPath)" #workspace>
+      <template v-if="sourceWorkspace || (previewStash && repoPath)" #workspace>
         <MailWorkspace v-if="mailActive" ref="mailWorkspace" @patched="onMailPatched" />
+        <SqlWorkspace v-else-if="activeSql" :key="activeSql.id" :node="activeSql" />
         <StashPreview v-else-if="previewStash && repoPath" v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
           @select="previewStash = $event" @close="previewStash = null" />
       </template>
@@ -991,7 +1001,7 @@ function onLayoutAction(action: LayoutAction) {
 
     <!-- Status Bar -->
     <MailStatusBar v-if="mailActive" />
-    <StatusBar v-show="!mailActive" :inert="mailDialogOpen">
+    <StatusBar v-show="!sourceWorkspace" :inert="mailDialogOpen">
       <button v-if="hasConflict && conflictDismissed" class="conflict-reopen" @click="conflictDismissed = false">
         {{ i18n.conflict.reopen }}
       </button>
@@ -1049,15 +1059,15 @@ function onLayoutAction(action: LayoutAction) {
     <!-- Notifications: stack in the bottom-right corner -->
     <TransitionGroup tag="div" name="toast" class="toast-stack" aria-live="polite">
       <ConflictToast
-        v-if="!mailActive && showConflictToast"
+        v-if="!sourceWorkspace && showConflictToast"
         key="conflict"
         ref="conflictToastRef"
         :conflicted="conflictedFiles"
         @changed="refreshAll()"
         @close="conflictDismissed = true"
       />
-      <PullToast v-if="!mailActive && pullNotice" key="pull" @changed="refreshAll()" />
-      <SyncToast v-if="!mailActive && showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
+      <PullToast v-if="!sourceWorkspace && pullNotice" key="pull" @changed="refreshAll()" />
+      <SyncToast v-if="!sourceWorkspace && showSyncToast" key="sync" @changed="refreshAll()" @pull="openPullDialog" />
       <ToastCard
         v-for="toast in toasts"
         :key="toast.id"

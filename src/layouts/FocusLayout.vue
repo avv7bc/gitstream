@@ -9,6 +9,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import type { LayoutAction } from "./index";
 import { usePanelResize } from "./usePanelResize";
 import { useFiles } from "@/composables/useFiles";
+import { useSqlSources } from "@/composables/useSqlSources";
 import { useMail } from "@/composables/useMail";
 import { useRepo } from "@/composables/useRepo";
 import { useI18n } from "@/composables/useI18n";
@@ -65,6 +66,8 @@ function startResize(e: MouseEvent, key: Parameters<typeof sizes.start>[1], el?:
 // --- Навигатор ------------------------------------------------------------
 
 const { mailActive } = useMail();
+const { activeSql } = useSqlSources();
+const sourceWorkspace = computed(() => mailActive.value || !!activeSql.value);
 const drawerOpen = computed(() => sizes.values.drawerOpen !== 0);
 const activeSection = ref<RailSection | null>(drawerOpen.value ? "repos" : null);
 
@@ -134,7 +137,7 @@ async function revealSection(sec: RailSection) {
 }
 
 function onRailSelect(sec: RailSection) {
-  if (mailActive.value) {
+  if (sourceWorkspace.value) {
     if (sec === "repos") toggleDrawer();
     return;
   }
@@ -248,9 +251,9 @@ const paletteOpen = ref(false);
 <template>
   <div class="app-body layout-focus" :class="{ 'fx-resizing': resizing }">
     <FocusRail
-      :mail-active="mailActive"
+      :mail-active="sourceWorkspace"
       :open="drawerOpen"
-      :active="mailActive ? 'repos' : activeSection"
+      :active="sourceWorkspace ? 'repos' : activeSection"
       @select="onRailSelect"
       @palette="openPalette"
       @settings="emit('action', 'settings')"
@@ -362,7 +365,7 @@ const paletteOpen = ref(false);
     </template>
 
     <CommandPalette
-      v-if="!mailActive"
+      v-if="!sourceWorkspace"
       ref="paletteRef"
       v-model:open="paletteOpen"
       @action="emit('action', $event)"
@@ -370,7 +373,7 @@ const paletteOpen = ref(false);
     />
 
     <Teleport defer to=".toolbar-search">
-      <button type="button" class="fx-cmdk" :title="t.cmdk" :disabled="mailActive" :aria-label="t.cmdk" aria-haspopup="dialog" aria-keyshortcuts="Control+P" @click="openPalette">
+      <button type="button" class="fx-cmdk" :title="t.cmdk" :disabled="sourceWorkspace" :aria-label="t.cmdk" aria-haspopup="dialog" aria-keyshortcuts="Control+P" @click="openPalette">
         <FxIcon name="search" :size="15" />
         <span class="fx-cmdk-txt">{{ t.cmdk }}</span>
         <span class="fx-kbds"><kbd>Ctrl</kbd><kbd>P</kbd></span>
@@ -382,7 +385,7 @@ const paletteOpen = ref(false);
         class="fx-commit-btn"
         :aria-label="t.commit"
         :title="t.commit"
-        :disabled="mailActive || !repoPath"
+        :disabled="sourceWorkspace || !repoPath"
         aria-keyshortcuts="Control+K"
         @click="emit('action', 'commit')"
       >

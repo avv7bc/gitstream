@@ -1,0 +1,278 @@
+<script setup lang="ts">
+import { computed, onMounted, onUnmounted, ref } from "vue";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useDraggable } from "@/composables/useDraggable";
+import { useI18n } from "@/composables/useI18n";
+import { cancelSql, disconnectSql, executeSql, saveSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
+import type { SqlEngine, SqlNode, SqlProfile } from "@/utils/sourceTree";
+
+const props = defineProps<{ node?: SqlNode }>();
+const emit = defineEmits<{ close: []; save: [node: SqlNode] }>();
+
+const { i18n } = useI18n();
+const { dragStyle, onDragStart } = useDraggable();
+const { sqlModalBusy } = useSqlSources();
+const existing = props.node?.profile;
+const id = existing?.id ?? crypto.randomUUID();
+const engine = ref<SqlEngine>(existing?.engine ?? "postgres");
+const name = ref(props.node?.name ?? "");
+const host = ref(existing?.host ?? "localhost");
+const port = ref<number | "">(existing?.port ?? 5432);
+const database = ref(existing?.database ?? "");
+const user = ref(existing?.user ?? "");
+const password = ref("");
+const remember = ref(existing?.savedPassword ?? false);
+const path = ref(existing?.path ?? "");
+const secure = ref(existing?.security === "tls");
+const readOnly = ref(existing?.readOnly ?? true);
+const sshEnabled = ref(!!existing?.ssh);
+const sshHost = ref(existing?.ssh?.host ?? "");
+const sshPort = ref<number | "">(existing?.ssh?.port ?? 22);
+const sshUser = ref(existing?.ssh?.user ?? "");
+const sshAuth = ref<NonNullable<SqlProfile["ssh"]>["auth"]>(existing?.ssh?.auth ?? "agent");
+const sshKey = ref(existing?.ssh?.keyPath ?? "");
+const tab = ref<"database" | "ssh">("database");
+const feedback = ref("");
+const failed = ref(false);
+const testing = ref(false);
+const saving = ref(false);
+const input = ref<HTMLInputElement | null>(null);
+let pending: string | null = null;
+let generation = 0;
+let saved = false;
+
+const isFile = computed(() => engine.value === "sqlite");
+const validPort = (value: number | "") => value !== "" && Number.isInteger(value) && value >= 1 && value <= 65535;
+const databaseValid = computed(() => !!name.value.trim() && (isFile.value ? !!path.value
+  : !!host.value.trim() && validPort(port.value) && !!database.value.trim() && !!user.value.trim()));
+const sshValid = computed(() => !sshEnabled.value || (!!sshHost.value.trim() && validPort(sshPort.value)
+  && !!sshUser.value.trim() && (sshAuth.value !== "key" || !!sshKey.value)));
+
+function setEngine() {
+  port.value = engine.value === "clickhouse" ? 8123 : 5432;
+  secure.value = false;
+  database.value = engine.value === "clickhouse" ? "default" : "";
+  user.value = engine.value === "clickhouse" ? "default" : "";
+}
+
+function setSecurity() {
+  if (engine.value !== "clickhouse") return;
+  if (secure.value && port.value === 8123) port.value = 8443;
+  if (!secure.value && port.value === 8443) port.value = 8123;
+}
+
+function profile(): SqlProfile | null {
+  if (!databaseValid.value || !sshValid.value) {
+    tab.value = databaseValid.value ? "ssh" : "database";
+    feedback.value = i18n.value.sql.required;
+    failed.value = true;
+    return null;
+  }
+  return {
+    id,
+    engine: engine.value,
+    host: isFile.value ? undefined : host.value.trim(),
+    port: isFile.value ? undefined : Number(port.value),
+    database: isFile.value ? undefined : database.value.trim(),
+    user: isFile.value ? undefined : user.value.trim(),
+    path: isFile.value ? path.value : undefined,
+    security: secure.value && !isFile.value ? "tls" : "off",
+    readOnly: readOnly.value,
+    savedPassword: !isFile.value && (existing?.savedPassword ?? false),
+    ssh: sshEnabled.value ? {
+      host: sshHost.value.trim(), port: Number(sshPort.value), user: sshUser.value.trim(),
+      auth: sshAuth.value, keyPath: sshAuth.value === "key" ? sshKey.value : undefined,
+    } : undefined,
+  };
+}
+
+async function browse(target: "file" | "key") {
+  try {
+    const value = await open({ multiple: false });
+    if (typeof value !== "string") return;
+    if (target === "file") path.value = value;
+    else sshKey.value = value;
+    clearFeedback();
+  } catch (error) {
+    failed.value = true;
+    feedback.value = String(error);
+  }
+}
+
+function cancelProbe() {
+  ++generation;
+  if (pending) void cancelSql(pending).catch(() => undefined);
+  pending = null;
+  testing.value = false;
+}
+
+function clearFeedback() {
+  cancelProbe();
+  feedback.value = "";
+  failed.value = false;
+}
+
+async function testConnection() {
+  const settings = profile();
+  if (!settings || testing.value) return;
+  const current = ++generation;
+  const requestId = crypto.randomUUID();
+  pending = requestId;
+  testing.value = true;
+  feedback.value = "";
+  failed.value = false;
+  try {
+    await executeSql(settings, { kind: "probe" }, requestId, password.value || undefined);
+    if (current === generation) feedback.value = i18n.value.sql.connected;
+  } catch (error) {
+    if (current !== generation) return;
+    failed.value = true;
+    feedback.value = String(error);
+  } finally {
+    if (current === generation) {
+      pending = null;
+      testing.value = false;
+    }
+  }
+}
+
+async function save() {
+  const settings = profile();
+  if (!settings || saving.value || testing.value) return;
+  saving.value = true;
+  sqlModalBusy.value = true;
+  try {
+    if (!isFile.value) {
+      settings.savedPassword = await saveSqlPassword(settings, password.value, remember.value);
+    }
+    saved = true;
+    emit("save", { id, name: name.value.trim(), type: "sql", profile: settings });
+  } catch (error) {
+    failed.value = true;
+    feedback.value = String(error);
+  } finally {
+    saving.value = false;
+    sqlModalBusy.value = false;
+  }
+}
+
+onMounted(() => input.value?.focus());
+onUnmounted(() => {
+  cancelProbe();
+  if (!props.node && !saved) void disconnectSql(id).catch(() => undefined);
+});
+</script>
+
+<template>
+  <div class="modal-overlay" @click.self="!saving && $emit('close')">
+    <form class="modal-dialog sql-settings" :style="dragStyle" novalidate @submit.prevent="save" @input="clearFeedback">
+      <div class="dialog-header" @mousedown="onDragStart">
+        <h3>{{ node ? i18n.sql.settings : i18n.sql.add }}</h3>
+        <button type="button" class="close-btn" :disabled="saving" :aria-label="i18n.toast.close" @click="$emit('close')">×</button>
+      </div>
+      <div class="sql-settings-tabs" role="group" :aria-label="i18n.sql.settings">
+        <button type="button" :aria-pressed="tab === 'database'" @click="tab = 'database'">{{ i18n.sql.connection }}</button>
+        <button type="button" :aria-pressed="tab === 'ssh'" @click="tab = 'ssh'">SSH<span v-if="sshEnabled" class="sql-dot" aria-hidden="true" /></button>
+      </div>
+      <div class="dialog-body sql-settings-fields">
+        <template v-if="tab === 'database'">
+          <div class="sql-field-pair">
+            <label>{{ i18n.sql.name }}<input ref="input" v-model="name" required /></label>
+            <label>{{ i18n.sql.engine }}
+              <select v-model="engine" :disabled="!!node" @change="setEngine">
+                <option v-for="(label, kind) in sqlEngineNames" :key="kind" :value="kind">{{ label }}</option>
+              </select>
+            </label>
+          </div>
+          <template v-if="isFile">
+            <label>{{ sshEnabled ? i18n.sql.remoteFile : i18n.sql.localFile }}
+              <span class="sql-input-action">
+                <input v-model="path" spellcheck="false" :placeholder="sshEnabled ? '/srv/data.sqlite' : 'data.sqlite'" required />
+                <button v-if="!sshEnabled" type="button" class="btn btn-secondary" @click="browse('file')">{{ i18n.sql.browse }}</button>
+              </span>
+            </label>
+          </template>
+          <template v-else>
+            <div class="sql-field-pair wide">
+              <label>{{ i18n.sql.host }}<input v-model="host" spellcheck="false" required /></label>
+              <label>{{ i18n.sql.port }}<input v-model.number="port" type="number" min="1" max="65535" required /></label>
+            </div>
+            <div class="sql-field-pair">
+              <label>{{ i18n.sql.connection }}<input v-model="database" spellcheck="false" required /></label>
+              <label>{{ i18n.sql.user }}<input v-model="user" autocomplete="off" spellcheck="false" required /></label>
+            </div>
+            <label>{{ i18n.sql.password }}
+              <input v-model="password" type="password" autocomplete="new-password" :placeholder="existing?.savedPassword ? i18n.sql.passwordStored : undefined" />
+            </label>
+            <label class="sql-checkbox"><input v-model="remember" type="checkbox" />{{ i18n.sql.remember }}</label>
+            <label class="sql-checkbox">
+              <input v-model="secure" type="checkbox" @change="setSecurity" />
+              {{ engine === "clickhouse" ? i18n.sql.https : i18n.sql.tls }}
+            </label>
+          </template>
+          <label class="sql-checkbox"><input v-model="readOnly" type="checkbox" />{{ i18n.sql.readOnly }}</label>
+        </template>
+        <template v-else>
+          <label class="sql-checkbox"><input v-model="sshEnabled" type="checkbox" />{{ isFile ? i18n.sql.onSshHost : i18n.sql.tunnel }}</label>
+          <template v-if="sshEnabled">
+            <div class="sql-field-pair wide">
+              <label>{{ i18n.sql.sshHost }}<input v-model="sshHost" spellcheck="false" required /></label>
+              <label>{{ i18n.sql.sshPort }}<input v-model.number="sshPort" type="number" min="1" max="65535" required /></label>
+            </div>
+            <div class="sql-field-pair">
+              <label>{{ i18n.sql.sshUser }}<input v-model="sshUser" autocomplete="off" required /></label>
+              <label>{{ i18n.sql.sshAuth }}
+                <select v-model="sshAuth">
+                  <option value="agent">SSH Agent</option>
+                  <option value="key">{{ i18n.sql.sshKey }}</option>
+                  <option value="password">{{ i18n.sql.sshPassword }}</option>
+                </select>
+              </label>
+            </div>
+            <label v-if="sshAuth === 'key'">{{ i18n.sql.sshKey }}
+              <span class="sql-input-action">
+                <input v-model="sshKey" placeholder="~/.ssh/id_ed25519" spellcheck="false" required />
+                <button type="button" class="btn btn-secondary" @click="browse('key')">{{ i18n.sql.browse }}</button>
+              </span>
+            </label>
+            <p class="sql-help">{{ i18n.sql.sshPrompt }}</p>
+            <p v-if="isFile" class="sql-help">{{ i18n.sql.sqliteSsh }}</p>
+          </template>
+        </template>
+        <p v-if="feedback" class="sql-feedback" :class="{ failed }" role="status">{{ feedback }}</p>
+      </div>
+      <div class="dialog-footer sql-settings-footer">
+        <button type="button" class="btn btn-secondary sql-test" :disabled="testing || saving" @click="testConnection">
+          {{ testing ? i18n.sql.testing : i18n.sql.test }}
+        </button>
+        <button type="button" class="btn btn-secondary" :disabled="saving" @click="$emit('close')">{{ i18n.dialog.confirm.cancel }}</button>
+        <button type="submit" class="btn btn-primary" :disabled="testing || saving">{{ node ? i18n.mail.save : i18n.sql.add }}</button>
+      </div>
+    </form>
+  </div>
+</template>
+
+<style scoped>
+.sql-settings { width: min(540px, calc(100vw - 28px)); }
+.sql-settings-tabs { display: flex; padding: 6px 12px; gap: 5px; border-bottom: 1px solid var(--border); }
+.sql-settings-tabs button { padding: 5px 9px; color: var(--text-secondary); background: transparent; border: 0; border-radius: 4px; }
+.sql-settings-tabs button[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-hover); }
+.sql-dot { display: inline-block; margin-left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--green); vertical-align: middle; }
+.sql-settings-fields { display: grid; align-content: start; gap: 10px; min-height: 255px; }
+.sql-settings-fields label { display: grid; align-content: start; gap: 4px; color: var(--text-secondary); min-width: 0; }
+.sql-settings-fields label.sql-checkbox { display: flex; align-items: center; gap: 7px; }
+.sql-settings-fields input:not([type="checkbox"]), .sql-settings-fields select {
+  min-width: 0; width: 100%; color: var(--text-primary); background: var(--bg-surface);
+  border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px;
+}
+.sql-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.sql-field-pair.wide { grid-template-columns: minmax(0, 1fr) 92px; }
+.sql-input-action { display: flex; gap: 5px; }
+.sql-input-action button { flex-shrink: 0; }
+.sql-help, .sql-feedback { margin: 0; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
+.sql-help { color: var(--text-secondary); }
+.sql-feedback { color: var(--green); white-space: pre-wrap; }
+.sql-feedback.failed { color: var(--red); }
+.sql-settings-footer { flex-wrap: wrap; }
+.sql-test { margin-right: auto; }
+</style>

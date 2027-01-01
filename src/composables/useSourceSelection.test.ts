@@ -269,3 +269,28 @@ it("opens a linked worktree through its main source and recovers after restart",
   expect(restoredRepo.repoPath.value).toBe(node.path);
   expect(remove).not.toHaveBeenCalled();
 });
+
+it("switches between a database, mail and the already-open repository in the shared tree", async () => {
+  const { mail, node, sources, repo } = await setup();
+  const { activeSql } = (await import("./useSqlSources")).useSqlSources();
+  const database = {
+    id: "db", type: "sql", name: "Local",
+    profile: { id: "db", engine: "sqlite", path: "/data.sqlite", security: "off", readOnly: true, savedPassword: false },
+  } as const;
+
+  sources.selectSql(database);
+  expect(activeSql.value).toBe(database);
+  expect(mail.mailActive.value).toBe(false);
+  expect(repo.repoPath.value).toBe("/current");
+
+  sources.selectMail("work");
+  expect(activeSql.value).toBeNull();
+  expect(mail.query.value).toBe("release");
+
+  sources.selectSql(database);
+  node.path = "/current";
+  await sources.selectRepo(node);
+  expect(activeSql.value).toBeNull();
+  expect(sources.selectedId.value).toBe(node.id);
+  expect(invoke).toHaveBeenCalledTimes(1);
+});

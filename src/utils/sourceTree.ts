@@ -23,11 +23,41 @@ interface MailNode {
   name: string;
 }
 
-export type TreeNode = RepoNode | FolderNode | MailNode;
+export type SqlEngine = "postgres" | "clickhouse" | "sqlite";
+
+export interface SqlProfile {
+  id: string;
+  engine: SqlEngine;
+  host?: string;
+  port?: number;
+  database?: string;
+  user?: string;
+  path?: string;
+  security: "off" | "tls";
+  readOnly: boolean;
+  savedPassword: boolean;
+  ssh?: {
+    host: string;
+    port: number;
+    user: string;
+    auth: "agent" | "key" | "password";
+    keyPath?: string;
+  };
+}
+
+export interface SqlNode {
+  id: string;
+  type: "sql";
+  name: string;
+  profile: SqlProfile;
+}
+
+export type TreeNode = RepoNode | FolderNode | MailNode | SqlNode;
 
 export function loadSources(raw: string | null): TreeNode[] {
   function read(nodes: TreeNode[]): TreeNode[] {
-    return nodes.filter(n => n.type === "folder" || n.type === "repo" || (n.type === "mail" && !!n.account))
+    return nodes.filter(n => n.type === "folder" || n.type === "repo" || (n.type === "mail" && !!n.account)
+      || (n.type === "sql" && n.profile?.id === n.id && ["postgres", "clickhouse", "sqlite"].includes(n.profile.engine)))
       .map(n => n.type === "folder" ? { ...n, children: read(n.children) } : n);
   }
   return raw ? read(JSON.parse(raw)) : [];

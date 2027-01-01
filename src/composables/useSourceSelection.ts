@@ -1,6 +1,8 @@
 import { computed, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
 import type { RepoPathCheck } from "@/types";
+import type { SqlNode } from "@/utils/sourceTree";
+import { useSqlSources } from "./useSqlSources";
 import { useI18n } from "./useI18n";
 import { useMail } from "./useMail";
 import { invoke } from "./useProgress";
@@ -24,6 +26,7 @@ function pathKey(path: string) {
 export function useSourceSelection(repositories: () => RepoNode[]) {
   const { repoPath, worktreeParentPath, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo } = useRepo();
   const { mailActive, selectMailSource } = useMail();
+  const { activeSql } = useSqlSources();
   const { i18n } = useI18n();
   const { closeTab } = useRepoTabs();
   const selectedId = ref("");
@@ -41,7 +44,16 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     cancelPendingOpen();
     clearError();
     selectedId.value = "";
+    activeSql.value = null;
     selectMailSource(id);
+  }
+
+  function selectSql(node: SqlNode) {
+    cancelPendingOpen();
+    clearError();
+    selectedId.value = node.id;
+    activeSql.value = node;
+    mailActive.value = false;
   }
 
   async function locateRepo(node: RepoNode) {
@@ -68,6 +80,7 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
       cancelPendingOpen();
       clearError();
       selectedId.value = node.id;
+      activeSql.value = null;
       return;
     }
     return openRepoPath(node.path, node);
@@ -88,7 +101,7 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     let validated = false;
     try {
       return await openRepo(path, {
-        reuseCurrent: mailActive.value,
+        reuseCurrent: mailActive.value || !!activeSql.value,
         worktreeParent: parent,
         onValidated(info) {
           validated = true;
@@ -100,6 +113,7 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
           }
           selectedId.value = node?.id ?? activeSource.value?.id ?? "";
           mailActive.value = false;
+          activeSql.value = null;
         },
       });
     } catch (e) {
@@ -151,7 +165,7 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     if (node && (node.path !== path || !repositories().includes(node))) return;
     const active = repoPath.value === path;
     if (active && (!switchSource || !canSwitch())) return;
-    const openParent = switchSource && canSwitch() && !mailActive.value && (active || !repoPath.value);
+    const openParent = switchSource && canSwitch() && !mailActive.value && !activeSql.value && (active || !repoPath.value);
     if (node) {
       remove(node);
       unavailable.value.delete(path);
@@ -162,5 +176,5 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
     if (openParent) await openRepoPath(parent);
   }
 
-  return { activeSource, selectedId, unavailable, selectRepo, openRepoPath, openWorktreePath, locateRepo, selectMail, recoverRemovedWorktree };
+  return { activeSource, selectedId, unavailable, selectRepo, openRepoPath, openWorktreePath, locateRepo, selectMail, selectSql, recoverRemovedWorktree };
 }
