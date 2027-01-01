@@ -3,7 +3,7 @@ import { effectScope, nextTick } from "vue";
 import { useSqlLog } from "./useSqlLog";
 import { showSqlToast } from "./useToast";
 import { cancelSql, executeSql, disconnectSql } from "./useSqlSources";
-import { forgetSqlWorkspace, resetSqlConnection, sqlWorkspace, monitorSqlConnection } from "./useSqlWorkspace";
+import { forgetSqlWorkspace, resetSqlConnection, sqlWorkspace, monitorSqlConnection, sqlQueryBusy } from "./useSqlWorkspace";
 
 vi.mock("./useSqlSources", () => ({
   canShareSsh: true, cancelSql: vi.fn(async () => {}), disconnectSql: vi.fn(async () => {}), executeSql: vi.fn(),
@@ -30,8 +30,10 @@ it("invalidates inactive source metadata and pending results after editing the c
   state.columnRequest = "columns";
   state.tabs[0].sql = "select 42";
   state.tabs[0].pending = "pending";
+  expect(sqlQueryBusy.value).toBe(true);
   state.tabs[0].result = { rows: [["old"]], columns: [], affected: null, truncated: false };
   resetSqlConnection("source");
+  expect(sqlQueryBusy.value).toBe(false);
   const reopened = sqlWorkspace("source", "Query");
   expect(reopened).toMatchObject({
     connected: false, objects: [], selected: null, columns: null, columnRequest: null,

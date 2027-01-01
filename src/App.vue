@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComponent } from "vue";
 import { useSqlSources } from "@/composables/useSqlSources";
+import { sqlQueryBusy } from "@/composables/useSqlWorkspace";
 import AppToolbar from "./components/AppToolbar.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
@@ -14,7 +15,6 @@ import StatusBar from "./components/StatusBar.vue";
 import ConflictToast from "./components/toasts/ConflictToast.vue";
 import SyncToast from "./components/toasts/SyncToast.vue";
 import PullToast from "./components/toasts/PullToast.vue";
-import UpdatePanel from "./components/UpdatePanel.vue";
 import ToastCard from "./components/toasts/ToastCard.vue";
 import { useToasts } from "@/composables/useToast";
 import CommitDialog from "./components/dialogs/CommitDialog.vue";
@@ -56,7 +56,7 @@ import { useConflicts } from "@/composables/useConflicts";
 import { useAuth } from "./composables/useAuth";
 import { useI18n } from "./composables/useI18n";
 import { useSync } from "./composables/useSync";
-import { toggleLog, logError, logNotice, repoNetworkOps } from "@/composables/useProgress";
+import { toggleLog, logError, logNotice, isWorking } from "@/composables/useProgress";
 import { useSkin } from "@/composables/useSkin";
 import { useMail } from "@/composables/useMail";
 import { createRepoPoll, handleWindowClose, inTray } from "@/composables/tray";
@@ -90,7 +90,7 @@ const {
   historyQuery, restoreCommit, restoreHistoryQuery,
 } = useLog();
 const { clearDiff, diffContext, diffFile } = useDiff();
-const { indexBusy } = useIndexActivity();
+const { indexBusy, anyIndexBusy } = useIndexActivity();
 const { pull, push, fetchRemote, fetchAll, fetchInBackground, isBusy: remoteBusy } = useRemote();
 const { target: compareTarget, close: closeFileCompare } = useFileCompare();
 const { refresh: refreshConflicts, repoState } = useConflicts();
@@ -98,17 +98,14 @@ const { current: authPrompt } = useAuth();
 const { i18n } = useI18n();
 const { notice: pullNotice } = usePullNotice();
 const { situation } = useSync();
-const { toasts, dismissToast } = useToasts();
-const { startUpdateChecks, installAndRestart } = useUpdate();
-const updateBlocked = computed(() => indexBusy.value || remoteBusy.value || repoNetworkOps.value.size > 0);
+const { toasts, dismissToast, runToastAction } = useToasts();
+const { startUpdateChecks } = useUpdate();
 
-function applyUpdate() {
-  return installAndRestart(() => updateBlocked.value, async () => {
-    if (!await closeComposer()) return false;
-    persistActiveView();
-    await flushSettings();
-    return true;
-  });
+async function prepareUpdateRestart() {
+  if (!await closeComposer()) return false;
+  persistActiveView();
+  await flushSettings();
+  return true;
 }
 
 // Список источников общий, остальные панели зависят от выбранного источника.
@@ -777,7 +774,10 @@ onMounted(async () => {
     window.addEventListener(event, poll.activity, { passive: true });
     unlisten.push(() => window.removeEventListener(event, poll.activity));
   }
-  unlisten.push(startUpdateChecks());
+  unlisten.push(startUpdateChecks(
+    () => anyIndexBusy.value || remoteBusy.value || isWorking.value || sqlModalBusy.value || sqlQueryBusy.value,
+    prepareUpdateRestart,
+  ));
   const main = getCurrentWindow();
   unlisten.push(await listen<boolean>("tray-hidden", ({ payload }) => {
     inTray.value = payload;
@@ -909,9 +909,6 @@ function onLayoutAction(action: LayoutAction) {
       <template #repos>
         <RepositoriesPanel ref="repositoriesPanelRef" :background-fetch-errors="backgroundFetchErrors" :incoming-commits="incomingCommits" @repo-added="handleRepoAdded" />
       </template>
-      <template #update>
-        <UpdatePanel :blocked="updateBlocked" @apply="applyUpdate" />
-      </template>
       <template #branches>
         <MailFilters v-if="mailActive" />
         <div v-else-if="activeSql" id="sql-navigator" />
@@ -990,7 +987,7 @@ function onLayoutAction(action: LayoutAction) {
     <DiscardDialog v-if="showDiscardDialog" @close="showDiscardDialog = false; refreshAll()" />
     <StashSaveDialog v-if="showStashSaveDialog" @close="showStashSaveDialog = false" @confirm="handleStashSave" />
     <RecoveryDialog v-if="showRecoveryDialog && repoPath" :key="repoPath" :repo-path="repoPath" @close="showRecoveryDialog = false" @changed="onBranchCheckedOut" />
-    <SettingsDialog v-if="showSettingsDialog" :update-blocked="updateBlocked" @apply-update="applyUpdate" @close="showSettingsDialog = false" />
+    <SettingsDialog v-if="showSettingsDialog" @close="showSettingsDialog = false" />
     <StatsDialog v-if="showStatsDialog" @close="showStatsDialog = false" />
     <AddTagDialog
       v-if="showAddTagDialog"
@@ -1037,12 +1034,14 @@ function onLayoutAction(action: LayoutAction) {
         :key="toast.id"
         :title="toast.title"
         :kind="toast.kind"
+        :icon="toast.icon"
+        :progress="toast.progress"
         :timeout="toast.timeout"
         @close="dismissToast(toast.id)"
       >
         <p v-if="toast.text">{{ toast.text }}</p>
         <template v-if="toast.action" #actions>
-          <button class="toast-btn" @click="toast.action.run(); dismissToast(toast.id)">{{ toast.action.label }}</button>
+          <button class="toast-btn" @click="runToastAction(toast)">{{ toast.action.label }}</button>
         </template>
       </ToastCard>
     </TransitionGroup>

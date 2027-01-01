@@ -257,9 +257,7 @@ const paletteOpen = ref(false);
       @select="onRailSelect"
       @palette="openPalette"
       @settings="emit('action', 'settings')"
-    >
-      <slot v-if="!drawerOpen" name="update" />
-    </FocusRail>
+    />
 
     <!-- Выдвижной навигатор: Repositories + Branches -->
     <aside
@@ -277,7 +275,6 @@ const paletteOpen = ref(false);
         <div ref="branchesEl" class="fx-branches">
           <slot name="branches" />
         </div>
-        <slot v-if="drawerOpen" name="update" />
       </div>
     </aside>
     <div

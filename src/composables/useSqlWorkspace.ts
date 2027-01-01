@@ -1,4 +1,4 @@
-import { computed, reactive, watch } from "vue";
+import { computed, reactive, shallowReactive, watch } from "vue";
 import type { SqlNode } from "@/utils/sourceTree";
 import { useI18n } from "./useI18n";
 import { forgetSqlLog, useSqlLog } from "./useSqlLog";
@@ -33,7 +33,10 @@ export interface SqlWorkspaceState {
   history: SavedSql[];
 }
 
-const workspaces = new Map<string, SqlWorkspaceState>();
+const workspaces = shallowReactive(new Map<string, SqlWorkspaceState>());
+export const sqlQueryBusy = computed(() => Array.from(workspaces.values()).some(
+  state => state.tabs.some(tab => tab.pending !== null),
+));
 const key = (id: string) => "gitstream:sql-queries:" + id;
 
 export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {

@@ -46,7 +46,8 @@ async function createUpdate() {
 
 async function startDownload() {
   const update = await createUpdate();
-  const done = update.checkForUpdate();
+  await update.checkForUpdate();
+  const done = update.downloadUpdate();
   await vi.waitFor(() => expect(invoke).toHaveBeenLastCalledWith("download_update"));
   return { update, done };
 }
@@ -105,18 +106,16 @@ it("shows a check failure separately from the current version and manual release
   expect(invoke).toHaveBeenCalledTimes(3);
 });
 
-it("persists automatic download preference and defers only the selected version", async () => {
+it("persists dismissal only for the selected version", async () => {
   const storage = new Map<string, string>();
   vi.stubGlobal("localStorage", { getItem: storage.get.bind(storage), setItem: storage.set.bind(storage) });
   const update = await createUpdate();
-  update.setAutoDownload(false);
   await update.checkForUpdate();
   update.dismissUpdate();
   vi.resetModules();
   const reopened = await createUpdate();
   await reopened.checkForUpdate();
   expect(reopened.showUpdate.value).toBe(false);
-  expect(reopened.autoDownload.value).toBe(false);
   invoke.mockResolvedValueOnce({ version: "10.0.0", install_kind: "appimage" });
   await reopened.checkForUpdate();
   expect(reopened.showUpdate.value).toBe(true);
@@ -127,7 +126,7 @@ it("rechecks pending assets after 15 minutes and stops with the app", async () =
   vi.useFakeTimers();
   const update = await createUpdate();
   invoke.mockResolvedValueOnce({ version: "4", assets_pending: true }).mockResolvedValueOnce(null);
-  const stop = update.startUpdateChecks();
+  const stop = update.startUpdateChecks(() => false, async () => true);
   await vi.advanceTimersByTimeAsync(0);
   expect(update.updateStage.value).toBe("pending");
   expect(update.showUpdate.value).toBe(false);
@@ -176,4 +175,94 @@ it("retains a cancelled package but requests another download after failed verif
   await apply();
   expect(update.updateStage.value).toBe("available");
   expect(invoke).not.toHaveBeenCalledWith("restart_to_update");
+});
+
+it("waits for one click, keeps the same toast through progress and restarts automatically", async () => {
+  vi.stubGlobal("localStorage", { getItem: (key: string) => key === "gitstream-auto-download" ? "true" : null });
+  const update = await createUpdate();
+  const { toasts, runToastAction } = (await import("./useToast")).useToasts();
+  const prepare = vi.fn(async () => true);
+  const stop = update.startUpdateChecks(() => false, prepare);
+  await vi.waitFor(() => expect(toasts.value).toHaveLength(1));
+  const [notice] = toasts.value;
+  expect(notice).toMatchObject({ timeout: 0, action: { label: "Update" } });
+  expect(notice.title).toContain("9.9.9");
+  expect(invoke.mock.calls).toEqual([["check_for_update"]]);
+  runToastAction(notice);
+  runToastAction(notice);
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("download_update"));
+  onProgress!({ payload: { done: 5, total: 10 } });
+  await vi.waitFor(() => expect(toasts.value[0]).toMatchObject({ id: notice.id, progress: { percent: 50 } }));
+  expect(toasts.value[0].action).toBeUndefined();
+  finish();
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("restart_to_update"));
+  expect(prepare).toHaveBeenCalledOnce();
+  expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual([
+    "check_for_update", "download_update", "install_update", "restart_to_update",
+  ]);
+  stop();
+  expect(toasts.value).toHaveLength(0);
+});
+
+it("keeps a dismissed version hidden until manual check, and never starts a download on close", async () => {
+  vi.useFakeTimers();
+  const update = await createUpdate();
+  const { toasts, dismissToast } = (await import("./useToast")).useToasts();
+  const stop = update.startUpdateChecks(() => false, async () => true);
+  await vi.advanceTimersByTimeAsync(15000);
+  expect(toasts.value).toHaveLength(1);
+  dismissToast(toasts.value[0].id);
+  await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000);
+  expect(toasts.value).toHaveLength(0);
+  await update.checkForUpdate(true);
+  expect(toasts.value).toHaveLength(1);
+  expect(invoke.mock.calls.every(([cmd]) => cmd === "check_for_update")).toBe(true);
+  stop();
+});
+
+it("waits for other work and resumes automatically, but retries a failed restart only on request", async () => {
+  const update = await createUpdate();
+  const { ref, nextTick } = await import("vue");
+  const { toasts } = (await import("./useToast")).useToasts();
+  const busy = ref(true);
+  const prepare = vi.fn().mockResolvedValueOnce(false).mockResolvedValue(true);
+  const stop = update.startUpdateChecks(() => busy.value, prepare);
+  await vi.waitFor(() => expect(toasts.value).toHaveLength(1));
+  toasts.value[0].action!.run();
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("download_update"));
+  finish();
+  await vi.waitFor(() => expect(update.updateStage.value).toBe("ready"));
+  expect(invoke).not.toHaveBeenCalledWith("install_update");
+  busy.value = false;
+  await vi.waitFor(() => expect(toasts.value[0].action?.label).toBe("Retry"));
+  expect(invoke).toHaveBeenCalledWith("install_update");
+  expect(invoke).not.toHaveBeenCalledWith("restart_to_update");
+  busy.value = true;
+  await nextTick();
+  busy.value = false;
+  await nextTick();
+  expect(prepare).toHaveBeenCalledOnce();
+  busy.value = true;
+  await nextTick();
+  toasts.value[0].action!.run();
+  await nextTick();
+  expect(toasts.value[0].progress).toBeDefined();
+  busy.value = false;
+  await vi.waitFor(() => expect(invoke).toHaveBeenCalledWith("restart_to_update"));
+  expect(invoke.mock.calls.map(([cmd]) => cmd)).toEqual([
+    "check_for_update", "download_update", "install_update", "restart_to_update",
+  ]);
+  stop();
+});
+
+it("opens the release page on a system without a supported installer", async () => {
+  const update = await createUpdate();
+  const { toasts } = (await import("./useToast")).useToasts();
+  const url = "https://github.com/avv7bc/gitstream/releases/tag/v9.9.9";
+  invoke.mockResolvedValueOnce({ version: "9.9.9", install_kind: "manual", release_url: url });
+  const stop = update.startUpdateChecks(() => false, async () => true);
+  await vi.waitFor(() => expect(toasts.value).toHaveLength(1));
+  toasts.value[0].action!.run();
+  expect(invoke.mock.calls).toEqual([["check_for_update"], ["open_url", { url }]]);
+  stop();
 });

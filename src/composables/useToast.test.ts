@@ -4,6 +4,16 @@ import { dismissToast, showMailToast, showSqlToast, showToast, useToasts } from 
 
 vi.mock("./useProgress", () => ({ logNotice: vi.fn() }));
 
+it("dismisses a regular notification after its action", () => {
+  const { toasts, runToastAction } = useToasts();
+  const run = vi.fn();
+  const id = showToast({ title: "Fetch", action: { label: "Retry", run } });
+  runToastAction(toasts.value.find(t => t.id === id)!);
+  expect(run).toHaveBeenCalledOnce();
+  expect(toasts.value.some(t => t.id === id)).toBe(false);
+  vi.mocked(logNotice).mockClear();
+});
+
 it("shows mail notifications without copying private details to Git output", () => {
   const { toasts } = useToasts();
   const id = showMailToast({ title: "user@example.com", text: "Private subject" });

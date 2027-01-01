@@ -37,7 +37,6 @@ const reposEl = ref<HTMLElement | null>(null);
       <div class="branches-section">
         <slot name="branches" />
       </div>
-      <slot name="update" />
     </aside>
 
     <div class="resize-handle-v" @mousedown="sizes.start($event, 'sidebarWidth')" />

@@ -11,8 +11,7 @@ import MailPreferences from "@/components/mail/MailPreferences.vue";
 import { useI18n } from "@/composables/useI18n";
 import { invoke } from "@/composables/useProgress";
 
-defineProps<{ updateBlocked: boolean }>();
-const emit = defineEmits<{ close: []; applyUpdate: [] }>();
+const emit = defineEmits<{ close: [] }>();
 
 const { geom, onTitleMouseDown, onResizeStart } = useDialogGeometry("gitstream-settings-geom");
 onMounted(() => {
@@ -154,7 +153,7 @@ const settingItems = computed((): SettingItem[] => [
     category: "updates",
     label: "GitStream",
     description: "",
-    keywords: [i18n.value.update.title, i18n.value.update.check, i18n.value.update.auto].join(" "),
+    keywords: [i18n.value.update.title, i18n.value.update.check, i18n.value.update.changelog].join(" "),
   },
   ...mailItems.value,
 ]);
@@ -260,7 +259,7 @@ watch(locale, () => scheduleSave());
               <span class="vs-setting-label">{{ s.label }}</span>
             </div>
             <div v-if="s.description" class="vs-setting-desc">{{ s.description }}</div>
-            <UpdatePanel v-if="s.id === 'updates'" embedded :blocked="updateBlocked" @apply="emit('applyUpdate')" />
+            <UpdatePanel v-if="s.id === 'updates'" />
             <MailPreferences v-if="s.category === 'mail'" :section="s.id" />
 
             <div v-if="s.id === 'language'" class="vs-setting-control">

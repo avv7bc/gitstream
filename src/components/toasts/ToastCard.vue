@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
-import type { ToastKind } from "@/composables/useToast";
+import type { ToastItem, ToastKind } from "@/composables/useToast";
 
 const props = withDefaults(defineProps<{
   title: string;
   kind?: ToastKind;
   icon?: "download";
+  progress?: ToastItem["progress"];
   busy?: boolean;
   /** Автоскрытие через N мс (0 — без автоскрытия). Наведение мыши ставит таймер на паузу. */
   timeout?: number;
@@ -83,7 +84,12 @@ onBeforeUnmount(stopTimer);
         </button>
       </div>
       <div v-if="$slots.default" class="toast-text"><slot /></div>
-      <div v-if="$slots.actions" class="toast-actions"><slot name="actions" /></div>
+      <div v-if="progress" class="toast-progress">
+        <span>{{ progress.label }}</span>
+        <progress :value="progress.percent ?? undefined" max="100" :aria-label="progress.label" />
+        <strong v-if="progress.percent !== null">{{ progress.percent }}%</strong>
+      </div>
+      <div v-else-if="$slots.actions" class="toast-actions"><slot name="actions" /></div>
     </div>
   </div>
 </template>

@@ -69,7 +69,6 @@ const isOn = (id: RailSection) => props.open && props.active === id;
     </button>
 
     <span class="sp" />
-    <slot />
 
     <button
       type="button"

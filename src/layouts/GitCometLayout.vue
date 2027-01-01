@@ -138,7 +138,6 @@ onUnmounted(() => window.removeEventListener("keydown", onKeydown));
         role="region" :aria-label="i18n.repos.title" tabindex="-1"><slot name="repos" /></div>
       <div v-show="(!showSources && (!showFiles || $slots.workspace)) || sourceWorkspace" class="gc-pane"><slot name="branches" /></div>
       <div v-if="showFiles && $slots.staging && !$slots.workspace" class="gc-pane"><slot name="files" /></div>
-      <slot name="update" />
     </aside>
     <div v-show="sidebar" class="resize-handle-v" @mousedown="sizes.start($event, 'sidebar')" />
 

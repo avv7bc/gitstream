@@ -10,7 +10,7 @@ afterEach(() => {
 });
 
 it("serializes index operations per repository and releases the lock after a failure", async () => {
-  const { indexBusy, runIndexOperation } = useIndexActivity();
+  const { indexBusy, anyIndexBusy, runIndexOperation } = useIndexActivity();
   repoPath.value = "/one";
   let fail!: (error: Error) => void;
   const running = runIndexOperation("/one", () => new Promise<never>((_, reject) => {
@@ -21,6 +21,7 @@ it("serializes index operations per repository and releases the lock after a fai
 
   repoPath.value = "/two";
   expect(indexBusy.value).toBe(false);
+  expect(anyIndexBusy.value).toBe(true);
   await expect(runIndexOperation("/two", async () => "independent")).resolves.toBe("independent");
 
   const rejected = expect(running).rejects.toThrow("hook rejected");
@@ -28,5 +29,6 @@ it("serializes index operations per repository and releases the lock after a fai
   await rejected;
   repoPath.value = "/one";
   expect(indexBusy.value).toBe(false);
+  expect(anyIndexBusy.value).toBe(false);
   await expect(runIndexOperation("/one", async () => "retry")).resolves.toBe("retry");
 });

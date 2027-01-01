@@ -102,6 +102,22 @@
   color: var(--text-primary);
 }
 
+.toast-progress {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 5px 6px 0 0;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+}
+.toast-progress progress {
+  flex: 1;
+  min-width: 40px;
+  height: 6px;
+  accent-color: var(--accent);
+}
+.toast-progress strong { min-width: 4ch; text-align: right; color: var(--text-primary); }
+
 .toast-actions {
   display: flex;
   flex-wrap: wrap;

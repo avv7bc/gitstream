@@ -9,7 +9,6 @@
 | слот | содержимое |
 |---|---|
 | `repos` | `RepositoriesPanel` (репозитории и почта) |
-| `update` | `UpdatePanel` внизу боковой панели или на рейке Focus |
 | `branches` | `BranchPanel` для Git, `MailFilters` для почты или `#sql-navigator` для дерева объектов `SqlWorkspace` |
 | `graph` | `CommitGraph` (лог + lane-граф, контекстное меню коммитов) |
 | `details` | `CommitDetails` |

@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { logNotice } from "@/composables/useProgress";
 
 export type ToastKind = "info" | "success" | "warning" | "error";
@@ -10,8 +10,10 @@ export interface ToastItem {
   kind: ToastKind;
   /** Автоскрытие через N мс; 0 — висит, пока не закроют. */
   timeout: number;
-  /** Кнопка действия; после нажатия тост закрывается. */
-  action?: { label: string; run: () => void };
+  action?: { label: string; run: () => void; keepOpen?: boolean };
+  icon?: "download";
+  progress?: { label: string; percent: number | null };
+  onClose?: () => void;
 }
 
 const toasts = ref<ToastItem[]>([]);
@@ -47,9 +49,37 @@ function enqueueToast(options: ToastOptions): number {
 }
 
 export function dismissToast(id: number) {
-  toasts.value = toasts.value.filter((toast) => toast.id !== id);
+  const toast = toasts.value.find(item => item.id === id);
+  if (!toast) return;
+  toasts.value = toasts.value.filter(item => item.id !== id);
+  toast.onClose?.();
+}
+
+function runToastAction(toast: ToastItem) {
+  if (!toast.action) return;
+  toast.action.run();
+  if (!toast.action.keepOpen) dismissToast(toast.id);
+}
+
+// Смена этапа операции не должна перемещать карточку в стеке или перезапускать анимацию.
+export function trackToast(source: () => Omit<ToastItem, "id" | "timeout"> | null) {
+  const id = nextId++;
+  const stop = watch(source, options => {
+    const index = toasts.value.findIndex(item => item.id === id);
+    if (!options) {
+      if (index >= 0) toasts.value.splice(index, 1);
+      return;
+    }
+    const item = { ...options, id, timeout: 0 };
+    if (index < 0) toasts.value.push(item);
+    else toasts.value[index] = item;
+  }, { immediate: true });
+  return () => {
+    stop();
+    toasts.value = toasts.value.filter(item => item.id !== id);
+  };
 }
 
 export function useToasts() {
-  return { toasts, showToast, dismissToast };
+  return { toasts, showToast, dismissToast, runToastAction };
 }

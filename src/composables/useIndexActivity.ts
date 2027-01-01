@@ -2,6 +2,7 @@ import { computed, reactive } from "vue";
 import { useRepo } from "./useRepo";
 
 const activeRepositories = reactive(new Set<string>());
+const anyIndexBusy = computed(() => activeRepositories.size > 0);
 
 export function useIndexActivity() {
   const { repoPath } = useRepo();
@@ -17,5 +18,5 @@ export function useIndexActivity() {
     }
   }
 
-  return { indexBusy, runIndexOperation };
+  return { indexBusy, anyIndexBusy, runIndexOperation };
 }

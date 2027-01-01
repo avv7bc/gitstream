@@ -1,9 +1,10 @@
-import { computed, ref, shallowRef } from "vue";
+import { computed, ref, shallowRef, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import type { UpdateInfo, UpdateProgress } from "@/types";
 import { logError, logNotice } from "@/composables/useProgress";
 import { useI18n } from "@/composables/useI18n";
+import { showToast, trackToast } from "@/composables/useToast";
 
 export type UpdateStage =
   | "idle" | "checking" | "current" | "pending" | "checkFailed"
@@ -11,7 +12,6 @@ export type UpdateStage =
 
 const CHECK_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const PENDING_RETRY_MS = 15 * 60 * 1000;
-const AUTO_KEY = "gitstream-auto-download";
 const LATER_KEY = "gitstream-update-later";
 
 function preference(key: string) {
@@ -22,7 +22,6 @@ function save(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* Session only. */ }
 }
 
-const autoDownload = ref(preference(AUTO_KEY) !== "false");
 const dismissedVersion = ref(preference(LATER_KEY));
 const updateInfo = shallowRef<UpdateInfo | null>(null);
 const updateStage = ref<UpdateStage>("idle");
@@ -53,15 +52,17 @@ export function useUpdate() {
     save(LATER_KEY, "");
   }
 
-  function setAutoDownload(enabled: boolean) {
-    autoDownload.value = enabled;
-    save(AUTO_KEY, String(enabled));
-    if (enabled && updateStage.value === "available") void downloadUpdate();
+  async function openRelease() {
+    if (!updateInfo.value) return;
+    try {
+      await invoke("open_url", { url: updateInfo.value.release_url });
+    } catch (e) {
+      showToast({ kind: "error", title: i18n.value.update.changelog, text: String(e) });
+    }
   }
 
   async function checkForUpdate(manual = false) {
     if (!canCheck.value) return;
-    if (manual) revealUpdate();
     clearTimeout(pendingRetry);
     const previous = updateInfo.value;
     updateStage.value = "checking";
@@ -70,18 +71,19 @@ export function useUpdate() {
     try {
       info = await invoke<UpdateInfo | null>("check_for_update");
     } catch (e) {
-      updateStage.value = "checkFailed";
-      updateError.value = String(e);
-      if (manual) logNotice(i18n.value.update.checkFailed, [String(e)], true);
+      updateStage.value = previous && !previous.assets_pending ? "available" : "checkFailed";
+      if (manual) showToast({ kind: "error", title: i18n.value.update.checkFailed, text: String(e) });
       return;
     }
     updateInfo.value = info;
     if (!info) {
       updateStage.value = "current";
+      if (manual) showToast({ kind: "success", title: i18n.value.update.current });
       return;
     }
     if (info.assets_pending) {
       updateStage.value = "pending";
+      if (manual) showToast({ title: i18n.value.update.pending });
       pendingRetry = setTimeout(() => void checkForUpdate(), PENDING_RETRY_MS);
       return;
     }
@@ -89,7 +91,7 @@ export function useUpdate() {
     if (previous?.version !== info.version || previous.assets_pending) {
       logNotice(`${i18n.value.update.available} · v${info.version}`, [info.release_url]);
     }
-    if (autoDownload.value && showUpdate.value) await downloadUpdate();
+    if (manual) revealUpdate();
   }
 
   async function downloadUpdate() {
@@ -109,6 +111,7 @@ export function useUpdate() {
     } catch (e) {
       updateStage.value = "available";
       updateError.value = String(e);
+      revealUpdate();
       logNotice(i18n.value.update.downloadFailed, [String(e)], true);
     } finally {
       unlisten?.();
@@ -117,7 +120,6 @@ export function useUpdate() {
 
   async function installAndRestart(busy: () => boolean, prepare: () => Promise<boolean>) {
     if (busy() || !["ready", "installed"].includes(updateStage.value)) return;
-    revealUpdate();
     updateError.value = "";
     if (updateStage.value === "ready") {
       updateStage.value = "installing";
@@ -130,6 +132,7 @@ export function useUpdate() {
         updateStage.value = message === "invalid_download" ? "available" : "ready";
         updateError.value = message === "cancelled" ? i18n.value.update.cancelled
           : message === "invalid_download" ? i18n.value.update.invalidDownload : message;
+        revealUpdate();
         if (message !== "cancelled") logNotice(i18n.value.update.installFailed, [updateError.value], true);
         return;
       }
@@ -138,7 +141,13 @@ export function useUpdate() {
     if (busy()) return;
     updateStage.value = "restarting";
     try {
-      if (!await prepare() || busy()) {
+      if (!await prepare()) {
+        updateStage.value = "installed";
+        updateError.value = i18n.value.update.draft;
+        revealUpdate();
+        return;
+      }
+      if (busy()) {
         updateStage.value = "installed";
         return;
       }
@@ -146,14 +155,56 @@ export function useUpdate() {
     } catch (e) {
       updateStage.value = "installed";
       updateError.value = String(e);
+      revealUpdate();
       logError(`${i18n.value.update.restartFailed} · ${e}`);
     }
   }
 
-  function startUpdateChecks() {
+  function startUpdateChecks(busy: () => boolean, prepare: () => Promise<boolean>) {
+    function apply() {
+      if (updateInfo.value?.install_kind === "manual") return openRelease();
+      if (updateStage.value === "available") return downloadUpdate();
+      updateError.value = "";
+    }
+
+    // После ошибки ждём явного повтора, даже если операция Git уже закончилась.
+    const stopApply = watch([busy, updateStage, updateError], ([blocked, stage, error]) => {
+      if (!blocked && !error && (stage === "ready" || stage === "installed")) {
+        void installAndRestart(busy, prepare);
+      }
+    });
+    const stopToast = trackToast(() => {
+      const info = updateInfo.value;
+      if (!info || !showUpdate.value) return null;
+      const t = i18n.value.update;
+      const stage = updateStage.value;
+      const error = updateError.value;
+      const manual = info.install_kind === "manual";
+      const canApply = stage === "available" || !!error;
+      let title = canApply ? t.available : t.inProgress;
+      if (error) {
+        if (stage === "installed") title = t.restartFailed;
+        else if (stage === "ready") title = t.installFailed;
+        else title = t.downloadFailed;
+      }
+      let progressLabel = t.waitOperation;
+      if (stage === "downloading") progressLabel = t.progress;
+      if (stage === "checking" || stage === "installing" || stage === "restarting") progressLabel = t[stage];
+      return {
+        title: `${title} · v${info.version}`,
+        text: error || (manual ? t.manualHint : t.restartHint),
+        kind: error ? "error" : "info",
+        icon: error ? undefined : "download",
+        onClose: dismissUpdate,
+        action: canApply ? { label: error ? t.retry : t.update, run: apply, keepOpen: true } : undefined,
+        progress: canApply ? undefined : { label: progressLabel, percent: stage === "downloading" ? percent.value : null },
+      };
+    });
     void checkForUpdate();
     timer ??= setInterval(() => void checkForUpdate(), CHECK_INTERVAL_MS);
     return () => {
+      stopToast();
+      stopApply();
       clearInterval(timer);
       clearTimeout(pendingRetry);
       timer = undefined;
@@ -162,7 +213,7 @@ export function useUpdate() {
 
   return {
     updateInfo, updateStage, updateError, updateProgress, percent, showUpdate,
-    autoDownload, setAutoDownload, canCheck, checkForUpdate, startUpdateChecks,
+    canCheck, checkForUpdate, startUpdateChecks, openRelease,
     dismissUpdate, revealUpdate, downloadUpdate, installAndRestart,
   };
 }
