@@ -303,7 +303,11 @@ async function disconnect() {
   }
 }
 
+let columnLoad: Promise<SqlRows | undefined> | undefined;
+onUnmounted(() => { columnLoad = undefined; });
+
 function clearSelection() {
+  columnLoad = undefined;
   if (view.columnRequest) void cancelSql(view.columnRequest).catch(() => undefined);
   view.columnRequest = null;
   view.selected = null;
@@ -316,7 +320,13 @@ function pickObject(object: SqlObject, fromTree = false) {
   void inspect(object, sections(engine, object)[0]);
 }
 
-async function inspect(object: SqlObject, section: SqlSection) {
+function inspect(object: SqlObject, section: SqlSection) {
+  const request = loadSection(object, section);
+  columnLoad = section === "columns" ? request : undefined;
+  return request;
+}
+
+async function loadSection(object: SqlObject, section: SqlSection) {
   comparing.value = false;
   if (selectedKey.value !== objectKey(object)) clearSelection();
   if (view.columnRequest) void cancelSql(view.columnRequest).catch(() => undefined);
@@ -410,16 +420,22 @@ function closeTab(id: string) {
   if (tab) void endSession(tab);
 }
 
-function preview(object: SqlObject) {
+async function preview(object: SqlObject) {
   if (!available.value) return;
   if (!isRelation(object)) {
     pickObject(object);
     return;
   }
-  if (selectedKey.value !== objectKey(object) || (!view.columns && (!view.columnRequest || view.section !== "columns"))) {
-    void inspect(object, "columns");
+  const key = objectKey(object);
+  if (selectedKey.value !== key || !view.columns) {
+    // A double-click can arrive while the first click is still loading the primary key.
+    const current = view.current;
+    const pending = selectedKey.value === key && view.columnRequest && columnLoad;
+    const request = pending || inspect(object, "columns");
+    await request;
+    if (columnLoad !== request || !available.value || selectedKey.value !== key || view.current !== current) return;
   }
-  const keys = view.columns && selectedKey.value === objectKey(object) ? tableData(engine,object,view.columns).keys : [];
+  const keys = view.columns ? tableData(engine, object, view.columns).keys : [];
   const page = firstPage(keys);
   const tab = newTab(object.name, previewSql(object,page));
   tab.page = page;
