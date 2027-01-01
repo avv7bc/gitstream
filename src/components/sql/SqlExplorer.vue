@@ -38,12 +38,6 @@ const selectedKey = computed(() => props.selected && objectKey(props.selected));
 
 <template>
   <aside class="sql-objects sidebar-tree" :aria-label="i18n.sql.objects">
-    <div class="panel-title-bar">
-      <span class="panel-title">{{ i18n.sql.objects }}</span>
-      <button v-if="!profile.readOnly" class="toolbar-btn studio-create" :disabled="!available" :title="i18n.studio.create"
-        :aria-label="i18n.studio.create" @click="emit('create')"><MailIcon name="plus" /></button>
-      <button class="toolbar-btn" :disabled="loading" :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="emit('refresh',false)"><MailIcon name="fetch" /></button>
-    </div>
     <input v-model="filter" class="sql-field" :placeholder="i18n.sql.searchObjects" :aria-label="i18n.sql.searchObjects" />
     <div class="sections sql-object-list">
       <details v-for="[schema, group] in groups" :key="schema" class="section" open>
@@ -87,10 +81,9 @@ const selectedKey = computed(() => props.selected && objectKey(props.selected));
 
 <style scoped>
 .sql-objects { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; min-width: 0; overflow: hidden; color: var(--text-primary); font-size: var(--font-size-sm); }
-.sql-objects .panel-title { flex: 1; }
 .sql-object-name, .panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
 .sql-field { min-width: 0; height: var(--gr-btn-h-sm, 23px); padding: 0 7px; font-size: var(--font-size-xs); margin: 6px 8px; flex-shrink: 0; }
-.panel-title-bar button, .section-header button { padding: 4px; }
+.section-header button { padding: 4px; }
 .sql-object-list { min-height: 0; overflow: auto; flex: 1; }
 details[open] > summary .chevron { transform: rotate(90deg); }
 summary { display: flex; align-items: center; gap: 5px; list-style: none; cursor: pointer; }

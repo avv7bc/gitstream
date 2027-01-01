@@ -125,6 +125,8 @@ Removing the mailbox clears local data. To revoke access at Google, visit [Googl
 
 Use **+ → Add SQL source** in the Sources tree. PostgreSQL, ClickHouse and SQLite connections can share folders with Git repositories and mail accounts. Selecting a database opens SQL Manager with its schemas, tables, SQL editor and results. Run the full editor or the selected SQL with Ctrl+Enter (⌘+Enter on macOS). You can inspect table columns and save queries per source. For large schemas, use **Load more objects** to browse the next 1,000 catalog entries. Refresh reloads the catalog and the selected table’s columns. CSV export includes all filtered rows across result pages in the displayed order.
 
+Drag any SQL tab to a pane edge to split it, to the centre to group it, or onto the tab strip to reorder it. You can also move tabs to the database sidebar, right-click a tab for layout commands, or drag a divider to resize panes. **Tabs** reopens individual panels and resets the layout. Ctrl+Shift+T (⌘+Shift+T on macOS) reopens the last closed tab. Each connection remembers its layout. Unsaved queries and results are kept in memory for the current session only.
+
 - **Save** stores the settings without opening a connection, even after a failed test. Select the saved source to connect. After editing the active source, click **Connect** to use the new settings.
 - **Test SSH** checks authentication with just the SSH fields. **Test database** checks the database itself, through SSH when enabled. Both checks are optional.
 - **PostgreSQL** uses the database's native protocol. **ClickHouse** uses HTTP or HTTPS. Set the database host, port, name and user in Database settings. The system keychain can store the database password when requested.

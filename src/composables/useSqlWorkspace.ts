@@ -1,5 +1,6 @@
 import { computed, reactive, shallowReactive, watch } from "vue";
 import type { SqlNode } from "@/utils/sourceTree";
+import { restoreDock, type Dock } from "@/utils/sqlDock";
 import { useI18n } from "./useI18n";
 import { forgetSqlLog, useSqlLog } from "./useSqlLog";
 import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject, type SqlSection } from "./useSqlSources";
@@ -19,6 +20,7 @@ export interface SavedSql {
 }
 
 export interface SqlWorkspaceState {
+  dock: Dock;
   tabs: SqlTab[];
   current: string;
   objects: SqlObject[];
@@ -41,6 +43,7 @@ export const sqlQueryBusy = computed(() => Array.from(workspaces.values()).some(
   state => state.tabs.some(tab => tab.pending !== null),
 ));
 const key = (id: string) => "gitstream:sql-queries:" + id;
+export const dockKey = (id: string) => "gitstream:sql-dock:" + id;
 
 export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {
   return { id: crypto.randomUUID(), name, sql, result: null, pending: null };
@@ -55,8 +58,11 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
     if (Array.isArray(stored)) saved = stored.filter(entry => typeof entry?.name === "string" && typeof entry?.sql === "string");
   } catch { /* an old or invalid local value can be replaced */ }
   const tab = makeSqlTab(title);
+  let layout: string | null = null;
+  try { layout = localStorage.getItem(dockKey(id)); } catch { /* Session only. */ }
   const state = reactive<SqlWorkspaceState>({
     tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null, section: "columns", details: null,
+    dock: restoreDock(layout, tab.id),
     connectRequest: null, columnRequest: null, connected: false, reconnectAttempt: 0,
     statusError: "", saved, history: [],
   });
@@ -192,4 +198,5 @@ export function forgetSqlWorkspace(id: string) {
   workspaces.delete(id);
   forgetSqlLog(id);
   localStorage.removeItem(key(id));
+  localStorage.removeItem(dockKey(id));
 }

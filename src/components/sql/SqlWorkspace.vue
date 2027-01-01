@@ -15,7 +15,9 @@ import SqlDataEditor from "./SqlDataEditor.vue";
 import SqlCompare from "./SqlCompare.vue";
 import SqlRelations from "./SqlRelations.vue";
 import SqlExplorer from "./SqlExplorer.vue";
-import SqlEditor from "./SqlEditor.vue";
+import { closePanel, isTool, locate, showPanel } from "@/utils/sqlDock";
+import SqlDock from "./SqlDock.vue";
+import SqlQueryPane from "./SqlQueryPane.vue";
 import SqlResultTable from "./SqlResultTable.vue";
 import SqlLog from "./SqlLog.vue";
 
@@ -27,8 +29,8 @@ const log = useSqlLog(props.node.id);
 const view = sqlWorkspace(props.node.id, i18n.value.sql.query);
 const { failed, restored, retrying, connectionError } = monitorSqlConnection(view, () => props.node);
 const activeTab = computed(() => view.tabs.find(tab => tab.id === view.current) ?? view.tabs[0]);
-const editor = ref<InstanceType<typeof SqlEditor>>();
-const queryTabs = ref<HTMLElement>();
+const dock = ref<InstanceType<typeof SqlDock>>();
+const queries = computed(() => new Map(view.tabs.map(tab => [tab.id, tab])));
 const available = computed(() => view.connected && !view.connectRequest);
 const selectedKey = computed(() => view.selected && objectKey(view.selected));
 const designer = ref<{ object?: SqlObject; schema: string }>();
@@ -57,17 +59,8 @@ const sourceSql = computed(() => {
   }
   return body;
 });
-const layoutKey = "gitstream:sql-layout";
-type Layout = "stack" | "side" | "tabs";
-const storedLayout = localStorage.getItem(layoutKey);
-const layout = ref<Layout>(storedLayout === "side" || storedLayout === "tabs" ? storedLayout : "stack");
-const editorPage = ref<"editor" | "results">("editor");
-const resultPage = ref<"rows" | "structure" | "log">("rows");
 const libraries = ["saved", "history"] as const;
-const library = ref<typeof libraries[number] | null>(null);
 const comparing = ref(false);
-const queryName = ref("");
-const saveNameOpen = ref(false);
 function reportError(error: unknown) {
   log.notify({ kind: "error", title: i18n.value.sql.error, text: String(error) });
 }
@@ -88,19 +81,9 @@ const location = computed(() => {
   return profile.ssh ? target + " · SSH " + profile.ssh.host : target;
 });
 
-function revealQuery() {
-  queryTabs.value?.querySelector(".sql-tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
-}
-
-watch([() => activeTab.value.id, () => activeTab.value.name], revealQuery, { flush: "post" });
 watch(editableData, () => { dataEditor.value = undefined; });
 watch(() => view.connected, online => { if (!online) designer.value = undefined; });
-watch(layout, value => localStorage.setItem(layoutKey, value));
-watch(() => view.selected, selected => {
-  if (!selected && resultPage.value === "structure") resultPage.value = "rows";
-});
 onMounted(() => {
-  revealQuery();
   if (!view.connected && !view.connectRequest && !view.statusError) void connect();
 });
 
@@ -175,8 +158,7 @@ function clearSelection() {
 }
 
 function pickObject(object: SqlObject) {
-  resultPage.value = "structure";
-  if (layout.value === "tabs") editorPage.value = "results";
+  showPanel(view.dock, "structure");
   if (selectedKey.value === objectKey(object) && (view.columnRequest || view.details)) return;
   void inspect(object, sections(engine, object)[0]);
 }
@@ -237,26 +219,17 @@ function showTool(event: Event) {
   void run(tab.sql, tab);
 }
 
-function newTab(name?: string, sql?: string) {
+function newTab(name?: string, sql?: string, group?: string) {
   const tab = makeSqlTab(name ?? i18n.value.sql.query + " " + (view.tabs.length + 1), sql);
   view.tabs.push(tab);
+  showPanel(view.dock, tab.id, group ?? locate(view.dock, view.current)?.id);
   view.current = tab.id;
-  resultPage.value = "rows";
-  saveNameOpen.value = false;
-  editorPage.value = "editor";
   return activeTab.value;
 }
 
-function closeTab(tab: SqlTab) {
-  const index = view.tabs.indexOf(tab);
-  if (tab.pending) void cancelSql(tab.pending).catch(() => undefined);
-  tab.pending = null;
-  view.tabs.splice(index, 1);
-  if (!view.tabs.length) {
-    newTab();
-  } else if (view.current === tab.id) {
-    view.current = view.tabs[Math.min(index, view.tabs.length - 1)].id;
-  }
+function closeTab(id: string) {
+  const tab = queries.value.get(id);
+  if (tab?.pending) cancel(tab);
 }
 
 function preview(object: SqlObject) {
@@ -271,8 +244,7 @@ function preview(object: SqlObject) {
   void run(tab.sql, tab);
 }
 
-function explain() {
-  const query = editor.value?.selectedQuery().trim() || activeTab.value.sql;
+function explain(query: string) {
   const tab = newTab(i18n.value.studio.explain, (engine === "sqlite" ? "EXPLAIN QUERY PLAN " : "EXPLAIN ") + query);
   void run(tab.sql, tab);
 }
@@ -291,10 +263,15 @@ async function submitData(sql: string, execute: boolean) {
   } else {
     log.notify({ kind: "success", title: i18n.value.sql.complete, text: tab.name });
   }
-  if (view.current === tab.id && previewTab.preview && view.tabs.includes(previewTab) &&
+  if (view.current === tab.id && previewTab.preview && locate(view.dock, previewTab.id) &&
     previewTab.sql === previewSql(previewTab.preview) && !previewTab.pending) {
     view.current = previewTab.id;
-    if (tab.sql === sql) closeTab(tab);
+    showPanel(view.dock, previewTab.id);
+    if (tab.sql === sql) {
+      closePanel(view.dock, tab.id);
+      view.dock.closed = view.dock.closed.filter(item => item.id !== tab.id);
+      view.tabs = view.tabs.filter(item => item.id !== tab.id);
+    }
     await run(previewTab.sql,previewTab);
   }
 }
@@ -304,7 +281,9 @@ async function run(sql: string, tab = activeTab.value) {
   if (!available.value || !sql.trim() || tab.pending) return;
   const request = crypto.randomUUID();
   tab.pending = request;
-  if (tab.id === view.current && resultPage.value !== "log") resultPage.value = "rows";
+  view.current = tab.id;
+  const output = locate(view.dock, "rows");
+  if (output?.active !== "log") showPanel(view.dock, "rows");
   const started = performance.now();
   try {
     const result = await executeSql(props.node.profile, { kind: "query", sql }, request);
@@ -326,13 +305,11 @@ async function run(sql: string, tab = activeTab.value) {
       view.history.unshift({ name: sql.trim().split("\n")[0].slice(0, 100), sql });
       view.history.splice(50);
       tab.pending = null;
-      if (tab.id === view.current && layout.value === "tabs") editorPage.value = "results";
     }
   }
 }
 
-function cancel() {
-  const tab = activeTab.value;
+function cancel(tab: SqlTab) {
   if (!tab.pending) return;
   void cancelSql(tab.pending)
     .then(() => log.notify({ title: i18n.value.sql.cancelled }))
@@ -341,21 +318,13 @@ function cancel() {
   tab.result = null;
 }
 
-function beginSave() {
-  queryName.value = activeTab.value.name;
-  saveNameOpen.value = true;
-}
-
-function storeQuery() {
-  const name = queryName.value.trim();
-  if (!name || !activeTab.value.sql.trim()) return;
-  const queries = [{ name, sql: activeTab.value.sql }, ...view.saved.filter(item => item.name !== name)];
+function storeQuery(name: string, tab: SqlTab) {
+  const queries = [{ name, sql: tab.sql }, ...view.saved.filter(item => item.name !== name)];
   try {
     writeSavedSql(props.node.id, queries);
     view.saved = queries;
-    activeTab.value.name = name;
-    saveNameOpen.value = false;
-    library.value = "saved";
+    tab.name = name;
+    showPanel(view.dock, "saved");
     log.record({ kind: "success", title: i18n.value.sql.querySaved, summary: name });
   } catch (error) {
     reportError(error);
@@ -387,10 +356,10 @@ async function exportCsv(rows: SqlRows["rows"]) {
   }
 }
 
-async function createQuery(item?: SavedSql) {
-  newTab(item?.name, item?.sql);
+async function createQuery(item?: SavedSql, group?: string) {
+  const tab = newTab(item?.name, item?.sql, group);
   await nextTick();
-  editor.value?.focus();
+  document.querySelector<HTMLElement>("#sql-panel-" + tab.id + " .cm-content")?.focus();
 }
 </script>
 
@@ -400,11 +369,15 @@ async function createQuery(item?: SavedSql) {
       <MailIcon name="database" :size="15" />
       <span class="panel-title">SQL Manager</span>
       <span class="sql-source-name" :title="node.name">{{ node.name }}</span>
-      <select v-model="layout" class="sql-field" :aria-label="i18n.sql.layout">
-        <option value="stack">{{ i18n.sql.stack }}</option>
-        <option value="side">{{ i18n.sql.side }}</option>
-        <option value="tabs">{{ i18n.sql.tabs }}</option>
-      </select>
+      <div class="sql-library-tabs">
+        <button v-for="kind in libraries" :key="kind" class="toolbar-btn"
+          :aria-label="i18n.sql[kind]" :title="i18n.sql[kind]" @click="showPanel(view.dock, kind)">
+          <MailIcon :name="kind === 'saved' ? 'star' : 'history'" /><span>{{ i18n.sql[kind] }}</span>
+        </button>
+        <button id="sql-tabs-menu" class="toolbar-btn" :aria-label="i18n.sql.tabs" :title="i18n.sql.tabs" @click="dock?.openMenu($event)">
+          <MailIcon name="layers" /><span>{{ i18n.sql.tabs }}</span><MailIcon name="down" :size="12" />
+        </button>
+      </div>
     </div>
     <div class="sql-profile">
       <span :title="location">{{ sqlEngineNames[node.profile.engine] }} · {{ location }}</span>
@@ -420,81 +393,38 @@ async function createQuery(item?: SavedSql) {
       </div>
     </div>
 
-    <Teleport to="#sql-navigator" defer>
-      <SqlExplorer :profile="node.profile" :objects="view.objects" :selected="view.selected" :available="available"
-        :loading="!!view.connectRequest || retrying" :more="view.moreObjects"
-        @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject" @refresh="connect" />
-    </Teleport>
-
     <SqlDataEditor v-if="dataEditor && editableData" :data="editableData" :action="dataEditor.action"
       :original="dataEditor.original" :disabled="!available" @close="dataEditor = undefined" @submit="submitData" />
     <SqlDesigner v-if="designer && view.connected" :profile="node.profile" :schema="designer.schema" :schemas="schemas"
       :object="designer.object" :columns="view.columns" :disabled="!available || !!view.columnRequest"
       @close="designer = undefined" @submit="submitDesign" />
 
-    <div class="sql-work-area" :class="'sql-layout-' + layout">
-      <div class="panel-title-bar sql-query-tabs" :aria-label="i18n.sql.editor">
-        <div ref="queryTabs" class="panel-tabs">
-          <div v-for="tab in view.tabs" :key="tab.id" class="panel-tab sql-tab" :class="{ active: tab.id === activeTab.id }">
-            <button :title="tab.name" :aria-pressed="tab.id === activeTab.id" @click="view.current = tab.id; editorPage = 'editor'; resultPage = 'rows'; saveNameOpen = false">{{ tab.name }}</button>
-            <button :aria-label="i18n.toast.close + ' ' + tab.name" @click="closeTab(tab)">×</button>
+    <SqlDock ref="dock" :view="view" :source="node.id" @create="createQuery(undefined, $event)" @close="closeTab">
+      <template #actions="{ id }">
+        <template v-if="id === 'objects'">
+          <button v-if="!node.profile.readOnly" class="toolbar-btn studio-create" :disabled="!available"
+            :title="i18n.studio.create" :aria-label="i18n.studio.create" @click="createObject()"><MailIcon name="plus" /></button>
+          <button class="toolbar-btn sql-refresh" :disabled="!!view.connectRequest || retrying"
+            :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="connect()"><MailIcon name="fetch" /></button>
+        </template>
+        <button v-if="id === 'log' && log.entries.length" class="toolbar-btn sql-clear-log"
+          :title="i18n.sql.clearLog" :aria-label="i18n.sql.clearLog" @click="log.clear"><MailIcon name="trash" /></button>
+        <span v-if="view.selected && id === 'structure'" class="sql-object-name">{{ view.selected.schema }}.{{ label(view.selected) }}</span>
+      </template>
+      <template #default="{ id }">
+        <SqlExplorer v-if="id === 'objects'" :profile="node.profile" :objects="view.objects" :selected="view.selected"
+          :available="available" :loading="!!view.connectRequest || retrying" :more="view.moreObjects"
+          @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject" @refresh="connect" />
+        <div v-else-if="id === 'saved' || id === 'history'" class="sql-library">
+          <div v-for="(item, index) in view[id]" :key="index" class="sql-library-item">
+            <button class="toolbar-btn" @click="createQuery(item)">{{ item.name }}</button>
+            <button v-if="id === 'saved'" class="toolbar-btn" :aria-label="i18n.repos.delete + ' ' + item.name" @click="deleteSaved(item)"><MailIcon name="trash" /></button>
           </div>
+          <p v-if="!view[id].length" class="sql-hint">{{ i18n.sql.noQueries }}</p>
         </div>
-        <button class="toolbar-btn" :aria-label="i18n.sql.newQuery" :title="i18n.sql.newQuery" @click="createQuery()"><MailIcon name="plus" /></button>
-        <div class="sql-library-tabs">
-          <button v-for="kind in libraries" :key="kind" class="toolbar-btn"
-            :aria-label="i18n.sql[kind]" :title="i18n.sql[kind]" :aria-pressed="library === kind" @click="library = library === kind ? null : kind">
-            <MailIcon :name="kind === 'saved' ? 'star' : 'history'" /><span>{{ i18n.sql[kind] }}</span>
-          </button>
-        </div>
-      </div>
-      <div v-if="library" class="sql-library">
-        <div v-for="(item, index) in library === 'saved' ? view.saved : view.history" :key="index" class="sql-library-item">
-          <button class="toolbar-btn" @click="createQuery(item)">{{ item.name }}</button>
-          <button v-if="library === 'saved'" class="toolbar-btn" :aria-label="i18n.repos.delete + ' ' + item.name" @click="deleteSaved(item)"><MailIcon name="trash" /></button>
-        </div>
-        <p v-if="!(library === 'saved' ? view.saved : view.history).length" class="sql-hint">{{ i18n.sql.noQueries }}</p>
-      </div>
-      <div v-if="layout === 'tabs'" class="panel-title-bar">
-        <div class="panel-tabs">
-          <button class="panel-tab" :class="{ active: editorPage === 'editor' }" :aria-pressed="editorPage === 'editor'" @click="editorPage = 'editor'">{{ i18n.sql.editor }}</button>
-          <button class="panel-tab" :class="{ active: editorPage === 'results' }" :aria-pressed="editorPage === 'results'" @click="editorPage = 'results'">{{ i18n.sql.results }}</button>
-        </div>
-      </div>
-
-      <div class="sql-panes">
-        <div v-show="layout !== 'tabs' || editorPage === 'editor'" class="sql-editor-pane">
-          <div class="sql-strip">
-            <button v-if="activeTab.pending" class="btn btn-secondary" @click="cancel">{{ i18n.sql.cancel }}</button>
-            <button v-else class="btn btn-primary" :disabled="!available || !activeTab.sql.trim()" title="Ctrl / ⌘ + Enter" @click="editor?.run()">▶ {{ i18n.sql.run }}</button>
-            <button class="toolbar-btn" :disabled="!available || !activeTab.sql.trim()" @click="explain">{{ i18n.studio.explain }}</button>
-            <select class="sql-field" :disabled="!available" :aria-label="i18n.studio.tools" @change="showTool">
-              <option value="">{{ i18n.studio.tools }}</option>
-              <option v-for="tool in tools" :key="tool.name" :value="tool.name">{{ i18n.studio[tool.name] }}</option>
-            </select>
-            <button class="toolbar-btn" :disabled="!activeTab.sql.trim()" @click="beginSave">{{ i18n.sql.saveQuery }}</button>
-          </div>
-          <form v-if="saveNameOpen" class="sql-strip sql-name-form" @submit.prevent="storeQuery">
-            <input v-model="queryName" class="sql-field" :placeholder="i18n.sql.queryName" :aria-label="i18n.sql.queryName" required />
-            <button type="submit" class="btn btn-primary">{{ i18n.mail.save }}</button>
-            <button type="button" class="btn btn-secondary" @click="saveNameOpen = false">{{ i18n.dialog.confirm.cancel }}</button>
-          </form>
-          <SqlEditor :key="activeTab.id" ref="editor" v-model="activeTab.sql" :engine="node.profile.engine" :title="i18n.sql.editor"
-            :schema="completion" @run="run" />
-        </div>
-        <div v-show="layout !== 'tabs' || editorPage === 'results'" class="sql-result-pane">
-          <div class="panel-title-bar">
-            <div class="panel-tabs">
-              <button class="panel-tab" :class="{ active: resultPage === 'rows' }" :aria-pressed="resultPage === 'rows'" @click="resultPage = 'rows'">{{ i18n.sql.results }}</button>
-              <button class="panel-tab" :class="{ active: resultPage === 'structure' }" :aria-pressed="resultPage === 'structure'" :disabled="!view.selected" @click="resultPage = 'structure'">{{ i18n.sql.structure }}</button>
-              <button class="panel-tab" :class="{ active: resultPage === 'log' }" :aria-pressed="resultPage === 'log'" @click="resultPage = 'log'">{{ i18n.sql.log }}</button>
-            </div>
-            <button v-if="resultPage === 'log' && log.entries.length" class="toolbar-btn sql-clear-log"
-              :title="i18n.sql.clearLog" :aria-label="i18n.sql.clearLog" @click="log.clear"><MailIcon name="trash" /></button>
-            <span v-if="view.selected && resultPage === 'structure'" class="sql-object-name">{{ view.selected.schema }}.{{ label(view.selected) }}</span>
-          </div>
-          <SqlLog v-if="resultPage === 'log'" :entries="log.entries" />
-          <template v-else-if="resultPage === 'structure' && view.selected">
+        <SqlLog v-else-if="id === 'log'" :entries="log.entries" />
+        <div v-else-if="id === 'structure'" class="sql-result-pane">
+          <template v-if="view.selected">
             <div class="sql-strip sql-inspector">
               <button v-for="section in availableSections" :key="section" class="toolbar-btn" :aria-pressed="section === view.section"
                 :disabled="!available" @click="inspect(view.selected,section)">{{ i18n.studio.section[section] }}</button>
@@ -512,20 +442,30 @@ async function createQuery(item?: SavedSql) {
             <pre v-else-if="sourceSql" class="sql-source" tabindex="0">{{ sourceSql }}</pre>
             <SqlResultTable v-else-if="view.details" :result="view.details" structure />
           </template>
-          <template v-else>
-            <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
-            <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" :data="editableData" @export="exportCsv"
-              @change="(action, original) => dataEditor = { action, original }" />
-            <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
-          </template>
+          <button v-else class="toolbar-btn sql-choose" @click="showPanel(view.dock, 'objects')">
+            <MailIcon name="database" />{{ i18n.sql.chooseObject }}
+          </button>
         </div>
-      </div>
-    </div>
+        <div v-else-if="id === 'rows'" class="sql-result-pane">
+          <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
+          <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" :data="editableData" @export="exportCsv"
+            @change="(action, original) => dataEditor = { action, original }" />
+          <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
+        </div>
+        <SqlQueryPane v-else-if="!isTool(id)" :tab="queries.get(id)!" :available="available" :schema="completion"
+          :engine="node.profile.engine" @run="run" @cancel="cancel" @save="storeQuery" @explain="explain">
+          <select class="sql-field" :disabled="!available" :aria-label="i18n.studio.tools" @change="showTool">
+            <option value="">{{ i18n.studio.tools }}</option>
+            <option v-for="tool in tools" :key="tool.name" :value="tool.name">{{ i18n.studio[tool.name] }}</option>
+          </select>
+        </SqlQueryPane>
+      </template>
+    </SqlDock>
   </section>
 </template>
 
 <style scoped>
-.sql-workspace, .sql-work-area, .sql-editor-pane, .sql-result-pane {
+.sql-workspace, .sql-result-pane {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -539,13 +479,12 @@ async function createQuery(item?: SavedSql) {
   overflow: hidden;
 }
 .sql-workspace { background: var(--bg-primary); container-type: inline-size; }
-.sql-work-area { flex: 1; }
+.sql-result-pane { flex: 1; overflow: auto; }
 .sql-title { gap: 6px; }
 .sql-title .mi { color: var(--accent); }
 .sql-title .panel-title { flex-shrink: 0; white-space: nowrap; }
-.sql-title select { margin-left: auto; max-width: 50%; }
 .sql-source-name, .sql-object-name, .sql-profile > span:first-child,
-.sql-tab button:first-child, .sql-library-item button:first-child {
+.sql-library-item button:first-child {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -578,39 +517,19 @@ async function createQuery(item?: SavedSql) {
 .sql-inspector button { white-space: nowrap; flex-shrink: 0; }
 .sql-inspector button:last-child { margin-left: auto; }
 .sql-source { font-family: var(--font-mono); padding: 10px 12px; line-height: 1.5; overflow: auto; user-select: text; flex: 1; }
-.sql-query-tabs, .sql-result-pane .panel-title-bar { gap: 6px; overflow-x: auto; scrollbar-width: thin; }
-.sql-tab, .sql-library-tabs, .sql-library-item { display: flex; align-items: center; gap: 4px; }
-.sql-tab, .sql-library-tabs, .panel-tabs { flex-shrink: 0; }
-.sql-query-tabs .panel-tabs { flex-shrink: 1; min-width: 6em; overflow-x: auto; scrollbar-width: thin; }
-.sql-tab button { height: 100%; font-weight: inherit; }
-.sql-tab button:first-child { max-width: 18ch; }
-.sql-tab button:last-child { padding-inline: 3px; color: var(--text-muted); }
-.sql-tab button:last-child:hover { color: var(--text-primary); }
+.studio-create, .sql-refresh { padding: 3px; }
+.studio-create, .sql-dock-strip + .sql-refresh { margin-left: auto; }
+.sql-library-tabs, .sql-library-item { display: flex; align-items: center; gap: 4px; }
+.sql-choose { align-self: flex-start; margin: 8px; }
 .sql-library-tabs, .sql-clear-log { margin-left: auto; }
 .sql-library-tabs button { white-space: nowrap; }
-.sql-library-tabs .mi { display: none; }
+.sql-library-tabs { flex-shrink: 0; }
 @container (max-width: 540px) {
-  .sql-library-tabs .mi { display: block; }
   .sql-library-tabs span { display: none; }
 }
-.sql-library-tabs button[aria-pressed="true"] { background: var(--bg-active); color: var(--text-primary); }
-.sql-library { max-height: 25%; overflow: auto; padding: 3px 6px; border-bottom: 1px solid var(--border-subtle); }
+.sql-library { flex: 1; overflow: auto; padding: 3px 6px; }
 .sql-library-item button:first-child { display: block; flex: 1; text-align: left; }
-.sql-name-form input { flex: 1 1 10em; }
-.sql-panes {
-  display: grid;
-  flex: 1;
-  min-height: 0;
-  grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 3fr) minmax(0, 5fr);
-}
-.sql-layout-side .sql-panes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.sql-layout-side .sql-panes, .sql-layout-tabs .sql-panes { grid-template-rows: minmax(0, 1fr); }
-.sql-layout-side .sql-editor-pane { border-right: 1px solid var(--border); }
-.sql-layout-stack .sql-result-pane { border-top: 1px solid var(--border); }
-.sql-editor-pane, .sql-result-pane { overflow: auto; }
 .sql-result-pane .sql-object-name, .sql-hint { color: var(--text-secondary); }
 .sql-hint { padding: 7px 8px; }
-.sql-workspace .panel-tab:disabled { opacity: 0.45; cursor: not-allowed; }
 .sql-workspace :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 </style>

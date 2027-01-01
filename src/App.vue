@@ -1062,6 +1062,15 @@ function onLayoutAction(action: LayoutAction) {
   display: contents;
 }
 
+/* Освобождаем место для источников. При переносе возвращаем боковую область как цель. */
+:global(div:has(> #sql-navigator > .sql-side:not(.is-dragging) > .sql-empty)),
+:global(.resize-handle-h:has(+ div > #sql-navigator > .sql-side:not(.is-dragging) > .sql-empty)) {
+  display: none !important;
+}
+:global(div:has(~ div > #sql-navigator > .sql-side:not(.is-dragging) > .sql-empty)) {
+  flex: 1 !important;
+}
+
 .app-layout {
   display: flex;
   flex-direction: column;
