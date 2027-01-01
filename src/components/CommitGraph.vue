@@ -13,6 +13,8 @@ import { highlight } from "@/utils/highlight";
 import { useI18n } from "@/composables/useI18n";
 import { GRAPH_ROW_HEIGHT, commitRow, visibleGraphRows } from "@/utils/graphWindow";
 
+const props = defineProps<{ restoring?: boolean }>();
+
 const emit = defineEmits<{
   commit: [];
   discard: [];
@@ -20,6 +22,7 @@ const emit = defineEmits<{
   changed: [];
   squash: [payload: { oids: string[] }];
   openWorktree: [branch: string];
+  viewportChanged: [];
   reword: [payload: { oid: string; message: string; isHead: boolean }];
 }>();
 
@@ -498,6 +501,22 @@ function measureGraph() {
   viewportHeight.value = Math.max(0, body.clientHeight - (graphHeaderRef.value?.offsetHeight ?? 0));
 }
 
+function onGraphScroll() {
+  measureGraph();
+  emit("viewportChanged");
+}
+
+function captureViewport() {
+  const top = graphBodyRef.value?.scrollTop ?? 0;
+  return historyActive.value ? { scrollTop: graphScrollTop, searchScrollTop: top }
+    : { scrollTop: top, searchScrollTop: 0 };
+}
+
+function restoreViewport(scrollTop: number, searchScrollTop: number) {
+  graphScrollTop = scrollTop;
+  goToScrollTop(historyActive.value ? searchScrollTop : scrollTop);
+}
+
 function goToScrollTop(top: number) {
   if (!graphBodyRef.value) return;
   graphBodyRef.value.scrollTop = top;
@@ -587,9 +606,10 @@ function reveal(oid: string) {
   requestAnimationFrame(scrollToSelection);
 }
 
-defineExpose({ focus: () => graphBodyRef.value?.focus(), reveal });
+defineExpose({ focus: () => graphBodyRef.value?.focus(), reveal, captureViewport, restoreViewport });
 
 function scrollToSelection() {
+  if (props.restoring) return;
   const body = graphBodyRef.value;
   const oid = selectedCommit.value;
   if (!body || !oid) return;
@@ -679,7 +699,7 @@ function formatDate(iso: string): string {
       <template v-else-if="!historyResults.length">{{ i18n.commitGraph.noResults }}</template>
       <template v-else>{{ i18n.commitGraph.searchResults }}</template>
     </div>
-    <div ref="graphBodyRef" class="graph-body" tabindex="0" role="listbox" @keydown="handleKeyDown" @scroll.passive="measureGraph">
+    <div ref="graphBodyRef" class="graph-body" tabindex="0" role="listbox" @keydown="handleKeyDown" @scroll.passive="onGraphScroll">
       <!-- Шапка колонок — опциональный хук: скрыта по умолчанию, скин включает
            её через display. Лежит внутри прокручиваемого .graph-body (sticky),
            чтобы ширины колонок совпадали со строками и с полосой прокрутки. -->

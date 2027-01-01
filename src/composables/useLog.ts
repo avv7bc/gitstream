@@ -92,7 +92,7 @@ function clearSearch() {
   }
 }
 
-async function runSearch(id: number, offset: number) {
+async function runSearch(id: number, offset: number, selectExact = true) {
   const path = repoPath.value;
   if (!path) return;
   const query = historyQuery.value.trim();
@@ -106,7 +106,7 @@ async function runSearch(id: number, offset: number) {
     historyResults.value = [...historyResults.value, ...result.commits.filter(row => !seen.has(row.oid))];
     historyOffset.value = result.next_offset;
     historyAmbiguous.value = result.ambiguous;
-    if (offset === 0 && (result.exact || selectOnResult) && result.commits[0]) {
+    if (offset === 0 && ((result.exact && selectExact) || selectOnResult) && result.commits[0]) {
       searchedSelection.value = result.commits[0];
       selectedCommit.value = result.commits[0].oid;
     }
@@ -177,6 +177,36 @@ function revealCommit(oid: string) {
   }
 }
 
+async function restoreHistoryQuery(query: string, minimumResults = 0, selectExact = true) {
+  const path = repoPath.value;
+  if (!path || !query.trim()) return;
+  setHistoryQuery(query);
+  clearTimeout(searchTimer);
+  searchTimer = undefined;
+  const id = requestId;
+  await runSearch(id, 0, selectExact);
+  if (repoPath.value !== path || id !== requestId) return;
+
+  let current = id;
+  while (repoPath.value === path && current === requestId && !historyError.value
+      && historyOffset.value !== null && historyResults.value.length < minimumResults) {
+    const next = historyOffset.value;
+    current = nextRequestId();
+    await runSearch(current, next, selectExact);
+  }
+}
+
+async function restoreCommit(oid: string) {
+  if (oid === "__worktree__" || commits.value.some(row => row.oid === oid)) {
+    selectedCommit.value = oid;
+    return;
+  }
+  if (!/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/i.test(oid)) return;
+  const path = repoPath.value;
+  await restoreHistoryQuery(oid);
+  if (repoPath.value === path && historyQuery.value === oid && selectedCommit.value !== oid) clearSearch();
+}
+
 function clearGraph() {
   ++refreshSeq;
   graphId = null;
@@ -195,7 +225,7 @@ function clearGraph() {
 watch(repoPath, clearGraph, { flush: "sync" });
 
 export function useLog() {
-  async function refresh(options?: InvokeOptions) {
+  async function refresh(options?: InvokeOptions, minimumRows = 0) {
     const path = repoPath.value;
     if (!path) return;
     const seq = ++refreshSeq;
@@ -208,7 +238,7 @@ export function useLog() {
         replacingGraph.value = true;
         loadingPage = null;
         isLoadingMore.value = false;
-        const target = Math.max(PAGE_SIZE, commits.value.length);
+        const target = Math.max(PAGE_SIZE, commits.value.length, minimumRows);
         const replacement: CommitInfo[] = [];
         let more = true;
         while (more && replacement.length < target) {
@@ -307,6 +337,8 @@ export function useLog() {
     openHistoryResult,
     loadMoreHistoryResults,
     revealCommit,
+    restoreCommit,
+    restoreHistoryQuery,
     hasMore,
     graphPageError,
     replacingGraph,

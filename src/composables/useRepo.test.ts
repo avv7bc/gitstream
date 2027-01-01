@@ -56,6 +56,25 @@ describe("repository lifecycle", () => {
     expect(localStorage.getItem(LAST_REPO_KEY)).toBe("/b");
   });
 
+  it("captures the old repository only when a switch is accepted or the repository is closed", async () => {
+    const repo = (await import("./useRepo")).useRepo();
+    invoke.mockResolvedValueOnce(info("/a"));
+    await repo.openRepo("/a");
+    const leaving = vi.fn((path: string) => expect(repo.repoPath.value).toBe(path));
+    const detach = repo.onRepoLeaving(leaving);
+
+    invoke.mockRejectedValueOnce(new Error("Missing repo"));
+    await expect(repo.openRepo("/missing")).rejects.toThrow("Missing repo");
+    expect(leaving).not.toHaveBeenCalled();
+
+    invoke.mockResolvedValueOnce(info("/b"));
+    await repo.openRepo("/b");
+    expect(leaving).toHaveBeenLastCalledWith("/a");
+    repo.closeRepo();
+    expect(leaving).toHaveBeenLastCalledWith("/b");
+    detach();
+  });
+
   it("preserves the active session when opening a missing path fails", async () => {
     const repo = (await import("./useRepo")).useRepo();
     invoke.mockResolvedValueOnce(info("/a"));

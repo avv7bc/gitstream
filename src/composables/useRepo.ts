@@ -9,6 +9,7 @@ const repoPath = ref<string | null>(null);
 const worktreeParentPath = ref<string | null>(null);
 const repoInfo = ref<RepoInfo | null>(null);
 const onOpenCallbacks: Array<(isCurrent: () => boolean) => Promise<void>> = [];
+const onLeaveCallbacks: Array<(path: string) => void> = [];
 let openSeq = 0;
 let infoSeq = 0;
 let validating = false;
@@ -56,6 +57,9 @@ export function useRepo() {
     // Публикуем путь и сведения только после успешной проверки. Поздние
     // refreshInfo предыдущей сессии больше не могут перезаписать сведения.
     const reuse = options.reuseCurrent && repoPath.value === path;
+    if (repoPath.value && repoPath.value !== path) {
+      for (const cb of onLeaveCallbacks) cb(repoPath.value);
+    }
     ++infoSeq;
     if (options.worktreeParent !== undefined || !reuse) {
       worktreeParentPath.value = options.worktreeParent ?? null;
@@ -99,6 +103,7 @@ export function useRepo() {
 
   function closeRepo() {
     cancelPendingOpen();
+    if (repoPath.value) for (const cb of onLeaveCallbacks) cb(repoPath.value);
     ++infoSeq;
     repoPath.value = null;
     worktreeParentPath.value = null;
@@ -120,7 +125,19 @@ export function useRepo() {
     if (!onOpenCallbacks.includes(cb)) {
       onOpenCallbacks.push(cb);
     }
+    return () => {
+      const index = onOpenCallbacks.indexOf(cb);
+      if (index >= 0) onOpenCallbacks.splice(index, 1);
+    };
   }
 
-  return { repoPath, repoInfo, worktreeParentPath, rememberLastWorktreeParent, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
+  function onRepoLeaving(cb: (path: string) => void) {
+    onLeaveCallbacks.push(cb);
+    return () => {
+      const index = onLeaveCallbacks.indexOf(cb);
+      if (index >= 0) onLeaveCallbacks.splice(index, 1);
+    };
+  }
+
+  return { repoPath, repoInfo, worktreeParentPath, onRepoLeaving, rememberLastWorktreeParent, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo, refreshInfo, onRepoOpened, restoreLastRepo };
 }

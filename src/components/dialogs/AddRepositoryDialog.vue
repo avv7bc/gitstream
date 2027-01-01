@@ -76,7 +76,6 @@ async function browseFolder() {
 
 function submit() {
   if (!canAdd.value || !pathCheck.value) return;
-  localStorage.setItem("gitstream:last-repo-path", repoPath.value.trim());
   emit("confirm", repoPath.value.trim(), pathCheck.value.display_name, pathCheck.value.is_git_repo);
 }
 

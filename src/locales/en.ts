@@ -215,6 +215,7 @@ export const en: Translations = {
     stUntracked: "Untracked",
     stUnchanged: "Unchanged",
   },
+  repoTabs: { label: "Repository tabs", close: "Close {name}" },
   repos: {
     title: "Sources",
     unavailable: "Repository unavailable",

@@ -5,6 +5,7 @@ import { useI18n } from "./useI18n";
 import { useMail } from "./useMail";
 import { invoke } from "./useProgress";
 import { useRepo } from "./useRepo";
+import { useRepoTabs } from "./useRepoTabs";
 import { dismissToast, showToast } from "./useToast";
 
 interface RepoNode {
@@ -24,6 +25,7 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
   const { repoPath, worktreeParentPath, openRepo, cancelPendingOpen, captureIdleSelection, closeRepo } = useRepo();
   const { mailActive, selectMailSource } = useMail();
   const { i18n } = useI18n();
+  const { closeTab } = useRepoTabs();
   const selectedId = ref("");
   const activeSource = computed(() => repositories().find(node => node.path === repoPath.value)
     ?? repositories().find(node => worktreeParentPath.value && pathKey(node.path) === pathKey(worktreeParentPath.value)));
@@ -155,6 +157,7 @@ export function useSourceSelection(repositories: () => RepoNode[]) {
       unavailable.value.delete(path);
       if (selectedId.value === node.id) selectedId.value = "";
     }
+    closeTab(path);
     if (active) closeRepo();
     if (openParent) await openRepoPath(parent);
   }

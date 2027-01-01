@@ -1,13 +1,8 @@
-<script lang="ts">
-import { reactive } from "vue";
-
-const drafts = reactive(new Map<string, string>());
-</script>
-
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from "vue";
 import type { FileStatus } from "@/types";
 import { useCommit } from "@/composables/useCommit";
+import { useCommitDraft } from "@/composables/useRepoTabs";
 import { useConflicts } from "@/composables/useConflicts";
 import { useDiff } from "@/composables/useDiff";
 import { useFiles } from "@/composables/useFiles";
@@ -31,14 +26,8 @@ const messageInput = ref<HTMLTextAreaElement | null>(null);
 const error = ref("");
 const submitting = ref(false);
 
-const message = computed({
-  get: () => repoPath.value ? drafts.get(repoPath.value) ?? "" : "",
-  set: (value: string) => {
-    if (!repoPath.value) return;
-    if (value) drafts.set(repoPath.value, value);
-    else drafts.delete(repoPath.value);
-  },
-});
+const { message, clearDraft } = useCommitDraft();
+
 const staged = computed(() => files.value.filter(file => file.staged === "staged" || file.staged === "partial"));
 const unstaged = computed(() => files.value.filter(file => file.staged === "unstaged" || file.staged === "partial"));
 const sections = computed(() => [
@@ -112,7 +101,7 @@ async function submit() {
   } finally {
     submitting.value = false;
   }
-  if (drafts.get(repo) === submittedMessage) drafts.delete(repo);
+  clearDraft(repo, submittedMessage);
   if (repoPath.value !== repo) return;
   if (diffContext.value === "staged") {
     clearDiff();

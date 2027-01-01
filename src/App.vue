@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick, onMounted, onUnmounted } from "vue";
 import AppToolbar from "./components/AppToolbar.vue";
+import RepositoryTabs from "./components/RepositoryTabs.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
 import StashPreview from "./components/StashPreview.vue";
@@ -66,13 +67,31 @@ import MailStatusBar from "./components/mail/MailStatusBar.vue";
 import MailWorkspace from "./components/mail/MailWorkspace.vue";
 import MailWizard from "./components/mail/MailWizard.vue";
 import MailAccountDialog from "./components/mail/MailAccountDialog.vue";
+import { useRepoTabs, type RepositoryTab } from "@/composables/useRepoTabs";
+import { GRAPH_ROW_HEIGHT } from "@/utils/graphWindow";
 import { LAYOUTS, type LayoutAction } from "@/layouts";
 
-const { repoPath, openRepo, onRepoOpened, restoreLastRepo, refreshInfo, captureIdleSelection } = useRepo();
-const { refresh: refreshFiles, selectedFile, files, stageFiles, unstageFiles } = useFiles();
+const {
+  repoPath, worktreeParentPath, onRepoOpened, onRepoLeaving, restoreLastRepo, refreshInfo,
+  captureIdleSelection, cancelPendingOpen, closeRepo,
+} = useRepo();
+const { tabs, openTab, closeTab, saveView, readView } = useRepoTabs();
+const openingTab = ref<string | null>(null);
+const restoringRepo = ref(false);
+const fileList = ref<InstanceType<typeof FileList> | null>(null);
+const restoreFile = ref<{ commit: string; path: string }>();
+let activeViewPath: string | null = null;
+let restoreGeneration = 0;
+let activationGeneration = 0;
+let viewSaveTimer: ReturnType<typeof setTimeout> | undefined;
+let viewport = { scrollTop: 0, searchScrollTop: 0 };
+const { refresh: refreshFiles, selectedFile, selectedPaths, allPaths, files, stageFiles, unstageFiles } = useFiles();
 const { refresh: refreshBranches, createTag, stashSave, stashes, branches, remotes } = useBranches();
-const { refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit, clearSearch } = useLog();
-const { clearDiff, diffContext } = useDiff();
+const {
+  refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit, clearSearch,
+  historyQuery, restoreCommit, restoreHistoryQuery,
+} = useLog();
+const { clearDiff, diffContext, diffFile } = useDiff();
 const { indexBusy } = useIndexActivity();
 const { pull, push, fetchRemote, fetchAll, fetchInBackground, isBusy: remoteBusy } = useRemote();
 const { target: compareTarget, close: closeFileCompare } = useFileCompare();
@@ -133,11 +152,11 @@ const canUnstageGlobal = computed(
       selectedFileStatus.value.staged === "partial"),
 );
 
-async function refreshAll() {
+async function refreshAll(minimumGraphRows = 0) {
   await Promise.all([
     refreshFiles(),
     refreshBranches(),
-    refreshLog(),
+    refreshLog(undefined, minimumGraphRows),
     refreshConflicts(),
     // HEAD и текущая ветка (StatusBar, Push-диалог) меняются после коммита и
     // checkout — без этого repoInfo оставался от момента открытия репозитория.
@@ -154,19 +173,117 @@ async function onBranchCheckedOut() {
   await refreshAll();
 }
 
-// Открыт другой репозиторий: выделение коммита/файла и дифф — это
-// модульные синглтоны, относящиеся к предыдущему репо. Сбрасываем их
-// до загрузки данных нового, иначе панель Changes показывает дифф из
-// старого репозитория (FileList обновляется через refreshFiles, а
-// currentDiff/selectedFile — нет).
-onRepoOpened(async (isCurrent) => {
+function persistActiveView() {
+  clearTimeout(viewSaveTimer);
+  if (!activeViewPath || activeViewPath !== repoPath.value) return;
+  viewport = graphRef.value?.captureViewport() ?? viewport;
+  saveView(activeViewPath, {
+    commit: selectedCommit.value,
+    file: selectedFile.value,
+    side: diffContext.value,
+    ...viewport,
+    minimumRows: Math.max(
+      commits.value.findIndex(row => row.oid === selectedCommit.value) + 1,
+      Math.ceil(viewport.scrollTop / GRAPH_ROW_HEIGHT) + 64,
+    ),
+    query: historyQuery.value,
+  });
+}
+
+function queueViewSave() {
+  if (!activeViewPath) return;
+  clearTimeout(viewSaveTimer);
+  viewSaveTimer = setTimeout(persistActiveView, 150);
+}
+
+function onGraphViewportChanged() {
+  viewport = graphRef.value?.captureViewport() ?? viewport;
+  queueViewSave();
+}
+
+watch([selectedCommit, selectedFile, diffContext, historyQuery], queueViewSave, { flush: "post" });
+watch(mailActive, async active => {
+  if (active) {
+    persistActiveView();
+    return;
+  }
+  if (!activeViewPath || activeViewPath !== repoPath.value || restoringRepo.value) return;
+  const savedViewport = { ...viewport };
+  await nextTick();
+  if (!mailActive.value && !restoringRepo.value) {
+    graphRef.value?.restoreViewport(savedViewport.scrollTop, savedViewport.searchScrollTop);
+  }
+}, { flush: "sync" });
+
+const detachRepoLeaving = onRepoLeaving(() => {
+  persistActiveView();
+  activeViewPath = null;
+  ++restoreGeneration;
+  restoringRepo.value = false;
+  restoreFile.value = undefined;
+});
+
+const detachRepoOpened = onRepoOpened(async () => {
+  const path = repoPath.value;
+  if (!path) return;
+  const generation = ++restoreGeneration;
+  const isCurrent = () => repoPath.value === path && generation === restoreGeneration;
+  persistActiveView();
+  activeViewPath = null;
+  restoringRepo.value = true;
+  const saved = readView(path);
+  const name = repositoriesPanelRef.value?.nameForPath(path);
+  openTab(path, worktreeParentPath.value, name);
   mailActive.value = false;
+  viewport = { scrollTop: saved?.scrollTop ?? 0, searchScrollTop: saved?.searchScrollTop ?? 0 };
+  restoreFile.value = saved?.commit && saved.file ? { commit: saved.commit, path: saved.file } : undefined;
   selectedCommit.value = layout.value === "staging" ? "__worktree__" : null;
   selectedFile.value = null;
   clearDiff();
-  await refreshAll();
-  // Не задерживаем открытие репозитория ответом удалённого сервера.
-  if (isCurrent()) void autoFetchOnOpen();
+  try {
+    await refreshAll(saved?.minimumRows);
+    if (!isCurrent()) return;
+    if (saved?.commit) await restoreCommit(saved.commit);
+    if (!isCurrent()) return;
+    if (saved?.query && saved.query !== historyQuery.value) {
+      await restoreHistoryQuery(
+        saved.query,
+        Math.ceil(saved.searchScrollTop / GRAPH_ROW_HEIGHT) + 64,
+        !saved.commit || saved.commit !== selectedCommit.value,
+      );
+    }
+    if (!isCurrent()) return;
+
+    await nextTick();
+    if (!isCurrent()) return;
+    graphRef.value?.restoreViewport(saved?.scrollTop ?? 0, saved?.searchScrollTop ?? 0);
+    if (saved?.file && (selectedCommit.value === "__worktree__" || !selectedCommit.value)
+        && (!saved.commit || saved.commit === "__worktree__")) {
+      const matching = files.value.filter(file => file.path === saved.file);
+      const hasStaged = matching.some(file => file.staged === "staged" || file.staged === "partial");
+      const hasUnstaged = matching.some(file => file.staged === "unstaged" || file.staged === "partial");
+      if (matching.length || allPaths.value.includes(saved.file)) {
+        selectedFile.value = saved.file;
+        selectedPaths.value = [saved.file];
+        try {
+          await diffFile(saved.file, hasStaged && (!hasUnstaged || saved.side === "staged"));
+        } catch (error) {
+          if (isCurrent()) logError(String(error));
+        }
+      }
+    } else {
+      await fileList.value?.waitForSelection();
+    }
+    if (!isCurrent()) return;
+    activeViewPath = path;
+    persistActiveView();
+    void autoFetchOnOpen();
+  } finally {
+    if (isCurrent()) {
+      restoringRepo.value = false;
+      restoreFile.value = undefined;
+    }
+  }
 });
 
 // Remote по умолчанию для авто-fetch: remote текущей ветки (upstream вида
@@ -182,14 +299,27 @@ function pickDefaultRemote(): string | null {
 const { backgroundFetchMinutes, closeToTray, flushSettings } = useSettings();
 const autoFetchedRepos = new Set<string>();
 const backgroundFetchErrors = ref(new Set<string>());
+const fetchTargets = new Map<string, string>();
+
+function rememberFetchTarget(path: string) {
+  const remote = pickDefaultRemote();
+  if (remote) fetchTargets.set(path, remote);
+  else fetchTargets.delete(path);
+}
+
+watch([branches, remotes], () => {
+  if (repoPath.value && activeViewPath === repoPath.value) rememberFetchTarget(repoPath.value);
+});
 
 async function autoFetchOnOpen() {
   const path = repoPath.value;
-  if (path && !autoFetchedRepos.has(path)) await runBackgroundFetch(path);
+  if (!path) return;
+  rememberFetchTarget(path);
+  if (!autoFetchedRepos.has(path)) await runBackgroundFetch(path);
 }
 
 async function runBackgroundFetch(path: string) {
-  const remote = pickDefaultRemote();
+  const remote = fetchTargets.get(path);
   const pending = remote && fetchInBackground(path, remote);
   if (!pending) return;
   autoFetchedRepos.add(path);
@@ -200,21 +330,57 @@ async function runBackgroundFetch(path: string) {
     backgroundFetchErrors.value.add(path);
     return;
   }
-  if (!inTray.value && repoPath.value === path) await refreshAll().catch(() => undefined);
+  if (!inTray.value && repoPath.value === path && !restoringRepo.value) await refreshAll().catch(() => undefined);
 }
 
-watch([repoPath, backgroundFetchMinutes], ([path, minutes], _, onCleanup) => {
-  if (!path || !minutes) return;
+watch(backgroundFetchMinutes, (minutes, _, onCleanup) => {
+  if (!minutes) return;
   const timer = setInterval(() => {
-    if (repoPath.value === path) void runBackgroundFetch(path);
+    for (const tab of tabs.value) void runBackgroundFetch(tab.path);
   }, minutes * 60_000);
   onCleanup(() => clearInterval(timer));
-});
+}, { immediate: true });
 
 const incomingCommits = computed(() => branches.value.find((b) => b.is_current)?.behind ?? 0);
 
 async function handleRepoAdded(path: string) {
-  await openRepo(path);
+  await repositoriesPanelRef.value?.openRepoPath(path);
+}
+
+async function activateTab(tab: RepositoryTab) {
+  if (tab.path === repoPath.value && !mailActive.value) {
+    if (openingTab.value && openingTab.value !== tab.path) {
+      ++activationGeneration;
+      cancelPendingOpen();
+      openingTab.value = null;
+    }
+    return true;
+  }
+  const generation = ++activationGeneration;
+  openingTab.value = tab.path;
+  try {
+    return await repositoriesPanelRef.value?.openRepoPath(tab.path, undefined, tab.worktreeParent) ?? false;
+  } finally {
+    if (generation === activationGeneration) openingTab.value = null;
+  }
+}
+
+async function removeTab(path: string) {
+  const neighbor = closeTab(path);
+  fetchTargets.delete(path);
+  if (openingTab.value === path && repoPath.value !== path) {
+    ++activationGeneration;
+    cancelPendingOpen();
+    openingTab.value = null;
+  }
+  if (repoPath.value !== path) return;
+  if (mailActive.value) {
+    closeRepo();
+    return;
+  }
+  if (!neighbor || !await activateTab(neighbor)) {
+    if (repoPath.value === path && !tabs.value.some(tab => tab.path === path)) closeRepo();
+  }
 }
 
 watch(repoPath, (val) => {
@@ -376,13 +542,15 @@ function handleFetchAllRequest(prune: boolean) {
   });
 }
 function handlePushRequest(remote: string, force: boolean) {
+  const path = repoPath.value;
   showPushDialog.value = false;
   requestAnimationFrame(() => {
     requestAnimationFrame(async () => {
+      if (!path || repoPath.value !== path) return;
       document.body.style.cursor = "wait";
       try {
         await push(remote, force);
-        await refreshAll();
+        if (repoPath.value === path) await refreshAll();
       } finally {
         document.body.style.cursor = "";
       }
@@ -573,7 +741,7 @@ function onKeydown(e: KeyboardEvent) {
 
 async function pollTick() {
   const path = repoPath.value;
-  if (path) {
+  if (path && !restoringRepo.value) {
     const canSwitch = captureIdleSelection();
     try {
       const options = { silent: true };
@@ -592,6 +760,7 @@ let poll: ReturnType<typeof createRepoPoll>;
 const unlisten: (() => void)[] = [];
 
 async function prepareExit() {
+  persistActiveView();
   await Promise.all([flushSettings(), clearMailBadge()]);
 }
 
@@ -600,9 +769,17 @@ onMounted(async () => {
   window.addEventListener("keydown", onKeydownCapture, true);
   window.addEventListener("keydown", onKeydown);
   window.addEventListener("contextmenu", onContextMenu);
+  window.addEventListener("pagehide", persistActiveView);
   void restoreLastRepo(async (path, parent) => {
     await repositoriesPanelRef.value?.recoverWorktreeSource(path, undefined, parent);
-  }).then(() => repositoriesPanelRef.value?.refreshRepoNodes());
+  }).then(async () => {
+    if (!repoPath.value && captureIdleSelection()()) {
+      for (const tab of tabs.value) {
+        if (await activateTab(tab) || repoPath.value || openingTab.value || mailActive.value) break;
+      }
+    }
+    void repositoriesPanelRef.value?.refreshRepoNodes();
+  });
   void startMail();
   poll = createRepoPoll(pollTick);
   startUpdateChecks();
@@ -636,6 +813,10 @@ onUnmounted(() => {
   window.removeEventListener("keydown", onKeydownCapture, true);
   window.removeEventListener("keydown", onKeydown);
   window.removeEventListener("contextmenu", onContextMenu);
+  window.removeEventListener("pagehide", persistActiveView);
+  clearTimeout(viewSaveTimer);
+  detachRepoLeaving();
+  detachRepoOpened();
   poll?.pause();
   unlisten.forEach(stop => stop());
 });
@@ -695,7 +876,8 @@ function onLayoutAction(action: LayoutAction) {
   <div class="app-layout">
     <!-- Toolbar -->
     <AppToolbar
-      :inert="mailDialogOpen"
+      :inert="mailDialogOpen || restoringRepo"
+      :aria-busy="restoringRepo"
       @commit="openCommit"
       @push="handlePushRequest('origin', false)"
       @pull="openPullDialog()"
@@ -714,10 +896,15 @@ function onLayoutAction(action: LayoutAction) {
       <MailToolbar ref="mailToolbar" :can-show-context="!!mailWorkspace?.hasContextRoom" />
     </AppToolbar>
 
+    <RepositoryTabs v-if="tabs.length" :tabs="tabs" :active="mailActive ? null : repoPath"
+      :opening="openingTab" :disabled="mailDialogOpen || indexBusy || remoteBusy"
+      @open="activateTab" @close="removeTab" @add="repositoriesPanelRef?.triggerAddRepository()" />
+
     <!-- Main body: раскладка панелей задаётся скином (src/layouts) -->
     <component
       :is="layoutComponent"
-      :inert="mailDialogOpen"
+      :inert="mailDialogOpen || restoringRepo"
+      :aria-busy="restoringRepo"
       @commit="openCommit"
       @discard="showDiscardDialog = true"
       @action="onLayoutAction"
@@ -748,6 +935,8 @@ function onLayoutAction(action: LayoutAction) {
       <template #graph>
         <CommitGraph
           ref="graphRef"
+          :restoring="restoringRepo"
+          @viewport-changed="onGraphViewportChanged"
           @commit="openCommit"
           @discard="showDiscardDialog = true"
           @create-tag="openAddTag($event)"
@@ -764,7 +953,7 @@ function onLayoutAction(action: LayoutAction) {
         <CommitDetails />
       </template>
       <template #files>
-        <FileList @commit="openCommit" @stash-created="refreshAll()" />
+        <FileList ref="fileList" :restore-file="restoreFile" @commit="openCommit" @stash-created="refreshAll()" />
       </template>
       <template #diff>
         <SideBySideDiffView />

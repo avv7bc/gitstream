@@ -13,6 +13,8 @@ import { useSettings } from "@/composables/useSettings";
 import type { FileDiff, FileStatus } from "@/types";
 import { highlight } from "@/utils/highlight";
 
+const props = defineProps<{ restoreFile?: { commit: string; path: string } }>();
+
 const emit = defineEmits<{ commit: []; stashCreated: [] }>();
 
 const { i18n } = useI18n();
@@ -258,15 +260,17 @@ watch([filesShowAll, filesTreeView], () => {
 // Загрузка полного дерева файлов коммита (для "Show all files"). seq —
 // текущий commitFilesSeq на момент запроса: применяем результат, только если
 // выбор коммита с тех пор не сменился.
-async function loadCommitTree(oid: string, seq: number) {
-  if (!filesShowAll.value || !repoPath.value) return;
+async function loadCommitTree(oid: string, seq: number): Promise<string[]> {
+  const repo = repoPath.value;
+  if (!filesShowAll.value || !repo) return [];
   try {
-    const all = await invoke<string[]>("list_files_at", { repoPath: repoPath.value, oid });
-    if (seq !== commitFilesSeq) return;
+    const all = await invoke<string[]>("list_files_at", { repoPath: repo, oid });
+    if (seq !== commitFilesSeq || repoPath.value !== repo) return [];
     commitAllPaths.value = all;
+    return all;
   } catch {
-    if (seq !== commitFilesSeq) return;
-    commitAllPaths.value = [];
+    if (seq === commitFilesSeq && repoPath.value === repo) commitAllPaths.value = [];
+    return [];
   }
 }
 
@@ -280,54 +284,55 @@ let commitFilesSeq = 0;
 // уже выставлен (HMR, переоткрытие FileList). Без immediate watch ждёт
 // СМЕНЫ значения, и при стабильно выбранном коммите панель файлов остаётся
 // пустой до следующего клика по графу.
-watch(selectedCommit, async (oid, prevOid) => {
-  // Первый (immediate) вызов — монтирование при уже выбранном коммите, например
-  // после смены скина с другой раскладкой: выбор файла и diff не сбрасываем.
-  const remount = prevOid === undefined;
+let selectionReady: Promise<void> = Promise.resolve();
+defineExpose({ waitForSelection: () => selectionReady });
+
+watch([repoPath, selectedCommit], ([repo, oid], previous) => {
+  selectionReady = loadSelection(repo, oid, !previous.length);
+}, { immediate: true });
+
+onUnmounted(() => { ++commitFilesSeq; });
+
+async function loadSelection(repo: string | null, oid: string | null, remount: boolean) {
+  const seq = ++commitFilesSeq;
+  const current = () => seq === commitFilesSeq && repoPath.value === repo && selectedCommit.value === oid;
+  const preferred = props.restoreFile?.commit === oid ? props.restoreFile.path
+    : remount ? selectedFile.value : null;
   if (!remount) {
     selectedPaths.value = [];
     anchorPath.value = null;
     selectedDir.value = "";
-    // Любая смена выбора в графе (коммит→коммит, коммит→worktree, сброс)
-    // делает показанный дифф неактуальным — панель Changes пуста, пока
-    // пользователь не кликнет файл нового выбора.
     selectedFile.value = null;
     clearDiff();
   }
-  if (!oid || oid === "__worktree__" || !repoPath.value) {
-    commitFilesSeq++;
+  if (!oid || oid === "__worktree__" || !repo) {
     commitFiles.value = [];
     commitFilesOid.value = null;
     commitAllPaths.value = [];
     return;
   }
-  const seq = ++commitFilesSeq;
-  // Полное дерево коммита нужно только для "Show all files". НЕ сбрасываем
-  // commitAllPaths в [] до прихода нового списка: иначе дерево на миг
-  // схлопывается до изменённых файлов и «дёргается». Между соседними
-  // коммитами список файлов почти не меняется — старое дерево держится
-  // стабильным, пока loadCommitTree (с защитой по seq) не заменит его.
-  void loadCommitTree(oid, seq);
+  const tree = loadCommitTree(oid, seq);
   try {
-    const data = await invoke<FileDiff[]>("get_diff_commit", { repoPath: repoPath.value, oid });
-    if (seq !== commitFilesSeq) return;
+    const data = await invoke<FileDiff[]>("get_diff_commit", { repoPath: repo, oid });
+    if (!current()) return;
     commitFiles.value = data;
     commitFilesOid.value = oid;
-    // Автоматически выбираем первый файл, чтобы дифф отображался сразу —
-    // без ручного клика после переключения ветки или выбора коммита.
-    if (data.length > 0) {
-      const first = data[0].path;
-      selectedPaths.value = [first];
-      anchorPath.value = first;
-      selectedFile.value = first;
-      if (seq === commitFilesSeq) await diffCommit(oid, first);
+
+    let path = data[0]?.path;
+    if (preferred && (data.some(file => file.path === preferred) || (await tree).includes(preferred))) {
+      path = preferred;
     }
+    if (!current() || !path) return;
+    selectedPaths.value = [path];
+    anchorPath.value = path;
+    selectedFile.value = path;
+    await diffCommit(oid, path);
   } catch {
-    if (seq !== commitFilesSeq) return;
+    if (!current()) return;
     commitFiles.value = [];
     commitFilesOid.value = null;
   }
-}, { immediate: true });
+}
 
 watch([stateFilters, fileFilter], () => {
   selectedPaths.value = [];

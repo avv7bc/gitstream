@@ -6,6 +6,7 @@ import MailIcon from "./mail/MailIcon.vue";
 import MailCount from "./mail/MailCount.vue";
 import { useMail, explain } from "@/composables/useMail";
 import { useSourceSelection } from "@/composables/useSourceSelection";
+import { useRepoTabs } from "@/composables/useRepoTabs";
 import { useRepo } from "@/composables/useRepo";
 import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
@@ -49,6 +50,7 @@ function saveTree() {
 
 // --- State ---
 const { repoPath, repoInfo, rememberLastWorktreeParent, closeRepo } = useRepo();
+const { closeTab, renameTab } = useRepoTabs();
 
 const tree = ref<TreeNode[]>(loadTree());
 
@@ -410,9 +412,7 @@ async function confirmAddRepository(path: string, name: string, isGitRepo: boole
 
   selectedId.value = await addRepoToTree(path, name, target);
 
-  // Существующий репозиторий → открываем и сразу подтягиваем изменения с
-  // remote. Для свежесозданного через init remote'а ещё нет — pull пропускаем.
-  if (isGitRepo) emit("repo-added", path);
+  emit("repo-added", path);
 }
 
 const showAddGroupDialog = ref(false);
@@ -512,7 +512,9 @@ function deleteNode() {
     if (selectedId.value === ctxTargetId.value) {
       selectedId.value = "";
     }
+    if (node?.type === "repo") closeTab(node.path);
     if (closesRepo) {
+      if (repoPath.value) closeTab(repoPath.value);
       closeRepo();
     }
   }
@@ -536,6 +538,7 @@ function confirmRename(newName: string) {
       if (account) void updateAccount({ ...account, name: newName }).catch(e => fail(i18n.value.mail.failed.save, e));
     } else if (node) {
       node.name = newName;
+      if (node.type === "repo") renameTab(node.path, newName);
     }
   }
   showRenameDialog.value = false;
@@ -581,17 +584,19 @@ function recoverWorktreeSource(path: string, canSwitch?: () => boolean, restored
 }
 
 function unregisterWorktree(path: string) {
+  closeTab(path);
+  if (repoPath.value === path) closeRepo();
   const entry = findAllRepos(tree.value).find((repo) => repo.path === path);
   if (!entry) return;
   removeNode(tree.value, entry.id);
   if (selectedId.value === entry.id) selectedId.value = "";
-  if (repoPath.value === path) closeRepo();
   saveTree();
 }
 
 defineExpose({
   selectedId,
   openRepoPath,
+  nameForPath: (path: string) => findAllRepos(tree.value).find(repo => repo.path === path)?.name,
   refreshRepoNodes,
   recoverWorktreeSource,
   openWorktree,

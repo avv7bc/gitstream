@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { invoke } from "@/composables/useProgress";
 import { useRepo } from "@/composables/useRepo";
 
@@ -14,20 +14,22 @@ const repoState = ref<RepoState>("clean");
 // Защита от гонки перекрывающихся refresh: применяем только самый свежий ответ.
 let refreshSeq = 0;
 
+const { repoPath } = useRepo();
+watch(repoPath, () => {
+  ++refreshSeq;
+  repoState.value = "clean";
+}, { flush: "sync" });
+
 export function useConflicts() {
-  const { repoPath } = useRepo();
 
   async function refresh() {
-    if (!repoPath.value) {
-      refreshSeq++;
-      repoState.value = "clean";
-      return;
-    }
+    const path = repoPath.value;
+    if (!path) return;
     const seq = ++refreshSeq;
     const state = await invoke<RepoState>("get_repo_state", {
-      repoPath: repoPath.value,
+      repoPath: path,
     });
-    if (seq !== refreshSeq) return;
+    if (seq !== refreshSeq || repoPath.value !== path) return;
     repoState.value = state;
   }
 

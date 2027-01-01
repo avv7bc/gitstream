@@ -222,6 +222,7 @@ const _ru = {
     stUntracked: "Не отслеживается",
     stUnchanged: "Без изменений",
   },
+  repoTabs: { label: "Вкладки репозиториев", close: "Закрыть {name}" },
   repos: {
     title: "Источники",
     unavailable: "Репозиторий недоступен",

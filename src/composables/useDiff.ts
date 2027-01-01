@@ -36,7 +36,8 @@ export function useDiff() {
   }
 
   async function diffCommit(oid: string, filePath?: string) {
-    if (!repoPath.value) return;
+    const repo = repoPath.value;
+    if (!repo) return;
     lastCommit = { oid, filePath };
     lastFile = null;
     diffContext.value = "commit";
@@ -51,11 +52,11 @@ export function useDiff() {
     // переименование git показывает как добавление с полным содержимым —
     // панель не остаётся пустой на rename-файле.
     const diff = await invoke<FileDiff>("get_diff_commit_file", {
-      repoPath: repoPath.value,
+      repoPath: repo,
       oid,
       file: filePath,
     });
-    if (seq !== diffSeq) return;
+    if (seq !== diffSeq || repoPath.value !== repo) return;
     currentDiff.value = diff;
   }
 

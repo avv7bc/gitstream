@@ -1,4 +1,4 @@
-import { ref } from "vue";
+import { ref, watch } from "vue";
 import { invoke, type InvokeOptions } from "@/composables/useProgress";
 import type { BranchInfo, BranchWorktreeDeletion, TagInfo, StashEntry, RemoteInfo, TagSyncStatus } from "@/types";
 import { useRepo } from "@/composables/useRepo";
@@ -13,32 +13,32 @@ const remoteUrls = ref<RemoteInfo[]>([]);
 // Защита от гонки перекрывающихся refresh: применяем только самый свежий ответ.
 let refreshSeq = 0;
 
+const { repoPath } = useRepo();
+watch(repoPath, () => {
+  ++refreshSeq;
+  branches.value = [];
+  tags.value = [];
+  stashes.value = [];
+  remotes.value = [];
+  remoteUrls.value = [];
+}, { flush: "sync" });
+
 export function useBranches() {
-  const { repoPath } = useRepo();
   const { networkTimeoutSecs } = useSettings();
 
   async function refresh(options?: InvokeOptions) {
-    if (!repoPath.value) {
-      // Репозиторий закрыт/удалён — сбрасываем состояние, иначе панель
-      // BRANCHES сохраняет ветки/теги/stashes предыдущего репо (артефакты).
-      ++refreshSeq;
-      branches.value = [];
-      tags.value = [];
-      stashes.value = [];
-      remotes.value = [];
-      remoteUrls.value = [];
-      return;
-    }
+    const path = repoPath.value;
+    if (!path) return;
     const seq = ++refreshSeq;
     const [b, t, s, r, ru] = await Promise.all([
-      invoke<BranchInfo[]>("get_branches", { repoPath: repoPath.value }, options),
-      invoke<TagInfo[]>("get_tags", { repoPath: repoPath.value }, options),
-      invoke<StashEntry[]>("get_stashes", { repoPath: repoPath.value }, options),
-      invoke<string[]>("get_remotes", { repoPath: repoPath.value }, options),
-      invoke<RemoteInfo[]>("get_remote_urls", { repoPath: repoPath.value }, options),
+      invoke<BranchInfo[]>("get_branches", { repoPath: path }, options),
+      invoke<TagInfo[]>("get_tags", { repoPath: path }, options),
+      invoke<StashEntry[]>("get_stashes", { repoPath: path }, options),
+      invoke<string[]>("get_remotes", { repoPath: path }, options),
+      invoke<RemoteInfo[]>("get_remote_urls", { repoPath: path }, options),
     ]);
     // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
-    if (seq !== refreshSeq) return;
+    if (seq !== refreshSeq || repoPath.value !== path) return;
     branches.value = b;
     tags.value = t;
     stashes.value = s;

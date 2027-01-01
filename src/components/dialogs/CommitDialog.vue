@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
 import { useCommit } from "@/composables/useCommit";
+import { useRepo } from "@/composables/useRepo";
+import { useCommitDraft } from "@/composables/useRepoTabs";
 import { useFiles } from "@/composables/useFiles";
 import { useRemote } from "@/composables/useRemote";
 import { useBranches } from "@/composables/useBranches";
@@ -19,7 +21,8 @@ const { files, selectedPaths: fileListSelection, stageFiles, unstageFiles, refre
 const { push } = useRemote();
 const { remotes } = useBranches();
 
-const message = ref("");
+const { message, clearDraft } = useCommitDraft();
+const { repoPath } = useRepo();
 const amend = ref(false);
 const busy = ref(false);
 
@@ -91,7 +94,7 @@ function isStagedLike(f: FileStatus): boolean {
   return f.staged === "staged" || f.staged === "partial";
 }
 
-async function reconcileIndex() {
+async function reconcileIndex(repo: string) {
   const checked = new Set(selectedPaths.value);
 
   // Идём по ВСЕМ файлам, а не только по показанным: git commit фиксирует весь
@@ -106,21 +109,28 @@ async function reconcileIndex() {
     .map((f) => f.path);
 
   if (toUnstage.length > 0) await unstageFiles(toUnstage);
-  if (toStage.length > 0) await stageFiles(toStage);
+  if (repoPath.value === repo && toStage.length > 0) await stageFiles(toStage);
 }
 
 async function handleCommit(alsoPush: boolean) {
-  if (!canCommit.value) return;
+  const repo = repoPath.value;
+  if (!repo || !canCommit.value) return;
+  const submitted = message.value;
+  const amendCommit = amend.value;
   busy.value = true;
   try {
-    await reconcileIndex();
-    await doCommit(message.value, amend.value);
+    await reconcileIndex(repo);
+    if (repoPath.value !== repo) return;
+    await doCommit(submitted, amendCommit);
+    clearDraft(repo, submitted);
+    if (repoPath.value !== repo) return;
     if (alsoPush) {
       const remote = remotes.value[0] ?? "origin";
       await push(remote, false);
     }
+    if (repoPath.value !== repo) return;
     await refresh();
-    emit("close");
+    if (repoPath.value === repo) emit("close");
   } catch (e) {
     // Ошибка коммита/пуша уходит в Git output; диалог остаётся открытым,
     // чтобы пользователь увидел причину и не потерял введённое сообщение.
