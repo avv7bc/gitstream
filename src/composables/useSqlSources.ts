@@ -2,10 +2,13 @@ import { invoke } from "@tauri-apps/api/core";
 import { ref, shallowRef } from "vue";
 import type { SqlNode, SqlProfile } from "@/utils/sourceTree";
 
+export type SqlSection = "columns" | "source" | "indexes" | "keys" | "triggers" | "properties" | "access";
+
 export type SqlOperation =
   | { kind: "probe"; createIfMissing?: boolean }
   | { kind: "objects"; offset: number; createIfMissing?: boolean }
   | { kind: "columns"; schema: string; table: string }
+  | { kind: "details"; schema: string; table: string; objectKind: string; objectId?: number; section: Exclude<SqlSection, "columns"> }
   | { kind: "query"; sql: string };
 
 export interface SqlRows {
@@ -19,6 +22,8 @@ export interface SqlObject {
   schema: string;
   name: string;
   kind: string;
+  id?: number;
+  detail?: string;
 }
 
 export const canShareSsh = !globalThis.navigator?.userAgent.includes("Windows");

@@ -66,7 +66,7 @@ watch(model, text => {
 watch(() => [props.engine, props.schema], () => editor?.dispatch({ effects: language.reconfigure(syntax()) }));
 onUnmounted(() => editor?.destroy());
 
-defineExpose({ run, focus: () => editor?.focus() });
+defineExpose({ run, selectedQuery, focus: () => editor?.focus() });
 </script>
 
 <template>

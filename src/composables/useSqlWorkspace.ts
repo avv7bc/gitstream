@@ -2,7 +2,7 @@ import { computed, reactive, shallowReactive, watch } from "vue";
 import type { SqlNode } from "@/utils/sourceTree";
 import { useI18n } from "./useI18n";
 import { forgetSqlLog, useSqlLog } from "./useSqlLog";
-import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject } from "./useSqlSources";
+import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject, type SqlSection } from "./useSqlSources";
 
 export interface SqlTab {
   id: string;
@@ -24,6 +24,8 @@ export interface SqlWorkspaceState {
   moreObjects: boolean;
   selected: SqlObject | null;
   columns: SqlRows | null;
+  section: SqlSection;
+  details: SqlRows | null;
   connectRequest: string | null;
   columnRequest: string | null;
   connected: boolean;
@@ -53,7 +55,7 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   } catch { /* an old or invalid local value can be replaced */ }
   const tab = makeSqlTab(title);
   const state = reactive<SqlWorkspaceState>({
-    tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null,
+    tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null, section: "columns", details: null,
     connectRequest: null, columnRequest: null, connected: false, reconnectAttempt: 0,
     statusError: "", saved, history: [],
   });
@@ -74,6 +76,7 @@ export function resetSqlConnection(id: string) {
   state.moreObjects = false;
   state.selected = null;
   state.columns = null;
+  state.details = null;
   state.statusError = "";
   for (const tab of state.tabs) {
     tab.pending = null;
