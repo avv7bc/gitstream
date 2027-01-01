@@ -140,7 +140,7 @@ watch(filter, () => { page.value = 0; });
 .sql-grid-actions input { flex: 1 1 7em; max-width: 15em; text-overflow: ellipsis; }
 .sql-grid-scroll { min-height: 0; flex: 1; overflow: auto; }
 table { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--font-mono); font-size: var(--font-size-sm); }
-th, td { height: var(--gr-row-h, 24px); padding: 2px 8px; white-space: pre; max-width: 450px; text-align: left; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+th, td { height: var(--gr-row-h, 24px); padding: 2px 8px; line-height: 1.25; white-space: nowrap; max-width: 450px; text-align: left; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
 thead th { position: sticky; top: 0; background: var(--bg-tertiary); font-weight: 600; }
 th:first-child { width: 28px; color: var(--text-secondary); text-align: right; }
 th button { padding: 0; border: 0; font: inherit; color: inherit; background: transparent; }
