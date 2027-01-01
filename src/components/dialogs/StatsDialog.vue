@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nextTick, onMounted, onUnmounted, watch, computed } from "vue";
+import { nextTick, onMounted, onUnmounted, watch, computed, ref } from "vue";
 import { useStats, type StatsPeriod } from "@/composables/useStats";
 import { useI18n } from "@/composables/useI18n";
 
@@ -36,7 +36,6 @@ function clampGeom(g: Geom): Geom {
   return { x, y, w, h };
 }
 
-import { ref } from "vue";
 const geom = ref<Geom>(loadGeom());
 function saveGeom() { localStorage.setItem(GEOM_KEY, JSON.stringify(geom.value)); }
 
@@ -126,13 +125,46 @@ const sortedAuthors = computed(() => {
   });
 });
 
-// --- Helpers ---
-// Локализованные дни недели для барчарта by_weekday и labels heatmap.
-const WEEKDAYS = computed(() => i18n.value.stats.weekdays);
+type ActivityGrouping = "hour" | "day" | "week" | "month";
+const activityGrouping = ref<ActivityGrouping>("day");
+const activityGroups = computed(() => {
+  const labels = i18n.value.stats;
+  return {
+    hour: { label: labels.groupHour, title: labels.commitsByHour },
+    day: { label: labels.groupDay, title: labels.commitsByDow },
+    week: { label: labels.groupWeek, title: labels.commitsByWeek },
+    month: { label: labels.groupMonth, title: labels.commitsByMonth },
+  };
+});
 
-function maxVal(arr: number[]): number {
-  return arr.reduce((m, v) => Math.max(m, v), 0) || 1;
-}
+const activityBars = computed(() => {
+  const data = stats.value;
+  if (!data?.total_commits) return [];
+
+  switch (activityGrouping.value) {
+    case "hour":
+      return data.by_hour
+        .map((count, hour) => ({ label: String(hour).padStart(2, "0"), count }))
+        .filter(({ count }) => count > 0);
+    case "day":
+      return data.by_weekday.map((count, day) => ({ label: i18n.value.stats.weekdays[day], count }));
+    case "week": {
+      const byWeek = new Map<string, number>();
+      for (const { date, count } of data.by_day) {
+        // Git already supplies the calendar date. Use UTC to keep it independent of the UI time zone.
+        const monday = new Date(`${date}T00:00:00Z`);
+        monday.setUTCDate(monday.getUTCDate() - (monday.getUTCDay() + 6) % 7);
+        const label = monday.toISOString().slice(0, 10);
+        byWeek.set(label, (byWeek.get(label) ?? 0) + count);
+      }
+      return Array.from(byWeek, ([label, count]) => ({ label, count }));
+    }
+    case "month":
+      return data.by_month.map(({ month, commits }) => ({ label: month, count: commits }));
+  }
+});
+
+const activityMax = computed(() => activityBars.value.reduce((max, bar) => Math.max(max, bar.count), 1));
 
 function pct(v: number, total: number): string {
   return total > 0 ? ((v / total) * 100).toFixed(1) : "0.0";
@@ -365,65 +397,34 @@ const periods = computed<{ value: StatsPeriod; label: string }[]>(() => [
             </div>
           </section>
 
-          <!-- ── By Weekday ─────────────────────────── -->
           <section class="st-section">
-            <h2 class="st-section-title">{{ i18n.stats.commitsByDow }}</h2>
-            <div class="st-bars">
-              <div
-                v-for="(count, i) in stats.by_weekday"
-                :key="i"
-                class="st-bar-row"
-              >
-                <span class="st-bar-label">{{ WEEKDAYS[i] }}</span>
-                <div class="st-bar-track">
+            <div class="st-section-title-row st-chart-heading">
+              <h2 class="st-section-title">{{ activityGroups[activityGrouping].title }}</h2>
+              <div class="st-period-tabs st-chart-tabs" role="group" :aria-label="i18n.stats.chartGrouping">
+                <button
+                  v-for="(group, value) in activityGroups"
+                  :key="value"
+                  type="button"
+                  class="st-period-btn"
+                  :class="{ active: activityGrouping === value }"
+                  :aria-pressed="activityGrouping === value"
+                  @click="activityGrouping = value"
+                >{{ group.label }}</button>
+              </div>
+            </div>
+            <div v-if="activityBars.length === 0" class="st-empty">{{ i18n.stats.noData }}</div>
+            <div v-else class="st-bars" :class="`st-bars-${activityGrouping}`">
+              <div v-for="{ label, count } in activityBars" :key="label" class="st-bar-row">
+                <span class="st-bar-label">{{ label }}</span>
+                <div class="st-bar-track" aria-hidden="true">
                   <div
+                    v-if="count > 0"
                     class="st-bar-fill"
-                    :style="{ width: (count / maxVal(stats.by_weekday) * 100) + '%' }"
+                    :style="{ width: (count / activityMax * 100) + '%' }"
                   />
                 </div>
                 <span class="st-bar-count">{{ fmtNum(count) }}</span>
-                <span class="st-bar-pct">({{ pct(count, stats.total_commits) }}%)</span>
-              </div>
-            </div>
-          </section>
-
-          <!-- ── By Hour ────────────────────────────── -->
-          <section class="st-section">
-            <h2 class="st-section-title">{{ i18n.stats.commitsByHour }}</h2>
-            <div class="st-bars st-bars-hour">
-              <template v-for="(count, h) in stats.by_hour" :key="h">
-                <div v-if="count > 0" class="st-bar-row">
-                  <span class="st-bar-label st-bar-label-hour">{{ String(h).padStart(2, '0') }}</span>
-                  <div class="st-bar-track">
-                    <div
-                      class="st-bar-fill"
-                      :style="{ width: (count / maxVal(stats.by_hour) * 100) + '%' }"
-                    />
-                  </div>
-                  <span class="st-bar-count">{{ fmtNum(count) }}</span>
-                </div>
-              </template>
-            </div>
-          </section>
-
-          <!-- ── By Month ───────────────────────────── -->
-          <section class="st-section">
-            <h2 class="st-section-title">{{ i18n.stats.commitsByMonth }}</h2>
-            <div v-if="stats.by_month.length === 0" class="st-empty">{{ i18n.stats.noData }}</div>
-            <div v-else class="st-bars">
-              <div
-                v-for="m in stats.by_month"
-                :key="m.month"
-                class="st-bar-row"
-              >
-                <span class="st-bar-label st-bar-label-month">{{ m.month }}</span>
-                <div class="st-bar-track">
-                  <div
-                    class="st-bar-fill"
-                    :style="{ width: (m.commits / maxVal(stats.by_month.map(x => x.commits)) * 100) + '%' }"
-                  />
-                </div>
-                <span class="st-bar-count">{{ fmtNum(m.commits) }}</span>
+                <span v-if="activityGrouping === 'day'" class="st-bar-pct">({{ pct(count, stats.total_commits) }}%)</span>
               </div>
             </div>
           </section>
@@ -719,6 +720,19 @@ const periods = computed<{ value: StatsPeriod; label: string }[]>(() => [
 .st-pct { color: var(--text-secondary); font-size: 11px; margin-left: 3px; }
 
 /* Bars */
+.st-chart-heading {
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+.st-period-tabs.st-chart-tabs {
+  position: static;
+  transform: none;
+}
+.st-chart-tabs .st-period-btn { padding-inline: 10px; }
+.st-chart-tabs .st-period-btn:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -3px;
+}
 .st-bars { display: flex; flex-direction: column; gap: 5px; }
 .st-bar-row {
   display: flex;
@@ -733,8 +747,9 @@ const periods = computed<{ value: StatsPeriod; label: string }[]>(() => [
   flex-shrink: 0;
   font-size: 12px;
 }
-.st-bar-label-hour { width: 22px; }
-.st-bar-label-month { width: 56px; font-size: 11px; }
+.st-bars-hour .st-bar-label { width: 22px; }
+.st-bars-week .st-bar-label { width: 10ch; font-variant-numeric: tabular-nums; }
+.st-bars-month .st-bar-label { width: 56px; font-size: 11px; }
 .st-bar-track {
   flex: 1;
   height: 10px;
@@ -748,7 +763,6 @@ const periods = computed<{ value: StatsPeriod; label: string }[]>(() => [
   background: color-mix(in srgb, var(--accent) 50%, transparent);
   border-radius: 3px;
   transition: width 0.3s ease;
-  min-width: 2px;
 }
 .st-bar-count {
   width: 50px;
@@ -770,7 +784,7 @@ const periods = computed<{ value: StatsPeriod; label: string }[]>(() => [
 
 .st-bars-hour .st-bar-row { gap: 7px; }
 
-/* Heatmap title row */
+/* Section title row */
 .st-section-title-row {
   display: flex;
   align-items: center;
