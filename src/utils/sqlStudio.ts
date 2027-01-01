@@ -79,6 +79,13 @@ export function actions(engine: SqlEngine, o: SqlObject): Action[] {
   return list;
 }
 
+export const columnTypes: Record<SqlEngine, string[]> = {
+  postgres: ["integer", "bigint", "serial", "bigserial", "text", "varchar(255)", "boolean", "date",
+    "timestamp", "timestamptz", "numeric(12,2)", "uuid", "jsonb", "bytea"],
+  clickhouse: ["String", "UInt64", "Int32", "Float64", "Date", "DateTime", "UUID", "Nullable(String)"],
+  sqlite: ["INTEGER", "TEXT", "REAL", "BLOB", "NUMERIC"],
+};
+
 export function emptyField(engine: SqlEngine) {
   return { name: "", type: engine === "clickhouse" ? "String" : engine === "postgres" ? "text" : "TEXT", required: false, pk: false, initial: "", codec: "" };
 }

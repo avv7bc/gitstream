@@ -7,6 +7,7 @@ import type { SqlEngine } from "@/utils/sourceTree";
 import { alterFields,alterPlan } from "@/utils/sqlAlter";
 import { emptyField } from "@/utils/sqlStudio";
 import SqlChange from "./SqlChange.vue";
+import SqlTypeCombo from "./SqlTypeCombo.vue";
 
 const props = defineProps<{ engine:SqlEngine; object:SqlObject; columns:SqlRows; disabled:boolean }>();
 const emit = defineEmits<{ close:[]; submit:[sql:string,execute:boolean] }>();
@@ -31,7 +32,7 @@ if (props.engine==="clickhouse") showSqlToast({kind:"warning",title:t.value.part
           {{ field.before.name }} · {{ field.before.type }} {{ field.before.initial }} {{ field.before.required ? "NOT NULL" : "" }}
         </s>
         <input v-model="field.name" class="form-input alter-name" :disabled="field.removed" :aria-label="t.identifier" />
-        <input v-model="field.type" class="form-input alter-type" :disabled="field.removed || (!!field.before && engine==='sqlite')" :aria-label="t.fieldType" />
+        <SqlTypeCombo v-model="field.type" class="alter-type" :engine="engine" :disabled="field.removed || (!!field.before && engine==='sqlite')" />
         <input v-model="field.initial" class="form-input" :disabled="field.removed || (!!field.before && engine!=='postgres')" :aria-label="t.defaultValue" />
         <input v-model="field.required" type="checkbox" aria-label="NOT NULL"
           :disabled="field.removed || engine==='clickhouse' || (!!field.before && engine==='sqlite')" />

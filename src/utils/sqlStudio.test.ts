@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { actions, design, draft, label, objectKey, qualified, sections, valueSql } from "./sqlStudio";
+import { actions, columnTypes, design, draft, label, objectKey, qualified, sections, valueSql } from "./sqlStudio";
 
 const table = { schema: 'My"Schema', name: "order", kind: "table" };
 
@@ -68,4 +68,16 @@ it("casts input arguments to the selected overload and handles INOUT, OUT and de
   expect(design("postgres","call",d,fn)).toBe('SELECT * FROM "public"."answer"((\'42\')::integer);');
   d.parameters = [{...input,mode:"b"}, {...input,mode:"o"}, {...input,optional:true,value:""}];
   expect(design("postgres","call",d,{...fn,kind:"procedure"})).toBe('CALL "public"."answer"((\'42\')::integer, NULL);');
+});
+
+it.each(["sqlite", "postgres", "clickhouse"] as const)("previews every suggested %s column type", engine => {
+  const d = draft(engine, "main");
+  d.name = "example";
+  const field = d.fields[0];
+  field.name = "value";
+  expect(columnTypes[engine]).toContain(field.type);
+  for (const type of columnTypes[engine]) {
+    field.type = type;
+    expect(design(engine, "table", d)).toContain('"value" ' + type);
+  }
 });

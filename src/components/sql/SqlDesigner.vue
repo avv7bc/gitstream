@@ -6,6 +6,7 @@ import { cancelSql, executeSql, type SqlObject, type SqlRows } from "@/composabl
 import type { SqlProfile } from "@/utils/sourceTree";
 import { actions, creations, design, destructive, draft, emptyField, label, type Action } from "@/utils/sqlStudio";
 import SqlChange from "./SqlChange.vue";
+import SqlTypeCombo from "./SqlTypeCombo.vue";
 
 const props = defineProps<{
   profile: SqlProfile; schemas: string[]; schema: string; object?: SqlObject; columns?: SqlRows | null; disabled: boolean;
@@ -33,8 +34,6 @@ const confirm = computed(() => {
   if (!destructive(action.value)) return;
   return action.value === "dropColumn" ? form.value.column : action.value === "dropConstraint" ? form.value.name : props.object?.name;
 });
-const types = pg ? ["integer","bigint","serial","bigserial","text","varchar(255)","boolean","date","timestamp","timestamptz","numeric(12,2)","uuid","jsonb","bytea"]
-  : ch ? ["String","UInt64","Int32","Float64","Date","DateTime","UUID","Nullable(String)"] : ["INTEGER","TEXT","REAL","BLOB","NUMERIC"];
 watch(action, (value, _, cleanup) => {
   const d = draft(engine, props.object ? props.schema : form.value.schema);
   if (value === "move") d.schema = "";
@@ -115,7 +114,7 @@ watch(() => [action.value, form.value.column], ([,value]) => {
         <span>{{ ch ? "CODEC" : "NOT NULL" }}</span><span v-if="action === 'table'">{{ ch ? t.orderKey : 'PK' }}</span><span />
         <template v-for="(field, index) in form.fields" :key="index">
           <input v-model="field.name" class="form-input field-name" :aria-label="t.column" spellcheck="false" />
-          <input v-model="field.type" class="form-input field-type" list="studio-types" :aria-label="t.fieldType" spellcheck="false" />
+          <SqlTypeCombo v-model="field.type" class="field-type" :engine="engine" />
           <input v-model="field.initial" class="form-input" :aria-label="t.defaultValue" />
           <input v-if="ch" v-model="field.codec" class="form-input" aria-label="CODEC" />
           <input v-else v-model="field.required" type="checkbox" aria-label="NOT NULL" />
@@ -123,7 +122,6 @@ watch(() => [action.value, form.value.column], ([,value]) => {
           <button :disabled="form.fields.length === 1" :aria-label="t.action.dropColumn" @click="form.fields.splice(index, 1)">×</button>
         </template>
       </div>
-      <datalist id="studio-types"><option v-for="type in types" :key="type" :value="type" /></datalist>
       <button v-if="action === 'table'" class="btn btn-secondary add-field" @click="form.fields.push(emptyField(engine))">＋ {{ t.addField }}</button>
     </template>
     <div v-if="ch && action==='table'" class="fields">
@@ -183,8 +181,12 @@ watch(() => [action.value, form.value.column], ([,value]) => {
       {{ action === 'enum' ? t.values : action === 'comment' ? t.action.comment : action === 'trigger' && pg ? "EXECUTE FUNCTION" : t.body }}
       <textarea v-model="form.expression" class="form-input" spellcheck="false" />
     </label>
-    <label v-if="action === 'modifyType' || action === 'setDefault' || (action === 'constraint' && form.key === 'CHECK')">
-      {{ action === 'modifyType' ? t.fieldType : action === 'setDefault' ? t.defaultValue : "CHECK" }}
+    <div v-if="action === 'modifyType'">
+      <label for="studio-modify-type">{{ t.fieldType }}</label>
+      <SqlTypeCombo id="studio-modify-type" v-model="form.expression" :engine="engine" />
+    </div>
+    <label v-if="action === 'setDefault' || (action === 'constraint' && form.key === 'CHECK')">
+      {{ action === 'setDefault' ? t.defaultValue : "CHECK" }}
       <input v-model="form.expression" class="form-input" />
     </label>
   </SqlChange>
