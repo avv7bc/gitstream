@@ -1,6 +1,8 @@
 mod catalog;
 mod clickhouse;
+mod export;
 mod postgres;
+mod session;
 mod sqlite;
 mod transport;
 
@@ -110,6 +112,20 @@ pub enum Operation {
         object_kind: String,
         object_id: Option<u32>,
         section: catalog::Section,
+    },
+    Session {
+        tab: String,
+        open: bool,
+        sql: String,
+    },
+    Export {
+        sql: String,
+        path: std::path::PathBuf,
+        marker: String,
+    },
+    Search {
+        term: String,
+        offset: usize,
     },
     Query {
         sql: String,
@@ -298,6 +314,10 @@ fn quoted(value: &str) -> String {
 
 fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
     let sql = match op {
+        Operation::Session { .. } | Operation::Export { .. } => {
+            return Err("Invalid SQL operation".into())
+        }
+        Operation::Search { term, offset } => catalog::search(engine, &term, offset)?,
         Operation::Probe { .. } => {
             let probe = if engine == Engine::Sqlite {
                 "SELECT (SELECT count(*) FROM sqlite_schema) IS NOT NULL"
@@ -342,12 +362,25 @@ async fn execute(
 ) -> Result<Rows> {
     profile.validate()?;
     let sqlite_mode = sqlite::OpenMode::for_operation(profile.read_only, &op);
+    let qualify_names = matches!(&op, Operation::Details {
+        section: catalog::Section::Source, object_kind, ..
+    } if object_kind == "table");
     let (sql, limit, introspection) = query_for(profile.engine, op)?;
     let read_only = profile.read_only || introspection;
     let operation = async {
         match profile.engine {
             Engine::Postgres => {
-                postgres::run(profile, password, askpass, &sql, limit, read_only, &cancel).await
+                postgres::run(
+                    profile,
+                    password,
+                    askpass,
+                    &sql,
+                    limit,
+                    read_only,
+                    qualify_names,
+                    &cancel,
+                )
+                .await
             }
             Engine::Clickhouse => {
                 tokio::select! {

@@ -18,68 +18,84 @@ fn postgres_error(error: tokio_postgres::Error) -> String {
     }
 }
 
-async fn collect(client: &Client, sql: &str, limit: usize, read_only: bool) -> Result<Rows> {
-    if read_only {
-        client
-            .batch_execute("BEGIN READ ONLY")
-            .await
-            .map_err(postgres_error)?;
-    }
-    // Parse in the extended protocol to reject multiple commands. The simple protocol supplies
-    // PostgreSQL's native text representation even for extension types and custom enums.
-    let statement = client.prepare(sql).await.map_err(postgres_error)?;
-    let mut result = Rows::default();
-    let stream = client.simple_query_raw(sql).await.map_err(postgres_error)?;
-    let mut stream = std::pin::pin!(stream);
-    while let Some(message) = stream.try_next().await.map_err(postgres_error)? {
-        match message {
-            SimpleQueryMessage::RowDescription(columns) => {
-                result.columns = columns
-                    .iter()
-                    .enumerate()
-                    .map(|(index, column)| Column {
-                        name: column.name().to_owned(),
-                        data_type: statement
-                            .columns()
-                            .get(index)
-                            .map(|column| column.type_().name().into()),
-                    })
-                    .collect();
-            }
-            SimpleQueryMessage::Row(row) => {
-                if !result.accepts_row(limit) {
-                    // Closing this single-use connection rolls back an unfinished RETURNING.
-                    if read_only {
-                        break;
-                    }
-                    continue;
-                }
-                result.push(
-                    (0..row.len())
-                        .map(|index| row.get(index).map(str::to_owned))
-                        .collect(),
-                );
-            }
-            SimpleQueryMessage::CommandComplete(count) => {
-                if result.columns.is_empty() {
-                    result.affected = Some(count);
-                }
-            }
-            _ => {}
-        }
-    }
-    Ok(result)
+pub(super) struct Session {
+    client: Client,
+    _driver: transport::AbortOnDrop,
 }
 
-pub async fn run(
+impl Session {
+    pub(super) async fn collect(
+        &self,
+        sql: &str,
+        limit: usize,
+        read_only: bool,
+        mut csv: Option<&mut super::export::Csv>,
+    ) -> Result<Rows> {
+        let client = &self.client;
+        if read_only {
+            client
+                .batch_execute("BEGIN READ ONLY")
+                .await
+                .map_err(postgres_error)?;
+        }
+        // Parse in the extended protocol to reject multiple commands. The simple protocol supplies
+        // PostgreSQL's native text representation even for extension types and custom enums.
+        let statement = client.prepare(sql).await.map_err(postgres_error)?;
+        let mut result = Rows::default();
+        let stream = client.simple_query_raw(sql).await.map_err(postgres_error)?;
+        let mut stream = std::pin::pin!(stream);
+        while let Some(message) = stream.try_next().await.map_err(postgres_error)? {
+            match message {
+                SimpleQueryMessage::RowDescription(columns) => {
+                    result.columns = columns
+                        .iter()
+                        .enumerate()
+                        .map(|(index, column)| Column {
+                            name: column.name().to_owned(),
+                            data_type: statement
+                                .columns()
+                                .get(index)
+                                .map(|column| column.type_().name().into()),
+                        })
+                        .collect();
+                    if let Some(writer) = &mut csv {
+                        writer.header(&result.columns)?;
+                    }
+                }
+                SimpleQueryMessage::Row(row) => {
+                    if csv.is_none() && !result.accepts_row(limit) {
+                        // Closing this single-use connection rolls back an unfinished RETURNING.
+                        if read_only {
+                            break;
+                        }
+                        continue;
+                    }
+                    let values = (0..row.len())
+                        .map(|index| row.get(index).map(str::to_owned))
+                        .collect();
+                    if let Some(writer) = &mut csv {
+                        writer.row(values)?;
+                    } else {
+                        result.push(values);
+                    }
+                }
+                SimpleQueryMessage::CommandComplete(count) => {
+                    if result.columns.is_empty() {
+                        result.affected = Some(count);
+                    }
+                }
+                _ => {}
+            }
+        }
+        Ok(result)
+    }
+}
+pub(super) async fn connect(
     profile: &Profile,
     password: Option<&str>,
     askpass: Option<&Askpass>,
-    sql: &str,
-    limit: usize,
-    read_only: bool,
     cancel: &CancellationToken,
-) -> Result<Rows> {
+) -> Result<Session> {
     let (stream, diagnostics) = transport::connect(profile, askpass, cancel).await?;
     let mut config = Config::new();
     config
@@ -127,9 +143,39 @@ pub async fn run(
         _ = cancel.cancelled() => return Err(CANCELLED.into()),
         connected = connect => connected?
     };
-    let _driver_guard = transport::AbortOnDrop(driver.abort_handle());
+    Ok(Session {
+        client,
+        _driver: transport::AbortOnDrop(driver.abort_handle()),
+    })
+}
+pub async fn run(
+    profile: &Profile,
+    password: Option<&str>,
+    askpass: Option<&Askpass>,
+    sql: &str,
+    limit: usize,
+    read_only: bool,
+    qualify_names: bool,
+    cancel: &CancellationToken,
+) -> Result<Rows> {
+    let session = connect(profile, password, askpass, cancel).await?;
+    let client = &session.client;
+    if qualify_names {
+        client
+            .batch_execute("SET search_path TO pg_catalog")
+            .await
+            .map_err(postgres_error)?;
+    }
+    let connector = || {
+        let mut tls = MakeRustlsConnect::new(tls_config());
+        <MakeRustlsConnect as MakeTlsConnect<transport::StreamBox>>::make_tls_connect(
+            &mut tls,
+            profile.host(),
+        )
+        .map_err(text)
+    };
     let collected = tokio::select! {
-        result = collect(&client, sql, limit, read_only) => result,
+        result = session.collect(sql, limit, read_only,None) => result,
         _ = cancel.cancelled() => {
             let _ = tokio::time::timeout(Duration::from_secs(3), async {
                 let (stream, _) = transport::open(profile, askpass).await?;
@@ -144,7 +190,6 @@ pub async fn run(
         }
     };
     let closed = client.is_closed();
-    drop(client);
     collected.map_err(|error| {
         if closed && error != CANCELLED {
             transport::failure(profile, error)

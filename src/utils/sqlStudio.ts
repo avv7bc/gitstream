@@ -33,6 +33,7 @@ export function sections(engine: SqlEngine, o: SqlObject): SqlSection[] {
     if (o.kind === "index" || o.kind === "trigger") return ["source"];
     if (o.kind === "view") return ["columns", "source", "access", "properties"];
     if (o.kind === "materialized") return ["columns", "source", "indexes", "properties"];
+    if (o.kind === "table") return ["columns", "source", "keys", "relations", "indexes", "triggers", "access", "properties"];
     if (isRelation(o)) return ["columns", "keys", "relations", "indexes", "triggers", "access", "properties"];
     return ["properties"];
   }

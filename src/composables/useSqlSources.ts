@@ -9,6 +9,9 @@ export type SqlOperation =
   | { kind: "objects"; offset: number; createIfMissing?: boolean }
   | { kind: "columns"; schema: string; table: string }
   | { kind: "details"; schema: string; table: string; objectKind: string; objectId?: number; section: Exclude<SqlSection, "columns"> | "arguments" }
+  | { kind: "search"; term: string; offset: number }
+  | { kind: "session"; tab: string; open: boolean; sql: string }
+  | { kind: "export"; sql: string; marker: string; path: string }
   | { kind: "query"; sql: string };
 
 export interface SqlRows {

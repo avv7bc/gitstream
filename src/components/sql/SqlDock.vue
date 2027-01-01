@@ -8,14 +8,14 @@ import MailIcon from "@/components/mail/MailIcon.vue";
 import { position, project } from "./sqlDockGeometry";
 import { useSqlDockDrag } from "./useSqlDockDrag";
 
-const props = defineProps<{ view: SqlWorkspaceState; source: string }>();
+const props = defineProps<{ view: SqlWorkspaceState; source: string; canClose?: (id: string) => boolean }>();
 const emit = defineEmits<{ create: [group?: string]; close: [id: string] }>();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.sql);
 const view = props.view;
 const areas = ["main", "side"] as const;
 const layout = computed(() => ({ main: project(view.dock.main), side: project(view.dock.side) }));
-const labels = computed(() => new Map(view.tabs.map(tab => [tab.id, tab.name])));
+const labels = computed(() => new Map(view.tabs.map(tab => [tab.id, tab.name + (tab.transaction ? " ●" : "")])));
 const label = (id: string) => isTool(id) ? t.value[id === "rows" ? "results" : id] : labels.value.get(id) ?? "";
 const menu = ref<{ x: number; y: number; tab?: string } | null>(null);
 const menuElement = useMenuPosition(menu);
@@ -70,6 +70,7 @@ function close(id: string) {
   menu.value = null;
   const source = locate(view.dock, id);
   if (!source) return;
+  if (props.canClose && !props.canClose(id)) return;
   emit("close", id);
   closePanel(view.dock, id);
   const remaining = allGroups(view.dock);

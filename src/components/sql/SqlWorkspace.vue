@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
-import { save } from "@tauri-apps/plugin-dialog";
+import { splitScript, transactionState } from "@/utils/sqlScript";
+import { firstPage, pageSql, type Page } from "@/utils/sqlPage";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import { useSqlLog } from "@/composables/useSqlLog";
 import { useI18n } from "@/composables/useI18n";
 import { cancelSql, disconnectSql, executeSql, sqlEngineNames, useSqlSources, type SqlObject, type SqlRows, type SqlSection } from "@/composables/useSqlSources";
@@ -11,6 +13,8 @@ import type { SqlNode } from "@/utils/sourceTree";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import { isRelation, label, objectKey, qualified, sections, toolsFor } from "@/utils/sqlStudio";
 import { tableData, type Row, type DataAction } from "@/utils/sqlData";
+import SqlTableEditor from "./SqlTableEditor.vue";
+import SqlGridEditor from "./SqlGridEditor.vue";
 import SqlDataEditor from "./SqlDataEditor.vue";
 import SqlCompare from "./SqlCompare.vue";
 import SqlRelations from "./SqlRelations.vue";
@@ -33,14 +37,21 @@ const dock = ref<InstanceType<typeof SqlDock>>();
 const queries = computed(() => new Map(view.tabs.map(tab => [tab.id, tab])));
 const available = computed(() => view.connected && !view.connectRequest);
 const selectedKey = computed(() => view.selected && objectKey(view.selected));
+const editTable = ref(false);
+function submitTable(sql:string,execute:boolean) {
+  editTable.value=false;
+  const tab = newTab(i18n.value.studio.editTable,sql);
+  if (execute) void run(sql,tab,"plan");
+}
 const designer = ref<{ object?: SqlObject; schema: string }>();
 const dataEditor = ref<{ action: DataAction; original?: Row }>();
 const engine = props.node.profile.engine;
-const previewSql = (o: SqlObject) => "SELECT * FROM " + qualified(engine, o) + " LIMIT 100;";
+const previewSql = (o: SqlObject,page?: Page) => pageSql(engine,o,page);
 const editableData = computed(() => {
   const tab = activeTab.value, object = tab.preview;
+  if (tab.transaction || tab.manual) return;
   if (!available.value || props.node.profile.readOnly || object?.kind !== "table" || !view.columns
-    || objectKey(object) !== selectedKey.value || tab.sql !== previewSql(object) || !tab.result || tab.pending) return;
+    || objectKey(object) !== selectedKey.value || tab.sql !== previewSql(object,tab.page) || !tab.result || tab.pending) return;
   const data = tableData(engine,object,view.columns);
   const fields = tab.result.columns;
   if (fields.length !== data.names.length || !fields.every((field,i) => field.name === data.names[i])) return;
@@ -86,6 +97,37 @@ watch(() => view.connected, online => { if (!online) designer.value = undefined;
 onMounted(() => {
   if (!view.connected && !view.connectRequest && !view.statusError) void connect();
 });
+
+const matches = ref<SqlObject[]>();
+const searchTerm = ref("");
+const searchMore = ref(false);
+const searching = ref<string>();
+async function search(term: string, jump = false, append = false) {
+  if (searching.value) void cancelSql(searching.value);
+  const request = crypto.randomUUID();
+  searching.value = request;
+  searchTerm.value = term.trim().replaceAll('"',"").replaceAll("`","");
+  showPanel(view.dock,"objects");
+  if (!append) matches.value = undefined;
+  if (!searchTerm.value) { searching.value = undefined; return; }
+  try {
+    const found = matches.value?.slice() ?? [];
+    const response = await executeSql(props.node.profile,{kind:"search",term:searchTerm.value,offset:found.length},request);
+    if (searching.value !== request) return;
+    for (const [schema,name,kind,id,detail] of response.rows) {
+      if (schema && name && kind) found.push({schema,name,kind,id:id ? Number(id) : undefined,detail:detail ?? ""});
+    }
+    matches.value = found;
+    searchMore.value = response.truncated;
+    if (!found.length) log.notify({kind:"info",title:i18n.value.studio.missing});
+    if (jump) {
+      const term = searchTerm.value.toLowerCase();
+      const exact = found.filter(o => [o.name,o.schema+"."+o.name].some(n => n.toLowerCase()===term));
+      if (exact.length===1) pickObject(exact[0]);
+    }
+  } catch(error) { if (searching.value === request) reportError(error); }
+  finally { if (searching.value === request) searching.value=undefined; }
+}
 
 async function connect(append = false) {
   if (view.connectRequest || disconnecting.value) return;
@@ -137,7 +179,7 @@ async function connect(append = false) {
 }
 
 async function disconnect() {
-  if (disconnecting.value) return;
+  if (disconnecting.value || view.tabs.some(tab => !canClose(tab.id))) return;
   disconnecting.value = true;
   resetSqlConnection(props.node.id);
   try {
@@ -230,6 +272,7 @@ function newTab(name?: string, sql?: string, group?: string) {
 function closeTab(id: string) {
   const tab = queries.value.get(id);
   if (tab?.pending) cancel(tab);
+  if (tab) void endSession(tab);
 }
 
 function preview(object: SqlObject) {
@@ -239,7 +282,10 @@ function preview(object: SqlObject) {
     return;
   }
   if (!view.columns && view.section !== "columns") void inspect(object, "columns");
-  const tab = newTab(object.name, previewSql(object));
+  const keys = view.columns && selectedKey.value === objectKey(object) ? tableData(engine,object,view.columns).keys : [];
+  const page = firstPage(keys);
+  const tab = newTab(object.name, previewSql(object,page));
+  tab.page = page;
   tab.preview = object;
   void run(tab.sql, tab);
 }
@@ -247,6 +293,24 @@ function preview(object: SqlObject) {
 function explain(query: string) {
   const tab = newTab(i18n.value.studio.explain, (engine === "sqlite" ? "EXPLAIN QUERY PLAN " : "EXPLAIN ") + query);
   void run(tab.sql, tab);
+}
+
+function startGrid() {
+  const tab = activeTab.value, data = editableData.value;
+  if (!data || !tab.result || tab.transaction) return;
+  tab.draft = {data, rows:tab.result.rows.map(original => ({original,values:original.slice(),remove:false}))};
+}
+
+async function applyGrid(sql: string,execute:boolean) {
+  const preview = activeTab.value;
+  const tab = newTab(i18n.value.studio.changes,sql);
+  if (!execute) return;
+  const success = await run(sql,tab,"batch");
+  if (success) preview.draft = undefined;
+  if (view.current !== tab.id || !locate(view.dock,preview.id)) return;
+  showPanel(view.dock,preview.id);
+  view.current = preview.id;
+  if (success && preview.preview && preview.sql === previewSql(preview.preview,preview.page)) await run(preview.sql,preview);
 }
 
 async function submitData(sql: string, execute: boolean) {
@@ -264,7 +328,7 @@ async function submitData(sql: string, execute: boolean) {
     log.notify({ kind: "success", title: i18n.value.sql.complete, text: tab.name });
   }
   if (view.current === tab.id && previewTab.preview && locate(view.dock, previewTab.id) &&
-    previewTab.sql === previewSql(previewTab.preview) && !previewTab.pending) {
+    previewTab.sql === previewSql(previewTab.preview,previewTab.page) && !previewTab.pending) {
     view.current = previewTab.id;
     showPanel(view.dock, previewTab.id);
     if (tab.sql === sql) {
@@ -276,41 +340,154 @@ async function submitData(sql: string, execute: boolean) {
   }
 }
 
-async function run(sql: string, tab = activeTab.value) {
-  if (tab.preview && sql !== previewSql(tab.preview)) tab.preview = undefined;
-  if (!available.value || !sql.trim() || tab.pending) return;
+const sessions = engine !== "clickhouse" && !props.node.profile.readOnly;
+
+function canClose(id: string) {
+  const tab = queries.value.get(id);
+  if (tab?.draft) {
+    log.notify({kind:"warning",title:i18n.value.studio.pending});
+    return false;
+  }
+  if (!tab?.transaction && !tab?.pending) return true;
+  log.notify({ kind: "warning", title: tab.transaction ? i18n.value.studio.transactionOpen : i18n.value.sql.running });
+  return false;
+}
+
+async function endSession(tab: SqlTab) {
+  const session = tab.session;
+  tab.session = undefined;
+  tab.transaction = false;
+  if (session) await invoke("sql_close_session",{ id: props.node.profile.id, tab: session }).catch(reportError);
+}
+
+async function file(write: boolean, tab: SqlTab) {
+  const filters = [{ name: "SQL", extensions: ["sql"] }];
+  try {
+    const path = write ? await save({ defaultPath: tab.name.replace(/\.sql$/i,"")+".sql", filters }) : await open({ filters });
+    if (!path) return;
+    const sql = await invoke<string>("sql_script_file",{ path, contents: write ? tab.sql : undefined });
+    if (write) log.notify({ kind:"success",title:i18n.value.sql.querySaved });
+    else newTab(path.split(/[\\/]/).pop(),sql.replace(/^\uFEFF/,""));
+  } catch (error) { reportError(error); }
+}
+
+async function run(sql: string, tab = activeTab.value, mode: "single" | "editor" | "script" | "plan" | "batch" = "single") {
+  if (tab.draft) { log.notify({kind:"warning",title:i18n.value.studio.pending}); return false; }
+  if (!available.value || !sql.trim() || tab.pending) return false;
+  let steps;
+  try { steps = splitScript(sql,engine); }
+  catch (error) { reportError(error); return false; }
+  if (!steps.length) return false;
+  if (steps.length > 1 && (mode === "single" || mode === "editor")) {
+    log.notify({ kind:"warning", title:i18n.value.studio.multiple });
+    return false;
+  }
+  if (tab.preview && sql !== previewSql(tab.preview,tab.page)) tab.preview = tab.page = undefined;
   const request = crypto.randomUUID();
+  const grouped = mode === "plan" || mode === "batch";
+  const persistent = sessions && (mode !== "single" || !!tab.session);
+  const started = performance.now();
   tab.pending = request;
   view.current = tab.id;
   const output = locate(view.dock, "rows");
   if (output?.active !== "log") showPanel(view.dock, "rows");
-  const started = performance.now();
+  tab.results = [];
+  tab.result = null;
+  let refresh = false, success = true, bytes = 0;
+  async function send(query: string) {
+    if (tab.pending !== request) throw new Error(i18n.value.sql.cancelled);
+    const result = await executeSql(props.node.profile, tab.session
+      ? { kind:"session", tab:tab.session, open:false, sql:query }
+      : { kind:"query", sql:query }, request);
+    if (tab.pending !== request) throw new Error(i18n.value.sql.cancelled);
+    return markRaw(result);
+  }
   try {
-    const result = await executeSql(props.node.profile, { kind: "query", sql }, request);
-    if (tab.pending === request) {
-      tab.result = markRaw(result);
-      const elapsed = performance.now() - started;
-      if (/^\s*(?:create|alter|drop|rename|comment|truncate|refresh|reindex|grant|revoke)\b/i.test(sql)) {
-        log.notify({ kind: "success", title: i18n.value.sql.complete, text: tab.name });
-        void connect();
-      } else log.queryResult(result, elapsed);
+    if (persistent && !tab.session) {
+      tab.session = crypto.randomUUID();
+      try {
+        await executeSql(props.node.profile,{kind:"session",tab:tab.session,open:true,sql:"SELECT 1"},request);
+      } catch (error) { await endSession(tab); throw error; }
     }
+    if (grouped && persistent) { await send("BEGIN"); tab.transaction = true; }
+    for (const step of steps) {
+      try {
+        if (persistent && tab.manual && !tab.transaction && !/^(BEGIN|START TRANSACTION|COMMIT|ROLLBACK|END|ABORT)\b/.test(step.command)) {
+          await send("BEGIN");
+          tab.transaction = true;
+        }
+        const result = await send(step.sql);
+        if (mode === "batch" && result.affected !== 1) throw new Error(i18n.value.studio.changed);
+        if (persistent) tab.transaction = transactionState(!!tab.transaction,step.command);
+        if (/^(CREATE|ALTER|DROP|RENAME|COMMENT|TRUNCATE|REFRESH|REINDEX|GRANT|REVOKE|COMMIT|END)\b/.test(step.command)) refresh = true;
+        tab.result = result;
+        tab.executed = step.sql;
+        tab.results.push({sql:step.sql,result});
+        bytes += result.rows.reduce((n,row) => n + row.reduce((sum,c) => sum + (c?.length ?? 0)+8,0),0);
+        if (bytes > 32000000 || tab.results.length > 100) {
+          tab.results.splice(0,tab.results.length-1);
+          bytes = 0;
+          log.notify({kind:"warning",title:i18n.value.sql.limited});
+        }
+      } catch (error) {
+        if (tab.pending !== request) return false;
+        success = false;
+        tab.results.push({sql:step.sql,result:null});
+        if (mode !== "script" || !tab.keepGoing || String(error).startsWith("SSH: ")) throw error;
+        reportError(error);
+      }
+    }
+    if (grouped && persistent) { await send("COMMIT"); tab.transaction = false; }
+    if (success && tab.result) {
+      if (refresh || grouped) log.notify({ kind:"success",title:i18n.value.sql.complete,text:tab.name });
+      else log.queryResult(tab.result,performance.now()-started);
+    }
+    return success;
   } catch (error) {
     if (tab.pending === request) {
-      if (!failed(error, true)) reportError(error);
-      tab.result = null;
+      if (grouped && tab.transaction) await send("ROLLBACK").catch(reportError);
+      if (!failed(error,true)) reportError(error);
+      if (mode !== "script") tab.result = null;
     }
+    return false;
   } finally {
+    if (grouped) await endSession(tab);
     if (tab.pending === request) {
-      view.history.unshift({ name: sql.trim().split("\n")[0].slice(0, 100), sql });
+      view.history.unshift({ name: sql.trim().split("\n")[0].slice(0,100),sql });
       view.history.splice(50);
       tab.pending = null;
+      if (refresh && !tab.transaction) void connect();
     }
   }
 }
 
+function changePage(page: Page) {
+  const tab = activeTab.value;
+  if (!tab.preview || tab.pending || !available.value) return;
+  tab.page = page;
+  tab.sql = previewSql(tab.preview,page);
+  void run(tab.sql,tab);
+}
+
+async function exportAll(marker: string) {
+  const tab = activeTab.value;
+  const sql = tab.preview && tab.sql === previewSql(tab.preview,tab.page) ? pageSql(engine,tab.preview,tab.page,true) : tab.executed;
+  if (!sql || tab.pending) return;
+  const request = crypto.randomUUID();
+  try {
+    const path = await save({ defaultPath:"query.csv", filters:[{name:"CSV",extensions:["csv"]}] });
+    if (!path || tab.pending) return;
+    tab.pending = request;
+    const report = await executeSql(props.node.profile,{kind:"export",sql,path,marker},request);
+    log.notify({kind:"success",title:i18n.value.sql.exported,text:i18n.value.sql.rows.replace("{n}",String(report.affected))});
+  } catch (error) { if (tab.pending === request) reportError(error); }
+  finally { if (tab.pending === request) tab.pending = null; }
+}
+
 function cancel(tab: SqlTab) {
   if (!tab.pending) return;
+  if (tab.transaction) log.notify({kind:"warning",title:i18n.value.studio.interrupted});
+  void endSession(tab);
   void cancelSql(tab.pending)
     .then(() => log.notify({ title: i18n.value.sql.cancelled }))
     .catch(reportError);
@@ -393,13 +570,15 @@ async function createQuery(item?: SavedSql, group?: string) {
       </div>
     </div>
 
+    <SqlTableEditor v-if="editTable && view.selected && view.columns" :engine="engine" :object="view.selected"
+      :columns="view.columns" :disabled="!available" @close="editTable=false" @submit="submitTable" />
     <SqlDataEditor v-if="dataEditor && editableData" :data="editableData" :action="dataEditor.action"
       :original="dataEditor.original" :disabled="!available" @close="dataEditor = undefined" @submit="submitData" />
     <SqlDesigner v-if="designer && view.connected" :profile="node.profile" :schema="designer.schema" :schemas="schemas"
       :object="designer.object" :columns="view.columns" :disabled="!available || !!view.columnRequest"
       @close="designer = undefined" @submit="submitDesign" />
 
-    <SqlDock ref="dock" :view="view" :source="node.id" @create="createQuery(undefined, $event)" @close="closeTab">
+    <SqlDock ref="dock" :can-close="canClose" :view="view" :source="node.id" @create="createQuery(undefined, $event)" @close="closeTab">
       <template #actions="{ id }">
         <template v-if="id === 'objects'">
           <button v-if="!node.profile.readOnly" class="toolbar-btn studio-create" :disabled="!available"
@@ -412,9 +591,10 @@ async function createQuery(item?: SavedSql, group?: string) {
         <span v-if="view.selected && id === 'structure'" class="sql-object-name">{{ view.selected.schema }}.{{ label(view.selected) }}</span>
       </template>
       <template #default="{ id }">
-        <SqlExplorer v-if="id === 'objects'" :profile="node.profile" :objects="view.objects" :selected="view.selected"
-          :available="available" :loading="!!view.connectRequest || retrying" :more="view.moreObjects"
-          @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject" @refresh="connect" />
+        <SqlExplorer v-if="id === 'objects'" :profile="node.profile" :objects="matches ?? view.objects" :selected="view.selected"
+          :term="searchTerm" @search="search"
+          :available="available" :loading="!!view.connectRequest || retrying" :more="matches ? searchMore : view.moreObjects"
+          @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject" @refresh="matches ? search(searchTerm,false,$event) : connect($event)" />
         <div v-else-if="id === 'saved' || id === 'history'" class="sql-library">
           <div v-for="(item, index) in view[id]" :key="index" class="sql-library-item">
             <button class="toolbar-btn" @click="createQuery(item)">{{ item.name }}</button>
@@ -430,6 +610,8 @@ async function createQuery(item?: SavedSql, group?: string) {
                 :disabled="!available" @click="inspect(view.selected,section)">{{ i18n.studio.section[section] }}</button>
               <button v-if="view.section === 'columns' && view.columns" class="toolbar-btn compare" :aria-pressed="comparing"
                 @click="comparing = !comparing">{{ i18n.studio.compare }}</button>
+              <button v-if="!node.profile.readOnly && view.selected.kind==='table' && view.columns && !view.columns.truncated"
+                class="toolbar-btn edit-table" :disabled="!available" @click="editTable=true">{{ i18n.studio.editTable }}</button>
               <button v-if="sourceSql" class="btn btn-secondary" @click="newTab(label(view.selected),sourceSql)">{{ i18n.studio.openSql }}</button>
               <button v-if="!node.profile.readOnly || isRelation(view.selected)" class="toolbar-btn" :disabled="!available"
                 @click="editObject(view.selected)"><MailIcon name="pen" :size="13" />{{ i18n.studio.actions }}</button>
@@ -447,13 +629,24 @@ async function createQuery(item?: SavedSql, group?: string) {
           </button>
         </div>
         <div v-else-if="id === 'rows'" class="sql-result-pane">
+          <div v-if="(activeTab.results?.length ?? 0)>1 && !activeTab.pending" class="sql-strip result-sets">
+            <button v-for="(set,i) in activeTab.results" :key="i" class="toolbar-btn" :disabled="!set.result"
+              :aria-pressed="set.result === activeTab.result" :title="set.sql.slice(0,200)"
+              @click="activeTab.result=set.result; activeTab.executed=set.sql">{{ i+1 }} · {{ set.sql.slice(0,24) }}</button>
+          </div>
           <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
-          <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" :data="editableData" @export="exportCsv"
+          <SqlGridEditor v-else-if="activeTab.draft" :draft="activeTab.draft" :disabled="!available"
+            @reset="activeTab.draft=undefined" @apply="applyGrid" />
+          <SqlResultTable v-else-if="activeTab.result" @grid="startGrid" :result="activeTab.result" :data="editableData" @export="exportCsv" :key="activeTab.id"
+            :server="activeTab.preview && activeTab.sql === previewSql(activeTab.preview,activeTab.page) ? activeTab.page : undefined"
+            :stream="!activeTab.transaction && /^\s*(select|with|values)\b/i.test(activeTab.executed ?? '')"
+            @all="exportAll" @page="changePage"
             @change="(action, original) => dataEditor = { action, original }" />
           <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
         </div>
         <SqlQueryPane v-else-if="!isTool(id)" :tab="queries.get(id)!" :available="available" :schema="completion"
-          :engine="node.profile.engine" @run="run" @cancel="cancel" @save="storeQuery" @explain="explain">
+          :engine="node.profile.engine" :sessions="sessions" @run="(s,t) => run(s,t,'editor')"
+          @script="(s,t) => run(s,t,'script')" @file="file" @jump="search($event,true)" @cancel="cancel" @save="storeQuery" @explain="explain">
           <select class="sql-field" :disabled="!available" :aria-label="i18n.studio.tools" @change="showTool">
             <option value="">{{ i18n.studio.tools }}</option>
             <option v-for="tool in tools" :key="tool.name" :value="tool.name">{{ i18n.studio[tool.name] }}</option>
@@ -480,6 +673,7 @@ async function createQuery(item?: SavedSql, group?: string) {
 }
 .sql-workspace { background: var(--bg-primary); container-type: inline-size; }
 .sql-result-pane { flex: 1; overflow: auto; }
+.result-sets { max-height: 70px; overflow:auto; flex-shrink:0; }
 .sql-title { gap: 6px; }
 .sql-title .mi { color: var(--accent); }
 .sql-title .panel-title { flex-shrink: 0; white-space: nowrap; }

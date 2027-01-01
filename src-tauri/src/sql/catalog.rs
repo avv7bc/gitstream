@@ -146,6 +146,7 @@ pub fn details(
                     FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
                     unnest(coalesce(p.proallargtypes,p.proargtypes::oid[])) WITH ORDINALITY AS a(typ,n)
                     WHERE p.oid={id} ORDER BY a.n"),
+                Source if kind == "table" => include_str!("table_ddl.sql").replace("__OID__", &id.to_string()),
                 Source => {
                     let body = match kind {
                         "function" | "procedure" => format!("pg_get_functiondef({id})"),
@@ -199,4 +200,41 @@ pub fn details(
         }
     };
     Ok(sql)
+}
+
+pub fn search(engine: Engine, term: &str, offset: usize) -> Result<String> {
+    let term = term.trim();
+    if term.is_empty() || term.len() > 1024 || term.contains('\0') {
+        return Err("Invalid search text".into());
+    }
+    let catalog = objects(engine);
+    let condition = match engine {
+        Engine::Postgres => format!(r#"strpos(lower(concat_ws(' ',o.schema,o.name,o.detail,
+            CASE WHEN o.kind IN ('function','procedure') THEN
+                concat_ws(' ',obj_description(o.id::oid,'pg_proc'),pg_get_functiondef(o.id::oid))
+            WHEN o.kind='schema' THEN obj_description(o.id::oid,'pg_namespace')
+            WHEN o.kind='trigger' THEN concat_ws(' ',pg_get_triggerdef(o.id::oid),obj_description(o.id::oid,'pg_trigger'))
+            WHEN o.kind='type' THEN obj_description(o.id::oid,'pg_type')
+            ELSE concat_ws(' ',obj_description(o.id::oid,'pg_class'),
+                CASE WHEN o.kind IN ('view','materialized') THEN pg_get_viewdef(o.id::oid)
+                     WHEN o.kind='index' THEN pg_get_indexdef(o.id::oid) END,
+                (SELECT string_agg(concat_ws(' ',a.attname,col_description(a.attrelid,a.attnum)), ' ')
+                 FROM pg_catalog.pg_attribute a WHERE a.attrelid=o.id::oid AND a.attnum>0 AND NOT a.attisdropped))
+            END)),lower({}))>0"#,pg(term)),
+        Engine::Sqlite => format!("EXISTS (SELECT 1 FROM sqlite_schema s WHERE s.name=o.name AND instr(lower(s.name||' '||coalesce(s.sql,'')),lower({}))>0)",quoted(term)),
+        Engine::Clickhouse => {
+            let term = clickhouse::escape_string(term);
+            format!("positionCaseInsensitiveUTF8(concat(o.schema,'.',o.name),'{term}')>0
+                OR (o.schema,o.name) IN (SELECT database,name FROM system.tables
+                    WHERE positionCaseInsensitiveUTF8(concat(create_table_query,' ',comment),'{term}')>0
+                    UNION ALL SELECT database,table FROM system.columns
+                    WHERE positionCaseInsensitiveUTF8(concat(name,' ',comment),'{term}')>0)
+                OR (o.kind='function' AND o.name IN (SELECT name FROM system.functions
+                    WHERE origin='SQLUserDefined' AND positionCaseInsensitiveUTF8(create_query,'{term}')>0))")
+        }
+    };
+    Ok(format!(
+        "SELECT * FROM ({catalog}) o WHERE {condition} ORDER BY 1,3,2,4 LIMIT {} OFFSET {offset}",
+        super::MAX_ROWS + 1
+    ))
 }

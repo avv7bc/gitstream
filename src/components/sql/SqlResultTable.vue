@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
+import type { Page } from "@/utils/sqlPage";
 import { useI18n } from "@/composables/useI18n";
 import { nullMarkers, visibleSqlRows } from "@/utils/sqlRows";
 import { editableRow, type TableData, type Row, type DataAction } from "@/utils/sqlData";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import type { SqlRows } from "@/composables/useSqlSources";
 
-const props = defineProps<{ result: SqlRows; structure?: boolean; data?: TableData }>();
-const emit = defineEmits<{ export: [rows: SqlRows["rows"], marker: string]; change: [action: DataAction, row?: Row] }>();
+const props = defineProps<{ result: SqlRows; structure?: boolean; server?:Page; stream?:boolean; data?: TableData }>();
+const emit = defineEmits<{ grid: []; all:[marker:string]; page:[page:Page]; export: [rows: SqlRows["rows"], marker: string]; change: [action: DataAction, row?: Row] }>();
 const { i18n } = useI18n();
 const marker = ref<string>(nullMarkers[0]);
 const viewer = ref<HTMLDialogElement>();
@@ -24,7 +25,24 @@ const visible = computed(() => visibleSqlRows(props.result.rows, filter.value, s
 const pageCount = computed(() => Math.max(1, Math.ceil(visible.value.length / pageSize)));
 const pageRows = computed(() => visible.value.slice(page.value * pageSize, (page.value + 1) * pageSize));
 
-function sortBy(index: number) {
+const filters = ref<Record<string,string>>(Object.fromEntries(props.server?.filters.map(f=>[f.name,f.value]) ?? []));
+const expanded = ref(!!props.server?.filters.length);
+function applyFilters() {
+  if (!props.server) return;
+  emit("page",{...props.server,index:0,filters:Object.entries(filters.value).filter(([,v])=>v).map(([name,value])=>({name,value}))});
+}
+function sortBy(index: number,append: boolean) {
+  if (props.server) {
+    const name = props.result.columns[index].name;
+    const prev = props.server.sort.find(s=>s.name===name);
+    const order = append ? props.server.sort.slice() : [];
+    if (!prev) order.push({name,desc:false});
+    else if (!append) { if (!prev.desc) order.push({name,desc:true}); }
+    else if (prev.desc) order.splice(order.indexOf(prev),1);
+    else order[order.indexOf(prev)] = {name,desc:true};
+    emit("page",{...props.server,index:0,sort:order});
+    return;
+  }
   sort.value = { index, descending: sort.value?.index === index && !sort.value.descending };
   page.value = 0;
 }
@@ -37,32 +55,40 @@ watch(filter, () => { page.value = 0; });
   <div class="sql-grid">
     <div v-if="result.columns.length" class="sql-grid-actions">
       <template v-if="data">
+        <button v-if="data.engine !== 'clickhouse'" class="btn btn-secondary grid-edit" @click="emit('grid')">{{ i18n.studio.inline }}</button>
         <button class="btn btn-secondary row-insert" @click="emit('change','insert')">{{ i18n.studio.insert }}</button>
         <button class="btn btn-secondary row-import" @click="emit('change','import')">{{ i18n.studio.import }}</button>
       </template>
-      <input v-model="filter" class="sql-field" :placeholder="i18n.sql.filter" :aria-label="i18n.sql.filter" />
+      <button v-if="server" class="btn btn-secondary server-filters" :aria-pressed="expanded" @click="expanded=!expanded">{{ i18n.studio.filters }} · {{ server.filters.length }}</button>
+      <input v-else v-model="filter" class="sql-field" :placeholder="i18n.sql.filter" :aria-label="i18n.sql.filter" />
       <label v-if="!structure">NULL
         <select v-model="marker" class="sql-field"><option v-for="m in nullMarkers" :key="m" :value="m">{{ m || '∅' }}</option></select>
       </label>
       <button v-if="!structure" class="btn btn-secondary" @click="emit('export', visible, marker)">{{ i18n.sql.csv }}</button>
+      <button v-if="stream" class="btn btn-secondary stream" :title="i18n.studio.replay" @click="emit('all',marker)">{{ i18n.studio.fullCsv }}</button>
     </div>
     <div v-if="result.columns.length" class="sql-grid-scroll" tabindex="0" :aria-label="i18n.sql.results">
       <table>
         <thead>
           <tr>
-            <th scope="col">#</th>
+            <th scope="col">#<button v-if="expanded && server" class="apply-filters" @click="applyFilters">↵</button></th>
             <th v-if="data?.keys.length" scope="col">{{ i18n.studio.actions }}</th>
             <th v-for="(column, index) in result.columns" :key="index" scope="col"
               :aria-sort="sort?.index === index ? (sort.descending ? 'descending' : 'ascending') : undefined">
-              <button :title="column.dataType ?? undefined" @click="sortBy(index)">
-                {{ column.name }} <span v-if="sort?.index === index" aria-hidden="true">{{ sort.descending ? "↓" : "↑" }}</span>
+              <button :title="server ? 'Shift + click · ORDER BY' : column.dataType ?? undefined" @click="sortBy(index,$event.shiftKey)">
+                {{ column.name }}
+                <template v-for="(key,n) in server?.sort" :key="key.name"><span v-if="key.name === column.name">{{ n+1 }}{{ key.desc ? "↓" : "↑" }}</span></template>
+                <span v-if="sort?.index === index" aria-hidden="true">{{ sort.descending ? "↓" : "↑" }}</span>
               </button>
+              <div v-if="server && expanded">
+                <input v-model="filters[column.name]" class="sql-field filter-value" :aria-label="column.name" @keydown.enter="applyFilters" />
+              </div>
             </th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="(row, index) in pageRows" :key="index">
-            <th scope="row">{{ page * pageSize + index + 1 }}</th>
+            <th scope="row">{{ (server ? server.index * server.size : page * pageSize) + index + 1 }}</th>
             <td v-if="data?.keys.length" class="row-edit">
               <template v-if="editableRow(data,row)">
                 <button :title="i18n.studio.update" :aria-label="i18n.studio.update" @click="emit('change','update',row)"><MailIcon name="pen" :size="13" /></button>
@@ -81,7 +107,15 @@ watch(filter, () => { page.value = 0; });
     <footer class="sql-grid-footer">
       <span v-if="result.columns.length">{{ i18n.sql.rows.replace("{n}", String(visible.length)) }}{{ result.truncated ? "+" : "" }}</span>
       <span v-else-if="result.affected !== null">{{ i18n.sql.affected.replace("{n}", String(result.affected)) }}</span>
-      <div v-if="pageCount > 1" class="sql-page">
+      <div v-if="server" class="sql-page">
+        <select class="sql-field" :value="server.size" aria-label="LIMIT" @change="emit('page',{...server,index:0,size:Number(($event.target as HTMLSelectElement).value)})">
+          <option v-for="size in [25,50,100]" :key="size" :value="size">{{ size }}</option>
+        </select>
+        <button class="btn btn-secondary" :disabled="!server.index" :aria-label="i18n.sql.previous" @click="emit('page',{...server,index:server.index-1})">‹</button>
+        {{ server.index+1 }}
+        <button class="btn btn-secondary server-next" :disabled="result.rows.length < server.size" :aria-label="i18n.sql.next" @click="emit('page',{...server,index:server.index+1})">›</button>
+      </div>
+      <div v-else-if="pageCount > 1" class="sql-page">
         <button class="btn btn-secondary" :disabled="page === 0" :aria-label="i18n.sql.previous" @click="page--">‹</button>
         {{ page + 1 }} / {{ pageCount }}
         <button class="btn btn-secondary" :disabled="page + 1 === pageCount" :aria-label="i18n.sql.next" @click="page++">›</button>
@@ -91,6 +125,7 @@ watch(filter, () => { page.value = 0; });
 </template>
 
 <style scoped>
+.filter-value { width:10em; margin-top:4px; }
 .full-cell { max-width: 80vw; max-height: 75vh; color: inherit; background: var(--bg-primary, Canvas); }
 .full-cell pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
 .full-cell button { float: right; position: sticky; top: 0; }

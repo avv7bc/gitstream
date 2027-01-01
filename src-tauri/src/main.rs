@@ -164,6 +164,8 @@ fn main() {
             commands::do_delete_remote_branch,
             sql::commands::sql_probe_ssh,
             sql::commands::sql_execute,
+            sql::commands::sql_close_session,
+            sql::commands::sql_script_file,
             sql::commands::sql_cancel,
             sql::commands::sql_disconnect,
             sql::commands::sql_store_password,

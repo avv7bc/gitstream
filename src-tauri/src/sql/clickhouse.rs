@@ -94,6 +94,18 @@ pub(super) async fn run(
     limit: usize,
     read_only: bool,
 ) -> Result<Rows> {
+    request(profile, password, askpass, sql, limit, read_only, None).await
+}
+
+pub(super) async fn request(
+    profile: &Profile,
+    password: Option<&str>,
+    askpass: Option<&Askpass>,
+    sql: &str,
+    limit: usize,
+    read_only: bool,
+    mut csv: Option<&mut super::export::Csv>,
+) -> Result<Rows> {
     let pool = profile.master.as_ref().map(|master| &master.clickhouse);
     let authority = transport::authority(profile.host(), profile.port());
     let mut url = url::Url::parse(&format!("http://{authority}/")).map_err(text)?;
@@ -101,15 +113,25 @@ pub(super) async fn run(
         let mut parameters = url.query_pairs_mut();
         parameters
             .append_pair("database", profile.database())
-            .append_pair("default_format", "JSONCompact")
+            .append_pair(
+                "default_format",
+                if csv.is_some() {
+                    "JSONCompactEachRowWithNames"
+                } else {
+                    "JSONCompact"
+                },
+            )
             .append_pair("max_execution_time", "45")
-            .append_pair("cancel_http_readonly_queries_on_client_close", "1")
-            // ClickHouse checks result limits between blocks. A default block
-            // can exceed our entire response budget before the limit applies.
-            .append_pair("max_block_size", &limit.saturating_add(1).to_string())
-            .append_pair("max_result_rows", &limit.saturating_add(1).to_string())
-            .append_pair("result_overflow_mode", "break")
-            .append_pair("wait_end_of_query", "1");
+            .append_pair("cancel_http_readonly_queries_on_client_close", "1");
+        if csv.is_none() {
+            parameters
+                // ClickHouse checks result limits between blocks. A default block
+                // can exceed our entire response budget before the limit applies.
+                .append_pair("max_block_size", &limit.saturating_add(1).to_string())
+                .append_pair("max_result_rows", &limit.saturating_add(1).to_string())
+                .append_pair("result_overflow_mode", "break")
+                .append_pair("wait_end_of_query", "1");
+        }
         if read_only {
             parameters.append_pair("readonly", "1");
         }
@@ -167,6 +189,17 @@ pub(super) async fn run(
             .map_err(|error| transport::failure(profile, error))?
             .into_data()
         {
+            if let Some(writer) = csv.as_mut().filter(|_| status.is_success()) {
+                for part in chunk.split_inclusive(|c| *c == b'\n') {
+                    buffer.extend_from_slice(part);
+                    if part.ends_with(b"\n") {
+                        let row: Vec<Value> = serde_json::from_slice(&buffer).map_err(text)?;
+                        writer.row(row.into_iter().map(cell).collect())?;
+                        buffer.clear();
+                    }
+                }
+                continue;
+            }
             if buffer.len() + chunk.len() > MAX_RESPONSE_BYTES {
                 return Err("ClickHouse response exceeded the size limit".into());
             }
@@ -177,6 +210,9 @@ pub(super) async fn run(
         return Err(short_cell(
             String::from_utf8_lossy(&buffer).trim().to_owned(),
         ));
+    }
+    if csv.is_some() && !buffer.is_empty() {
+        return Err("Incomplete ClickHouse export".into());
     }
     // Only a fully consumed response can go back into the single idle slot.
     if let Some(pool) = pool {

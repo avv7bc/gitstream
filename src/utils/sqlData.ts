@@ -92,3 +92,25 @@ export function csvInsert(data: TableData, input: string, marker?: string) {
   const sql = `INSERT INTO ${qualified(data.engine, data.object)} (${fields}) VALUES\n${values.join(",\n")};`;
   return new TextEncoder().encode(sql).length > 1024 * 1024 ? "" : sql;
 }
+
+export interface GridRow {
+  original?: Row;
+  values: (string | null | undefined)[];
+  remove: boolean;
+}
+
+export interface GridDraft {
+  data: TableData;
+  rows: GridRow[];
+}
+
+export function gridChanges(draft: GridDraft) {
+  const commands: string[] = [];
+  for (const {original,values,remove} of draft.rows) {
+    if (!remove && original && values.every((v,i) => v === original[i])) continue;
+    const sql = changeRows(draft.data,remove ? "delete" : original ? "update" : "insert",values,original);
+    if (!sql) return "";
+    commands.push(sql);
+  }
+  return commands.join("\n");
+}

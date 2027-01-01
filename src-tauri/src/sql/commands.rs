@@ -9,6 +9,7 @@ const SERVICE: &str = "GitStream SQL";
 
 #[derive(Default)]
 pub struct SqlState {
+    sessions: super::session::Sessions,
     running: Mutex<HashMap<String, CancellationToken>>,
     ssh: Mutex<HashMap<String, Arc<SshMaster>>>,
 }
@@ -191,7 +192,19 @@ pub async fn sql_execute(
     };
     let askpass = askpass(&app).filter(|_| !background.unwrap_or(false));
     let runtime = tokio::runtime::Handle::current();
+    let sessions = state.sessions.clone();
     tokio::task::spawn_blocking(move || {
+        if let Operation::Session {tab, open, sql} = operation {
+            return runtime.block_on(sessions.run(&profile,password.as_deref(),askpass.as_ref(),tab,open,sql,cancel));
+        }
+        if let Operation::Export {sql,path,marker} = operation {
+            return runtime.block_on(async {
+                tokio::select! {
+                    _ = cancel.cancelled() => Err(super::CANCELLED.into()),
+                    result = super::export::run(&profile,password.as_deref(),askpass.as_ref(),sql,path,marker,&cancel) => result
+                }
+            });
+        }
         // The driver futures may borrow request data for the lifetime of a query.
         runtime.block_on(execute(
             &profile,
@@ -214,9 +227,47 @@ pub fn sql_cancel(state: State<'_, SqlState>, request_id: String) {
 
 #[tauri::command]
 pub async fn sql_disconnect(state: State<'_, SqlState>, id: String) -> Result<()> {
+    state.sessions.close(&id, None);
     let master = state.ssh.lock().unwrap().remove(&id);
     let _ = tokio::task::spawn_blocking(move || drop(master)).await;
     Ok(())
+}
+
+#[tauri::command]
+pub fn sql_close_session(state: State<'_, SqlState>, id: String, tab: String) {
+    state.sessions.close(&id, Some(&tab));
+}
+
+#[tauri::command]
+pub async fn sql_script_file(path: PathBuf, contents: Option<String>) -> Result<String> {
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        if !path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("sql"))
+        {
+            return Err("Expected .sql file".into());
+        }
+        let mut script = String::new();
+        if let Some(contents) = contents {
+            if contents.len() > 8 * 1024 * 1024 {
+                return Err("Script exceeds 8 MiB".into());
+            }
+            std::fs::write(path, contents).map_err(text)?;
+        } else {
+            std::fs::File::open(path)
+                .map_err(text)?
+                .take(8 * 1024 * 1024 + 1)
+                .read_to_string(&mut script)
+                .map_err(text)?;
+            if script.len() > 8 * 1024 * 1024 {
+                return Err("Script exceeds 8 MiB".into());
+            }
+        }
+        Ok(script)
+    })
+    .await
+    .map_err(text)?
 }
 
 #[tauri::command]

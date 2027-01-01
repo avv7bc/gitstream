@@ -111,8 +111,18 @@ fn local(
     mode: OpenMode,
     cancel: CancellationToken,
 ) -> Result<Rows> {
-    let operation = || -> rusqlite::Result<Rows> {
-        let connection = connect_file(path, mode)?;
+    let connection = connect_file(path, mode).map_err(text)?;
+    collect(&connection, sql, limit, &cancel, None)
+}
+
+fn collect(
+    connection: &Connection,
+    sql: &str,
+    limit: usize,
+    cancel: &CancellationToken,
+    mut csv: Option<&mut super::export::Csv>,
+) -> Result<Rows> {
+    let mut operation = || -> rusqlite::Result<Rows> {
         let token = cancel.clone();
         connection.progress_handler(1_000, Some(move || token.is_cancelled()));
         connection.authorizer(Some(
@@ -142,9 +152,14 @@ fn local(
             ..Rows::default()
         };
         let can_stop = statement.readonly();
+        let write_error =
+            |e: String| rusqlite::Error::ToSqlConversionFailure(std::io::Error::other(e).into());
+        if let Some(writer) = &mut csv {
+            writer.header(&result.columns).map_err(write_error)?;
+        }
         let mut cursor = statement.query([])?;
         while let Some(row) = cursor.next()? {
-            if !result.accepts_row(limit) {
+            if csv.is_none() && !result.accepts_row(limit) {
                 if can_stop {
                     break;
                 }
@@ -153,7 +168,11 @@ fn local(
             let values = (0..count)
                 .map(|index| row.get_ref(index).map(cell))
                 .collect::<rusqlite::Result<_>>()?;
-            result.push(values);
+            if let Some(writer) = &mut csv {
+                writer.row(values).map_err(write_error)?;
+            } else {
+                result.push(values);
+            }
         }
         Ok(result)
     };
@@ -210,4 +229,91 @@ async fn remote(mut command: tokio::process::Command, payload: Vec<u8>) -> Resul
     written.map_err(transport::ssh_error)?;
     serde_json::from_slice(&output)
         .map_err(|error| format!("Invalid response from remote SQLite: {error}"))
+}
+
+pub(super) enum Session {
+    Local(Connection),
+    Remote {
+        child: tokio::process::Child,
+        output: tokio::io::BufReader<tokio::process::ChildStdout>,
+        path: String,
+        mode: OpenMode,
+    },
+}
+
+impl Session {
+    pub fn new(profile: &Profile, askpass: Option<&Askpass>, mode: OpenMode) -> Result<Self> {
+        let path = profile.path().to_owned();
+        if let Some(ssh) = &profile.ssh {
+            let helper = include_str!("sqlite_remote.py").replace('\'', "'\"'\"'");
+            let mut command =
+                transport::ssh_command(ssh, askpass, profile.control_path().as_deref());
+            let mut child = command
+                .arg("--")
+                .arg(&ssh.host)
+                .arg(format!("python3 -u -c '{helper}'"))
+                .spawn()
+                .map_err(text)?;
+            let output =
+                tokio::io::BufReader::new(child.stdout.take().ok_or("Missing SSH stdout")?);
+            Ok(Self::Remote {
+                child,
+                output,
+                path,
+                mode,
+            })
+        } else {
+            Ok(Self::Local(connect_file(&path, mode).map_err(text)?))
+        }
+    }
+
+    pub async fn query(
+        &mut self,
+        sql: &str,
+        cancel: &CancellationToken,
+        mut csv: Option<&mut super::export::Csv>,
+    ) -> Result<Rows> {
+        use tokio::io::{AsyncBufReadExt, AsyncReadExt};
+        match self {
+            Self::Local(connection) => collect(connection, sql, super::MAX_ROWS, cancel, csv),
+            Self::Remote {
+                child,
+                output,
+                path,
+                mode,
+            } => {
+                let payload = serde_json::json!({"persistent":true, "path":path,"mode":mode,
+                    "sql":sql,"limit":super::MAX_ROWS,"export":csv.is_some()});
+                let input = child.stdin.as_mut().ok_or("Missing SSH stdin")?;
+                input
+                    .write_all(payload.to_string().as_bytes())
+                    .await
+                    .map_err(transport::ssh_error)?;
+                input.write_all(b"\n").await.map_err(transport::ssh_error)?;
+                loop {
+                    let mut line = Vec::new();
+                    (&mut *output)
+                        .take((MAX_RESPONSE_BYTES + 1) as u64)
+                        .read_until(b'\n', &mut line)
+                        .await
+                        .map_err(transport::ssh_error)?;
+                    if !line.ends_with(b"\n") {
+                        return Err(transport::ssh_error("Incomplete SQLite response"));
+                    }
+                    let value: serde_json::Value = serde_json::from_slice(&line).map_err(text)?;
+                    if let Some(error) = value.get("error").and_then(|v| v.as_str()) {
+                        return Err(error.into());
+                    }
+                    if let Some(writer) = &mut csv {
+                        if value.is_null() {
+                            return Ok(Rows::default());
+                        }
+                        writer.row(serde_json::from_value(value).map_err(text)?)?;
+                    } else {
+                        return serde_json::from_value(value).map_err(text);
+                    }
+                }
+            }
+        }
+    }
 }

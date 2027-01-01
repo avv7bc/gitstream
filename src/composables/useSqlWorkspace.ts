@@ -11,6 +11,14 @@ export interface SqlTab {
   sql: string;
   result: SqlRows | null;
   preview?: SqlObject;
+  draft?: import("@/utils/sqlData").GridDraft;
+  page?: import("@/utils/sqlPage").Page;
+  session?: string;
+  manual?: boolean;
+  transaction?: boolean;
+  keepGoing?: boolean;
+  executed?: string;
+  results?: { sql: string; result: SqlRows | null }[];
   pending: string | null;
 }
 
@@ -88,7 +96,8 @@ export function resetSqlConnection(id: string) {
   for (const tab of state.tabs) {
     tab.pending = null;
     tab.result = null;
-    tab.preview = undefined;
+    tab.preview = tab.page = tab.session = tab.results = tab.executed = undefined;
+    tab.transaction = tab.manual = false;
   }
 }
 

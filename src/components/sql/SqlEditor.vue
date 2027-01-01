@@ -66,7 +66,14 @@ watch(model, text => {
 watch(() => [props.engine, props.schema], () => editor?.dispatch({ effects: language.reconfigure(syntax()) }));
 onUnmounted(() => editor?.destroy());
 
-defineExpose({ run, selectedQuery, focus: () => editor?.focus() });
+function objectName() {
+  const state = editor?.state;
+  if (!state) return "";
+  const word = state.wordAt(state.selection.main.head);
+  return selectedQuery().trim() || (word ? state.sliceDoc(word.from,word.to) : "");
+}
+
+defineExpose({ run, selectedQuery, objectName, focus: () => editor?.focus() });
 </script>
 
 <template>

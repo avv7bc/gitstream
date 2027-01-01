@@ -462,3 +462,108 @@ async fn sqlite_studio_foreign_keys_include_inbound_and_implicit_composite_keys(
         assert_eq!(data.rows[1][6].as_deref(), Some("b"));
     }
 }
+
+#[tokio::test]
+#[ignore = "requires disposable SQL/SSH fixtures supplied through GITSTREAM_SQL_FIXTURE"]
+async fn live_scripts_search_and_streaming() {
+    let path = std::env::var("GITSTREAM_SQL_FIXTURE").unwrap();
+    let fixtures: Vec<Fixture> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    for fixture in fixtures {
+        let mut p = fixture.profile;
+        let password = fixture.password.as_deref();
+        let token = CancellationToken::new();
+        let result = execute(
+            &p,
+            password,
+            None,
+            Operation::Search {
+                term: "name".into(),
+                offset: 0,
+            },
+            token.clone(),
+        )
+        .await
+        .unwrap();
+        assert!(
+            result
+                .rows
+                .iter()
+                .any(|r| r[1].as_deref() == Some("sample")),
+            "{}",
+            p.id
+        );
+        let path = dir.path().join("test.csv");
+        let sql = match p.engine {
+            Engine::Postgres => "SELECT n, NULL AS blank, '' AS empty FROM generate_series(1,2010) n",
+            Engine::Clickhouse => "SELECT number, NULL AS blank, '' AS empty FROM numbers(2010)",
+            Engine::Sqlite => "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2010) SELECT i,NULL AS blank,'' AS empty FROM n",
+        };
+        let report = export::run(
+            &p,
+            password,
+            None,
+            sql.into(),
+            path.clone(),
+            "\\N".into(),
+            &token,
+        )
+        .await
+        .unwrap();
+        assert_eq!(report.affected, Some(2010));
+        let content = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(content.lines().count(), 2011);
+        assert!(content.ends_with(",\\N,\"\""));
+        assert!(export::run(
+            &p,
+            password,
+            None,
+            "SELECT * FROM missing_fixture_123".into(),
+            path.clone(),
+            "NULL".into(),
+            &token
+        )
+        .await
+        .is_err());
+        assert_eq!(std::fs::read_to_string(path).unwrap(), content);
+        if p.engine != Engine::Clickhouse {
+            p.read_only = false;
+            let sessions = session::Sessions::default();
+            let run = |open, sql: &str| {
+                sessions.run(
+                    &p,
+                    password,
+                    None,
+                    "tab".into(),
+                    open,
+                    sql.into(),
+                    token.clone(),
+                )
+            };
+            run(true, "CREATE TEMP TABLE draft (id int)").await.unwrap();
+            for statement in [
+                "BEGIN",
+                "INSERT INTO draft VALUES(1)",
+                "SAVEPOINT first",
+                "INSERT INTO draft VALUES(2)",
+                "ROLLBACK TO first",
+                "COMMIT",
+                "BEGIN",
+                "DELETE FROM draft",
+                "ROLLBACK",
+            ] {
+                run(false, statement).await.unwrap();
+            }
+            assert_eq!(
+                run(false, "SELECT id FROM draft").await.unwrap().rows,
+                vec![vec![Some("1".into())]]
+            );
+            sessions.close(&p.id, Some("tab"));
+            assert!(run(false, "SELECT 1").await.is_err());
+        }
+        println!(
+            "{} search, streaming and supported session operations OK",
+            p.id
+        );
+    }
+}

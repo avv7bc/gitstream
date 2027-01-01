@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import type { SqlObject } from "@/composables/useSqlSources";
 import type { SqlProfile } from "@/utils/sourceTree";
@@ -8,16 +8,17 @@ import MailIcon from "@/components/mail/MailIcon.vue";
 
 const props = defineProps<{
   profile: SqlProfile; objects: SqlObject[]; selected: SqlObject | null; available: boolean;
-  loading: boolean; more: boolean;
+  term: string; loading: boolean; more: boolean;
 }>();
 const emit = defineEmits<{
-  pick: [object: SqlObject]; preview: [object: SqlObject]; refresh: [more: boolean];
+  search: [term:string]; pick: [object: SqlObject]; preview: [object: SqlObject]; refresh: [more: boolean];
   create: [schema?: string]; edit: [object: SqlObject];
 }>();
 const { i18n } = useI18n();
-const filter = ref("");
+const filter = ref(props.term);
+watch(() => props.term,term => { filter.value = term; });
 const groups = computed(() => {
-  const match = filter.value.trim().toLocaleLowerCase();
+  const match = props.term ? "" : filter.value.trim().toLocaleLowerCase();
   const result = new Map<string, { schema?: SqlObject; count: number; items: Map<ObjectKind, SqlObject[]> }>();
   for (const o of props.objects) {
     if (match && !(o.schema + "." + label(o) + " " + o.kind).toLocaleLowerCase().includes(match)) continue;
@@ -38,7 +39,12 @@ const selectedKey = computed(() => props.selected && objectKey(props.selected));
 
 <template>
   <aside class="sql-objects sidebar-tree" :aria-label="i18n.sql.objects">
-    <input v-model="filter" class="sql-field" :placeholder="i18n.sql.searchObjects" :aria-label="i18n.sql.searchObjects" />
+    <form class="search" @submit.prevent="emit('search',filter)">
+      <input v-model="filter" type="search" class="sql-field" :placeholder="i18n.sql.searchObjects" :aria-label="i18n.sql.searchObjects"
+        @input="!($event.target as HTMLInputElement).value && term && emit('search','')" />
+      <button class="toolbar-btn" :disabled="!available" :title="i18n.studio.server" :aria-label="i18n.studio.server">⌕</button>
+      <button v-if="term" type="button" class="toolbar-btn" @click="emit('search','')">×</button>
+    </form>
     <div class="sections sql-object-list">
       <details v-for="[schema, group] in groups" :key="schema" class="section" open>
         <summary class="section-header" @contextmenu.prevent="group.schema && profile.engine === 'postgres' && !profile.readOnly && available && emit('edit',group.schema)">
@@ -80,6 +86,8 @@ const selectedKey = computed(() => props.selected && objectKey(props.selected));
 </template>
 
 <style scoped>
+.search { display:flex; gap:4px; }
+.search input { flex:1; min-width:0; }
 .sql-objects { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; min-width: 0; overflow: hidden; color: var(--text-primary); font-size: var(--font-size-sm); }
 .sql-object-name, .panel-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
 .sql-field { min-width: 0; height: var(--gr-btn-h-sm, 23px); padding: 0 7px; font-size: var(--font-size-xs); margin: 6px 8px; flex-shrink: 0; }
