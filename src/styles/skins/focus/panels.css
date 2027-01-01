@@ -190,7 +190,7 @@
 :root[data-skin="focus"] .repos-panel .repo-icon.changes {
   color: var(--fx-mod);
 }
-:root[data-skin="focus"] .repos-panel .repo-branch {
+:root[data-skin="focus"] .repos-panel :is(.repo-branch, .sql-source-kind) {
   font: 11px var(--font-mono);
   color: var(--text-muted);
   overflow: hidden;

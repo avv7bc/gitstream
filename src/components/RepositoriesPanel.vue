@@ -802,7 +802,7 @@ defineExpose({
           <span v-if="depth > 1" class="tree-indent" :style="{ width: (depth - 1) * INDENT_STEP + 'px' }" />
           <MailIcon name="database" :size="14" class="sql-source-icon" />
           <span class="node-name">{{ node.name }}</span>
-          <span class="sql-source-kind">{{ sqlEngineNames[node.profile.engine] }}<template v-if="node.profile.ssh"> · SSH</template></span>
+          <span class="sql-source-kind">{{ sqlEngineNames[node.profile.engine] }}</span>
         </div>
 
         <div v-else class="tree-node mail-source source-node"
@@ -967,7 +967,11 @@ defineExpose({
 }
 
 .sql-source-icon { color: var(--accent); flex-shrink: 0; }
-.sql-source-kind { font-size: var(--font-size-xs, 11px); color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sql-source-kind {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .mail-source .node-name { margin-right: auto; }
 .mail-source .mi { flex-shrink: 0; }
 .source-error { color: var(--red); }
@@ -1040,9 +1044,12 @@ defineExpose({
   white-space: nowrap;
 }
 
-.repo-branch {
+.repo-branch,
+.sql-source-kind {
   color: var(--text-muted);
   font-size: var(--font-size-xs);
+}
+.repo-branch {
   flex-shrink: 0;
 }
 /* Скобки вокруг имени ветки — оформление, а не текст: скин может их убрать */

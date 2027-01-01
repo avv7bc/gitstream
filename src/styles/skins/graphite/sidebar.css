@@ -116,8 +116,8 @@
   color: var(--accent);
 }
 
-/* --- ветка репозитория: моно, приглушённо --- */
-:root[data-skin="graphite"] .repos-panel .repo-branch {
+/* --- Ветка Git и тип базы данных --- */
+:root[data-skin="graphite"] .repos-panel :is(.repo-branch, .sql-source-kind) {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -127,7 +127,7 @@
   font-family: var(--font-mono);
   font-size: 11px;
 }
-:root[data-skin="graphite"] .repos-panel .tree-node.active .repo-branch {
+:root[data-skin="graphite"] .repos-panel .tree-node.active :is(.repo-branch, .sql-source-kind) {
   color: var(--text-secondary);
 }
 /* В макете ветка без скобок */
