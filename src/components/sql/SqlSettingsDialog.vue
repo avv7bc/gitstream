@@ -48,7 +48,8 @@ const sshLabel = computed(() => {
 const saving = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 let pending: string | null = null;
-let generation = 0;
+const databaseProbeTimeoutMs = 10_000;
+let probeTimer: ReturnType<typeof setTimeout> | undefined;
 let saved = false;
 
 const isFile = computed(() => engine.value === "sqlite");
@@ -129,16 +130,22 @@ async function browse(target: "file" | "key") {
   }
 }
 
-function cancelProbe() {
-  ++generation;
-  if (pending) void cancelSql(pending).catch(() => undefined);
+function finishProbe() {
+  clearTimeout(probeTimer);
+  probeTimer = undefined;
   pending = null;
   testing.value = null;
 }
 
+function cancelProbe() {
+  if (!pending) return;
+  const requestId = pending;
+  finishProbe();
+  void cancelSql(requestId).catch(() => undefined);
+}
+
 async function testConnection(target: "ssh" | "database") {
   if (testing.value || saving.value) return;
-  const current = ++generation;
   const requestId = crypto.randomUUID();
   pending = requestId;
   testing.value = target;
@@ -148,29 +155,33 @@ async function testConnection(target: "ssh" | "database") {
       const ssh = sshSettings();
       if (!ssh) return;
       await probeSsh(ssh, requestId);
-      if (current !== generation) return;
+      if (pending !== requestId) return;
       sshStatus.value = "success";
       log.notify({ kind: "success", title: i18n.value.sql.sshConnected });
     } else {
       const settings = profile(false);
       if (!settings) return;
+      // Include credential lookup and the TLS handshake, even if the driver never responds.
+      probeTimer = setTimeout(() => {
+        if (pending !== requestId) return;
+        cancelProbe();
+        log.notify({ kind: "error", title: i18n.value.sql.checkTimeout,
+          text: i18n.value.sql.databaseTimeout.replace("{n}", String(databaseProbeTimeoutMs / 1000)) });
+      }, databaseProbeTimeoutMs);
       await executeSql(settings, { kind: "probe", createIfMissing: settings.createIfMissing },
         requestId, { password: password.value || undefined });
-      if (current !== generation) return;
+      if (pending !== requestId) return;
       if (settings.ssh) sshStatus.value = "success";
       log.notify({ kind: "success", title: i18n.value.sql.databaseConnected });
     }
   } catch (error) {
-    if (current !== generation) return;
+    if (pending !== requestId) return;
     if (target === "ssh" || (sshEnabled.value && String(error).startsWith("SSH: "))) {
       sshStatus.value = "error";
     }
     log.notify({ kind: "error", title: target === "ssh" ? i18n.value.sql.sshFailed : i18n.value.sql.databaseFailed, text: String(error) });
   } finally {
-    if (current === generation) {
-      pending = null;
-      testing.value = null;
-    }
+    if (pending === requestId) finishProbe();
   }
 }
 
@@ -298,8 +309,9 @@ onUnmounted(() => {
         <button v-if="sshEnabled" type="button" class="btn btn-secondary sql-test-ssh" :disabled="!!testing || saving" @click="testConnection('ssh')">
           {{ testing === 'ssh' ? i18n.sql.testing : i18n.sql.testSsh }}
         </button>
-        <button type="button" class="btn btn-secondary sql-test" :disabled="!!testing || saving" @click="testConnection('database')">
-          {{ testing === 'database' ? i18n.sql.testing : i18n.sql.test }}
+        <button type="button" class="btn btn-secondary sql-test" :disabled="testing === 'ssh' || saving"
+          @click="testing === 'database' ? cancelProbe() : testConnection('database')">
+          {{ testing === 'database' ? i18n.sql.stopTest : i18n.sql.test }}
         </button>
         <button type="button" class="btn btn-secondary" :disabled="saving" @click="$emit('close')">{{ i18n.mail.cancel }}</button>
         <button type="submit" class="btn btn-primary" :disabled="saving">{{ i18n.mail.save }}</button>

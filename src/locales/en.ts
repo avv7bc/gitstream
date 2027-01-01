@@ -1243,6 +1243,8 @@ export const en: Translations = {
     databaseFailed: "Database connection failed",
     sshFailed: "SSH connection failed",
     error: "SQL error",
+    stopTest: "Stop check",
+    databaseTimeout: "Could not connect to the database within {n} seconds. Check the connection settings and try again.",
     testSsh: "Test SSH",
     sshRequired: "Complete the required SSH fields.",
     sshUnchecked: "SSH connection not tested.",
