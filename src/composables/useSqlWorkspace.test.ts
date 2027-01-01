@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { effectScope, nextTick } from "vue";
+import { useSqlLog } from "./useSqlLog";
 import { showSqlToast } from "./useToast";
 import { cancelSql, executeSql, disconnectSql } from "./useSqlSources";
 import { forgetSqlWorkspace, resetSqlConnection, sqlWorkspace, monitorSqlConnection } from "./useSqlWorkspace";
@@ -74,6 +75,7 @@ it("announces one loss, reconnects with probes and never replays SQL", async () 
   expect(state.tabs[0].sql).toContain("INSERT");
   expect(state.objects).toEqual([{ schema: "demo", name: "sample", kind: "table" }]);
   expect(showSqlToast).toHaveBeenCalledTimes(2);
+  expect(useSqlLog("source").entries.map(entry => entry.kind)).toEqual(["success", "warning"]);
 });
 
 it("limits retries and leaves manual reconnect available", async () => {
@@ -157,6 +159,12 @@ it("reports an initial SSH failure once without scheduling a reconnect", async (
   await vi.advanceTimersByTimeAsync(30000);
   expect(executeSql).not.toHaveBeenCalled();
   expect(showSqlToast).toHaveBeenCalledOnce();
+  resetSqlConnection("source");
+  expect(useSqlLog("source").entries).toMatchObject([
+    { kind: "error", text: "Warehouse\nSSH: connection timed out" },
+  ]);
+  forgetSqlWorkspace("source");
+  expect(useSqlLog("source").entries).toEqual([]);
   expect(showSqlToast).toHaveBeenCalledWith(expect.objectContaining({
     kind: "error", text: expect.stringContaining("SSH: connection timed out"),
   }));

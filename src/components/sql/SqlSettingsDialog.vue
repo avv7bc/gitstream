@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
-import { showSqlToast } from "@/composables/useToast";
+import { forgetSqlLog, useSqlLog } from "@/composables/useSqlLog";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
 import { cancelSql, canShareSsh, disconnectSql, executeSql, probeSsh, saveSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
@@ -15,6 +15,7 @@ const { dragStyle, onDragStart } = useDraggable();
 const { sqlModalBusy } = useSqlSources();
 const existing = props.node?.profile;
 const id = existing?.id ?? crypto.randomUUID();
+const log = useSqlLog(id);
 const engine = ref<SqlEngine>(existing?.engine ?? "postgres");
 const name = ref(props.node?.name ?? "");
 const host = ref(existing?.host ?? "localhost");
@@ -64,7 +65,7 @@ function setSecurity() {
 function sshSettings(): NonNullable<SqlProfile["ssh"]> | null {
   if (!sshValid.value) {
     tab.value = "ssh";
-    showSqlToast({ kind: "warning", title: i18n.value.sql.sshRequired });
+    log.notify({ kind: "warning", title: i18n.value.sql.sshRequired });
     return null;
   }
   return {
@@ -77,7 +78,7 @@ function sshSettings(): NonNullable<SqlProfile["ssh"]> | null {
 function profile(forSave: boolean): SqlProfile | null {
   if (!databaseValid.value || (forSave && !name.value.trim())) {
     tab.value = "database";
-    showSqlToast({ kind: "warning", title: i18n.value.sql.required });
+    log.notify({ kind: "warning", title: i18n.value.sql.required });
     return null;
   }
   const ssh = sshEnabled.value ? sshSettings() : undefined;
@@ -105,7 +106,7 @@ async function browse(target: "file" | "key") {
     else sshKey.value = value;
     cancelProbe();
   } catch (error) {
-    showSqlToast({ kind: "error", title: i18n.value.sql.browse, text: String(error) });
+    log.notify({ kind: "error", title: i18n.value.sql.browse, text: String(error) });
   }
 }
 
@@ -127,16 +128,16 @@ async function testConnection(target: "ssh" | "database") {
       const ssh = sshSettings();
       if (!ssh) return;
       await probeSsh(ssh, requestId);
-      if (current === generation) showSqlToast({ kind: "success", title: i18n.value.sql.sshConnected });
+      if (current === generation) log.notify({ kind: "success", title: i18n.value.sql.sshConnected });
     } else {
       const settings = profile(false);
       if (!settings) return;
       await executeSql(settings, { kind: "probe" }, requestId, { password: password.value || undefined });
-      if (current === generation) showSqlToast({ kind: "success", title: i18n.value.sql.databaseConnected });
+      if (current === generation) log.notify({ kind: "success", title: i18n.value.sql.databaseConnected });
     }
   } catch (error) {
     if (current !== generation) return;
-    showSqlToast({ kind: "error", title: target === "ssh" ? i18n.value.sql.sshFailed : i18n.value.sql.databaseFailed, text: String(error) });
+    log.notify({ kind: "error", title: target === "ssh" ? i18n.value.sql.sshFailed : i18n.value.sql.databaseFailed, text: String(error) });
   } finally {
     if (current === generation) {
       pending = null;
@@ -158,9 +159,9 @@ async function save() {
     }
     saved = true;
     emit("save", { id, name: name.value.trim(), type: "sql", profile: settings });
-    showSqlToast({ kind: "success", title: i18n.value.sql.profileSaved, text: name.value.trim() });
+    log.notify({ kind: "success", title: i18n.value.sql.profileSaved, text: name.value.trim() });
   } catch (error) {
-    showSqlToast({ kind: "error", title: i18n.value.sql.settings, text: String(error) });
+    log.notify({ kind: "error", title: i18n.value.sql.settings, text: String(error) });
   } finally {
     saving.value = false;
     sqlModalBusy.value = false;
@@ -170,6 +171,7 @@ async function save() {
 onMounted(() => input.value?.focus());
 onUnmounted(() => {
   cancelProbe();
+  if (!props.node && !saved) forgetSqlLog(id);
   if (!props.node || saved) void disconnectSql(id).catch(() => undefined);
 });
 </script>

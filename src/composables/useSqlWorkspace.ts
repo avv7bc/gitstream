@@ -1,7 +1,7 @@
 import { computed, reactive, watch } from "vue";
 import type { SqlNode } from "@/utils/sourceTree";
 import { useI18n } from "./useI18n";
-import { showSqlToast } from "./useToast";
+import { forgetSqlLog, useSqlLog } from "./useSqlLog";
 import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject } from "./useSqlSources";
 
 export interface SqlTab {
@@ -83,10 +83,11 @@ const retryDelays = [1000, 2000, 4000];
 
 export function monitorSqlConnection(state: SqlWorkspaceState, source: () => SqlNode) {
   const { i18n } = useI18n();
+  const log = useSqlLog(source().id);
   const retrying = computed(() => state.reconnectAttempt > 0 && state.reconnectAttempt <= retryDelays.length);
 
   function connectionError(message: string) {
-    showSqlToast({ kind: "error", title: i18n.value.sql.databaseFailed, text: source().name + "\n" + message });
+    log.notify({ kind: "error", title: i18n.value.sql.databaseFailed, text: source().name + "\n" + message });
   }
 
   function failed(error: unknown, interrupted = false) {
@@ -94,7 +95,7 @@ export function monitorSqlConnection(state: SqlWorkspaceState, source: () => Sql
     if (!source().profile.ssh || !message.startsWith("SSH: ")) return false;
     if (state.connected) {
       const details = interrupted ? i18n.value.sql.interrupted : message;
-      showSqlToast({ kind: "warning", title: i18n.value.sql.sshLost, text: source().name + "\n" + details });
+      log.notify({ kind: "warning", title: i18n.value.sql.sshLost, text: source().name + "\n" + details });
       state.reconnectAttempt = 1;
     } else if (!retrying.value) {
       connectionError(message);
@@ -106,7 +107,7 @@ export function monitorSqlConnection(state: SqlWorkspaceState, source: () => Sql
 
   function restored() {
     if (state.reconnectAttempt) {
-      showSqlToast({ kind: "success", title: i18n.value.sql.sshRestored, text: source().name });
+      log.notify({ kind: "success", title: i18n.value.sql.sshRestored, text: source().name });
     }
     state.reconnectAttempt = 0;
     state.connected = true;
@@ -181,5 +182,6 @@ export function writeSavedSql(id: string, entries: SavedSql[]) {
 export function forgetSqlWorkspace(id: string) {
   resetSqlConnection(id);
   workspaces.delete(id);
+  forgetSqlLog(id);
   localStorage.removeItem(key(id));
 }

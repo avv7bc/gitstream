@@ -13,7 +13,7 @@ import { useI18n } from "@/composables/useI18n";
 import { loadSources, reconcileMail, removeLinkedWorktreeSources, type RepoNode, type FolderNode, type SqlNode, type TreeNode } from "@/utils/sourceTree";
 import { removeSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
 import { forgetSqlWorkspace, resetSqlConnection } from "@/composables/useSqlWorkspace";
-import { showSqlToast } from "@/composables/useToast";
+import { useSqlLog } from "@/composables/useSqlLog";
 import SqlSettingsDialog from "./sql/SqlSettingsDialog.vue";
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
 import type { RepoInfo } from "@/types";
@@ -337,7 +337,7 @@ async function confirmRemoveSql() {
     if (selectedId.value === node.id) selectedId.value = "";
     sqlRemoving.value = null;
   } catch (error) {
-    showSqlToast({ kind: "error", title: i18n.value.sql.remove, text: String(error) });
+    useSqlLog(node.id).notify({ kind: "error", title: i18n.value.sql.remove, text: String(error) });
   } finally {
     sqlModalBusy.value = false;
   }
