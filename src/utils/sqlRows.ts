@@ -41,7 +41,9 @@ export function visibleSqlRows(rows: Rows, filter: string, sort: Sort | null): R
   });
 }
 
-export function sqlCsv(header: string[], rows: Rows) {
+export const nullMarkers = ["\\N", "NULL"] as const;
+
+export function sqlCsv(header: string[], rows: Rows, marker: string = nullMarkers[0]) {
   return [header, ...rows].map(row => row.map(value =>
-    '"' + (value ?? "").replaceAll('"', '""') + '"').join(",")).join("\r\n");
+    value === null ? marker : '"' + value.replaceAll('"', '""') + '"').join(",")).join("\r\n");
 }

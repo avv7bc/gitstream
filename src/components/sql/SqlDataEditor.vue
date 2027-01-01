@@ -3,6 +3,7 @@ import { computed, ref } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { showSqlToast } from "@/composables/useToast";
 import { changeRows, csvInsert, type DataAction, type Row, type TableData } from "@/utils/sqlData";
+import { nullMarkers } from "@/utils/sqlRows";
 import SqlChange from "./SqlChange.vue";
 
 const props = defineProps<{ data: TableData; action: DataAction; original?: Row; disabled: boolean }>();
@@ -12,7 +13,9 @@ const fields = ref(props.data.names.map((name, i) => ({
   name, mode: props.original ? props.original[i] === null ? "null" : "value" : "skip",
   value: props.original?.[i] ?? "",
 })));
-const imported = ref("");
+const marker = ref<string>(nullMarkers[0]);
+const source = ref("");
+const imported = computed(() => csvInsert(props.data, source.value, marker.value));
 const sql = computed(() => props.action === "import" ? imported.value :
   changeRows(props.data, props.action, fields.value.map(field => field.mode === "skip" ? undefined :
     field.mode === "null" ? null : field.value), props.original));
@@ -20,13 +23,13 @@ let generation = 0;
 async function readFile(event: Event) {
   const request = ++generation;
   const file = (event.target as HTMLInputElement).files?.[0];
-  imported.value = "";
+  source.value = "";
   if (!file) return;
   try {
     if (file.size <= 1024 * 1024) {
       const text = new TextDecoder("utf-8", { fatal: true }).decode(await file.arrayBuffer());
       if (request !== generation) return;
-      imported.value = csvInsert(props.data, text);
+      source.value = text;
     }
     if (!imported.value) showSqlToast({ kind: "warning", title: i18n.value.studio.invalidCsv });
   } catch (error) {
@@ -40,6 +43,7 @@ async function readFile(event: Event) {
     :disabled="disabled || !sql" :confirm="action === 'delete' ? data.object.name : undefined"
     @close="emit('close')" @submit="(s,run) => emit('submit',s,run)">
     <label v-if="action === 'import'">CSV · UTF-8
+      NULL <select v-model="marker" class="form-select"><option v-for="m in nullMarkers" :key="m" :value="m">{{ m || '∅' }}</option></select>
       <input type="file" accept=".csv,text/csv" @change="readFile" />
     </label>
     <div v-else-if="action !== 'delete'" class="data-fields">

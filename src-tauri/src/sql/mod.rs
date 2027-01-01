@@ -17,7 +17,7 @@ use tokio_util::sync::CancellationToken;
 
 pub type Result<T> = std::result::Result<T, String>;
 const MAX_ROWS: usize = 1_000;
-const MAX_CELL_BYTES: usize = 8_192;
+const MAX_ERROR_BYTES: usize = 8_192;
 const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 const QUERY_TIMEOUT: Duration = Duration::from_secs(60);
 const CANCELLED: &str = "SQL query cancelled";
@@ -141,7 +141,6 @@ impl Rows {
     }
 
     fn push(&mut self, row: Vec<Option<String>>) {
-        let row: Vec<_> = row.into_iter().map(|value| value.map(short_cell)).collect();
         let size = row.iter().flatten().map(String::len).sum::<usize>();
         if self.bytes.saturating_add(size) > MAX_RESPONSE_BYTES {
             self.truncated = true;
@@ -153,8 +152,8 @@ impl Rows {
 }
 
 fn short_cell(mut value: String) -> String {
-    if value.len() > MAX_CELL_BYTES {
-        let mut end = MAX_CELL_BYTES;
+    if value.len() > MAX_ERROR_BYTES {
+        let mut end = MAX_ERROR_BYTES;
         while !value.is_char_boundary(end) {
             end -= 1;
         }

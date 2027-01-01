@@ -5,6 +5,7 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 pub enum Section {
     Source,
+    Arguments,
     Indexes,
     Keys,
     Triggers,
@@ -136,6 +137,15 @@ pub fn details(
         Engine::Postgres => {
             let id = id.ok_or("Missing PostgreSQL object ID")?;
             match section {
+                Arguments => format!("SELECT coalesce(p.proargnames[a.n], '') AS name,
+                    format_type(a.typ, NULL) AS type, coalesce(p.proargmodes[a.n], 'i') AS mode,
+                    count(*) FILTER (WHERE coalesce(p.proargmodes[a.n], 'i') IN ('i','b','v'))
+                        OVER (ORDER BY a.n) > p.pronargs - p.pronargdefaults AS optional,
+                    EXISTS (SELECT FROM pg_catalog.pg_proc peer WHERE peer.pronamespace=p.pronamespace
+                        AND peer.proname=p.proname AND peer.oid<>p.oid) AS overloaded
+                    FROM pg_catalog.pg_proc p CROSS JOIN LATERAL
+                    unnest(coalesce(p.proallargtypes,p.proargtypes::oid[])) WITH ORDINALITY AS a(typ,n)
+                    WHERE p.oid={id} ORDER BY a.n"),
                 Source => {
                     let body = match kind {
                         "function" | "procedure" => format!("pg_get_functiondef({id})"),
@@ -144,7 +154,6 @@ pub fn details(
                         "view" | "materialized" => format!("pg_get_viewdef({id}, true)"),
                         _ => return Err("Unsupported PostgreSQL definition".into()),
                     };
-                    // Each piece must fit the normal 8 KiB cell budget even in four-byte UTF-8.
                     format!("WITH definition AS (SELECT {body} AS body)
                         SELECT substr(body, pos, 2000) AS source FROM definition,
                         generate_series(1, length(body), 2000) AS pos ORDER BY pos")

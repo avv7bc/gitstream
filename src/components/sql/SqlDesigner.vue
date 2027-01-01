@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
-import type { SqlObject, SqlRows } from "@/composables/useSqlSources";
+import { showSqlToast } from "@/composables/useToast";
+import { cancelSql, executeSql, type SqlObject, type SqlRows } from "@/composables/useSqlSources";
 import type { SqlProfile } from "@/utils/sourceTree";
 import { actions, creations, design, destructive, draft, emptyField, label, type Action } from "@/utils/sqlStudio";
 import SqlChange from "./SqlChange.vue";
@@ -33,7 +34,7 @@ const confirm = computed(() => {
 });
 const types = pg ? ["integer","bigint","serial","bigserial","text","varchar(255)","boolean","date","timestamp","timestamptz","numeric(12,2)","uuid","jsonb","bytea"]
   : ch ? ["String","UInt64","Int32","Float64","Date","DateTime","UUID","Nullable(String)"] : ["INTEGER","TEXT","REAL","BLOB","NUMERIC"];
-watch(action, value => {
+watch(action, (value, _, cleanup) => {
   const d = draft(engine, props.object ? props.schema : form.value.schema);
   if (value === "move") d.schema = "";
   if (value === "copyRows" || value === "clone") {
@@ -46,6 +47,23 @@ watch(action, value => {
   if (value === "procedure") { d.language = "plpgsql"; d.expression = "BEGIN\n  NULL;\nEND;"; }
   if (["renameColumn","dropColumn","modifyType","setDefault","nullable","foreignKey"].includes(value)) d.column = names.value[0] ?? "";
   form.value = d;
+  const object = props.object;
+  if (value !== "call" || !object) return;
+  const request = crypto.randomUUID();
+  let active = true;
+  cleanup(() => { active = false; void cancelSql(request); });
+  executeSql(props.profile, { kind: "details", section: "arguments", objectId: object.id,
+    schema: object.schema, table: object.name, objectKind: object.kind }, request).then(result => {
+    if (!active) return;
+    if (result.truncated) throw new Error(i18n.value.sql.limited);
+    form.value.parameters = result.rows.map(([name,type,mode,optional,overloaded],i) => ({
+      name: name || "$" + (i + 1), type: type ?? "", mode: mode ?? "i", value: "",
+      // Omitting a default can make a shorter overload win.
+      optional: optional === "t" && overloaded === "f",
+    }));
+  }).catch(error => {
+    if (active) showSqlToast({ kind: "error", title: t.value.arguments, text: String(error) });
+  });
 }, { immediate: true });
 watch(() => [action.value, form.value.column], ([,value]) => {
   const row = props.columns?.rows.find(r => r[0] === value);
@@ -57,7 +75,7 @@ watch(() => [action.value, form.value.column], ([,value]) => {
 </script>
 
 <template>
-  <SqlChange :title="title" :sql="sql" :confirm="confirm" :disabled="disabled"
+  <SqlChange :title="title" :sql="sql" :confirm="confirm" :disabled="disabled || (action === 'call' && !sql)"
     @close="emit('close')" @submit="(s,run) => emit('submit',s,run)">
     <div class="fields">
       <label>{{ object ? t.actions : t.objectType }}
@@ -121,7 +139,13 @@ watch(() => [action.value, form.value.column], ([,value]) => {
       <label>{{ t.targetColumn }}<input v-model="form.targetColumn" class="form-input" /></label>
     </div>
     <div v-if="['function','procedure','call'].includes(action)" class="fields">
-      <label>{{ t.arguments }}<input v-model="form.args" class="form-input" /></label>
+      <label v-if="action !== 'call'">{{ t.arguments }}<input v-model="form.args" class="form-input" /></label>
+      <label v-for="(arg,index) in form.parameters" :key="index">
+        {{ ({ i: "IN", b: "INOUT", o: "OUT", v: "VARIADIC", t: "TABLE" } as Record<string,string>)[arg.mode] }}
+        {{ arg.name }} · {{ arg.type }}
+        <input v-if="arg.mode !== 'o' && arg.mode !== 't'" v-model="arg.value" class="form-input routine-param"
+          :placeholder="arg.optional ? 'DEFAULT' : 'SQL'" />
+      </label>
       <label v-if="pg && action === 'function'">{{ t.returns }}<input v-model="form.returns" class="form-input" /></label>
       <label v-if="pg && action !== 'call'">LANGUAGE<select v-model="form.language" class="form-select"><option>sql</option><option>plpgsql</option></select></label>
     </div>

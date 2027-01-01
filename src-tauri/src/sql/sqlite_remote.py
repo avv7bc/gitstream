@@ -11,10 +11,7 @@ def cell(value):
         return None
     if isinstance(value, bytes):
         return f"[BLOB · {len(value)} bytes]"
-    text = str(value).encode("utf-8")
-    if len(text) > 8192:
-        return text[:8192].decode("utf-8", "ignore") + "…"
-    return text.decode("utf-8")
+    return str(value)
 
 
 def execute(request):
@@ -54,7 +51,10 @@ def execute(request):
             if len(rows) < request["limit"] and bytes_used < 12 * 1024 * 1024:
                 cells = [cell(value) for value in row]
                 bytes_used += len(json.dumps(cells, ensure_ascii=False).encode("utf-8"))
-                rows.append(cells)
+                if bytes_used <= 12 * 1024 * 1024:
+                    rows.append(cells)
+                else:
+                    truncated = True
             else:
                 truncated = True
                 if not writes:

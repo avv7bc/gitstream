@@ -58,3 +58,14 @@ it("quotes roles for GRANT and preserves the selected overload on changes", () =
   expect(design("postgres","owner",d,{...table, kind:"function", detail:"arg integer"}))
     .toBe('ALTER FUNCTION "My""Schema"."order"(arg integer) OWNER TO "data""team";');
 });
+
+it("casts input arguments to the selected overload and handles INOUT, OUT and defaults", () => {
+  const d = draft("postgres","public");
+  const fn = {schema:"public", name:"answer", kind:"function"};
+  expect(design("postgres","call",d,fn)).toBe("");
+  const input = {name:"a",type:"integer",mode:"i",optional:false,value:"'42'"};
+  d.parameters = [input];
+  expect(design("postgres","call",d,fn)).toBe('SELECT * FROM "public"."answer"((\'42\')::integer);');
+  d.parameters = [{...input,mode:"b"}, {...input,mode:"o"}, {...input,optional:true,value:""}];
+  expect(design("postgres","call",d,{...fn,kind:"procedure"})).toBe('CALL "public"."answer"((\'42\')::integer, NULL);');
+});

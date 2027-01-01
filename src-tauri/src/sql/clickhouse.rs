@@ -31,8 +31,8 @@ struct Field {
 fn cell(value: Value) -> Option<String> {
     match value {
         Value::Null => None,
-        Value::String(value) => Some(short_cell(value)),
-        other => Some(short_cell(other.to_string())),
+        Value::String(value) => Some(value),
+        other => Some(other.to_string()),
     }
 }
 

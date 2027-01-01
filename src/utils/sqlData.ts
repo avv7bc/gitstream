@@ -51,9 +51,10 @@ export function changeRows(data: TableData, action: Exclude<DataAction, "import"
   return set ? `UPDATE ${target} SET ${set}\n${where}` : "";
 }
 
-function parseCsv(input: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [], value = "", quoted = false, closed = false;
+export function parseCsv(input: string, marker = "\\N"): Row[] {
+  const rows: Row[] = [];
+  let row: Row = [], value = "", quoted = false, closed = false;
+  const field = () => rows.length && !closed && value === marker ? null : value;
   const text = input.replace(/^\uFEFF/, "");
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
@@ -62,7 +63,7 @@ function parseCsv(input: string): string[][] {
       else if (text[i+1] === '"') { value += '"'; i++; }
       else { quoted = false; closed = true; }
     } else if (c === "," || c === "\n" || c === "\r") {
-      row.push(value);
+      row.push(field());
       if (row.length > 2000) return [];
       value = "";
       closed = false;
@@ -76,13 +77,14 @@ function parseCsv(input: string): string[][] {
     else return [];
   }
   if (quoted) return [];
-  if (closed || value || row.length) rows.push([...row, value]);
+  if (closed || value || row.length) rows.push([...row, field()]);
   return rows;
 }
 
-export function csvInsert(data: TableData, input: string) {
+export function csvInsert(data: TableData, input: string, marker?: string) {
   if (input.includes("\0") || new TextEncoder().encode(input).length > 1024 * 1024) return "";
-  const [header, ...rows] = parseCsv(input);
+  const [first, ...rows] = parseCsv(input, marker);
+  const header = first?.map(name => name ?? "");
   if (!header || !rows.length || new Set(header).size !== header.length || header.some(name => !data.names.includes(name))
     || rows.some(row => row.length !== header.length)) return "";
   const fields = header.map(name => identifier(data.engine, name)).join(", ");

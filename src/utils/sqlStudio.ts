@@ -82,10 +82,18 @@ export function emptyField(engine: SqlEngine) {
   return { name: "", type: engine === "clickhouse" ? "String" : engine === "postgres" ? "text" : "TEXT", required: false, pk: false, initial: "" };
 }
 
+export interface RoutineArg {
+  name: string;
+  type: string;
+  mode: string;
+  optional: boolean;
+  value: string;
+}
+
 export function draft(engine: SqlEngine, schema: string) {
   return {
     name: "", schema, column: "", fields: [emptyField(engine)], selected: [] as string[], expression: "",
-    args: "", returns: "integer", language: "sql", unique: false, required: false, key: "UNIQUE",
+    args: "", parameters: null as RoutineArg[] | null, returns: "integer", language: "sql", unique: false, required: false, key: "UNIQUE",
     target: "", targetSchema: schema, targetColumn: "", condition: "", limit: 100, descending: false,
     privilege: "SELECT", timing: "AFTER", event: "INSERT", owner: "",
   };
@@ -189,7 +197,23 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
       const body = pg ? "EXECUTE FUNCTION " + expression : "BEGIN\n" + expression.replace(/;$/, "") + ";\nEND";
       return `CREATE TRIGGER ${name} ${d.timing} ${d.event} ON ${obj} FOR EACH ROW\n${body};`;
     }
-    case "call": return fragment(d.args) ? `${object.kind === "procedure" ? "CALL" : "SELECT * FROM"} ${obj}(${d.args});` : "";
+    case "call": {
+      if (!pg || !d.parameters) return "";
+      const procedure = object.kind === "procedure";
+      const args: string[] = [];
+      let omitted = false;
+      for (const arg of d.parameters) {
+        if (arg.mode === "t" || arg.mode === "o") {
+          if (procedure) args.push("NULL");
+          continue;
+        }
+        const value = arg.value.trim();
+        if (!value && arg.optional) { omitted = true; continue; }
+        if (omitted || !value || !fragment(value) || !arg.type) return "";
+        args.push(`${arg.mode === "v" ? "VARIADIC " : ""}(${value})::${arg.type}`);
+      }
+      return `${procedure ? "CALL" : "SELECT * FROM"} ${obj}(${args.join(", ")});`;
+    }
     case "select": {
       if (!Number.isInteger(d.limit) || d.limit < 1 || d.limit > 1000 || !fragment(d.condition)) return "";
       const where = d.condition.trim() ? "\nWHERE " + d.condition.trim() : "";

@@ -8,7 +8,7 @@ export type SqlOperation =
   | { kind: "probe"; createIfMissing?: boolean }
   | { kind: "objects"; offset: number; createIfMissing?: boolean }
   | { kind: "columns"; schema: string; table: string }
-  | { kind: "details"; schema: string; table: string; objectKind: string; objectId?: number; section: Exclude<SqlSection, "columns"> }
+  | { kind: "details"; schema: string; table: string; objectKind: string; objectId?: number; section: Exclude<SqlSection, "columns"> | "arguments" }
   | { kind: "query"; sql: string };
 
 export interface SqlRows {

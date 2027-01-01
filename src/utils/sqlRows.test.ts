@@ -15,8 +15,8 @@ it("exports every matching row in display order, escaping CSV cells", () => {
   const filtered = visibleSqlRows(rows, "ITEM", { index: 0, descending: true });
   const csv = sqlCsv(['a"b', "c"], filtered);
   expect(csv.split("\r\n")).toHaveLength(103);
-  expect(csv).toMatch(/^"a""b","c"\r\n"Item 101",""/);
-  expect(csv.endsWith('"Item 0",""')).toBe(true);
+  expect(csv).toMatch(/^"a""b","c"\r\n"Item 101",\\N/);
+  expect(csv.endsWith('"Item 0",\\N')).toBe(true);
 });
 
 it("keeps the original array when neither sorting nor filtering", () => {

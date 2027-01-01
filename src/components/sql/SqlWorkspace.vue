@@ -342,13 +342,13 @@ function deleteSaved(item: SavedSql) {
   }
 }
 
-async function exportCsv(rows: SqlRows["rows"]) {
+async function exportCsv(rows: SqlRows["rows"], marker: string) {
   const result = activeTab.value.result;
   if (!result?.columns.length) return;
   try {
     const path = await save({ defaultPath: "query.csv", filters: [{ name: "CSV", extensions: ["csv"] }] });
     if (!path) return;
-    const contents = sqlCsv(result.columns.map(column => column.name), rows);
+    const contents = sqlCsv(result.columns.map(column => column.name), rows, marker);
     await invoke("sql_write_csv", { path, contents });
     log.record({ kind: "success", title: i18n.value.sql.exported, summary: i18n.value.sql.rows.replace("{n}", String(rows.length)) });
   } catch (error) {

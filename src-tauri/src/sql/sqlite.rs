@@ -174,10 +174,7 @@ fn cell(value: ValueRef<'_>) -> Option<String> {
         ValueRef::Null => None,
         ValueRef::Integer(value) => Some(value.to_string()),
         ValueRef::Real(value) => Some(value.to_string()),
-        ValueRef::Text(value) => Some(
-            String::from_utf8_lossy(&value[..value.len().min(super::MAX_CELL_BYTES + 4)])
-                .into_owned(),
-        ),
+        ValueRef::Text(value) => Some(String::from_utf8_lossy(value).into_owned()),
         ValueRef::Blob(value) => Some(format!("[BLOB · {} bytes]", value.len())),
     }
 }

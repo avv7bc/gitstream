@@ -1,14 +1,21 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
-import { visibleSqlRows } from "@/utils/sqlRows";
+import { nullMarkers, visibleSqlRows } from "@/utils/sqlRows";
 import { editableRow, type TableData, type Row, type DataAction } from "@/utils/sqlData";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import type { SqlRows } from "@/composables/useSqlSources";
 
 const props = defineProps<{ result: SqlRows; structure?: boolean; data?: TableData }>();
-const emit = defineEmits<{ export: [rows: SqlRows["rows"]]; change: [action: DataAction, row?: Row] }>();
+const emit = defineEmits<{ export: [rows: SqlRows["rows"], marker: string]; change: [action: DataAction, row?: Row] }>();
 const { i18n } = useI18n();
+const marker = ref<string>(nullMarkers[0]);
+const viewer = ref<HTMLDialogElement>();
+const fullValue = ref("");
+function inspectCell(cell: string | null) {
+  fullValue.value = cell ?? "NULL";
+  viewer.value?.showModal();
+}
 const filter = ref("");
 const sort = ref<{ index: number; descending: boolean } | null>(null);
 const page = ref(0);
@@ -34,7 +41,10 @@ watch(filter, () => { page.value = 0; });
         <button class="btn btn-secondary row-import" @click="emit('change','import')">{{ i18n.studio.import }}</button>
       </template>
       <input v-model="filter" class="sql-field" :placeholder="i18n.sql.filter" :aria-label="i18n.sql.filter" />
-      <button v-if="!structure" class="btn btn-secondary" @click="emit('export', visible)">{{ i18n.sql.csv }}</button>
+      <label v-if="!structure">NULL
+        <select v-model="marker" class="sql-field"><option v-for="m in nullMarkers" :key="m" :value="m">{{ m || '∅' }}</option></select>
+      </label>
+      <button v-if="!structure" class="btn btn-secondary" @click="emit('export', visible, marker)">{{ i18n.sql.csv }}</button>
     </div>
     <div v-if="result.columns.length" class="sql-grid-scroll" tabindex="0" :aria-label="i18n.sql.results">
       <table>
@@ -59,11 +69,15 @@ watch(filter, () => { page.value = 0; });
                 <button :title="i18n.studio.delete" :aria-label="i18n.studio.delete" @click="emit('change','delete',row)"><MailIcon name="trash" :size="13" /></button>
               </template>
             </td>
-            <td v-for="(cell, column) in row" :key="column" :title="cell ?? undefined" :class="{ 'sql-null': cell === null }">{{ cell ?? "NULL" }}</td>
+            <td v-for="(cell, column) in row" :key="column" :title="cell?.slice(0,512)" @dblclick="inspectCell(cell)" :class="{ 'sql-null': cell === null }">{{ cell ?? "NULL" }}</td>
           </tr>
         </tbody>
       </table>
     </div>
+    <dialog ref="viewer" class="full-cell" @close="fullValue = ''">
+      <button class="btn btn-secondary" @click="viewer?.close()">×</button>
+      <pre>{{ fullValue }}</pre>
+    </dialog>
     <footer class="sql-grid-footer">
       <span v-if="result.columns.length">{{ i18n.sql.rows.replace("{n}", String(visible.length)) }}{{ result.truncated ? "+" : "" }}</span>
       <span v-else-if="result.affected !== null">{{ i18n.sql.affected.replace("{n}", String(result.affected)) }}</span>
@@ -77,6 +91,9 @@ watch(filter, () => { page.value = 0; });
 </template>
 
 <style scoped>
+.full-cell { max-width: 80vw; max-height: 75vh; color: inherit; background: var(--bg-primary, Canvas); }
+.full-cell pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.full-cell button { float: right; position: sticky; top: 0; }
 .sql-grid { display: flex; flex-direction: column; min-height: 0; flex: 1; }
 .sql-grid-actions, .sql-grid-footer { display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex-wrap: wrap; background: var(--bg-secondary); }
 .sql-grid-actions { justify-content: flex-end; border-bottom: 1px solid var(--border-subtle); }
