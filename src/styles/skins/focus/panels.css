@@ -418,7 +418,7 @@
 /* ================================================================== */
 /* Граф коммитов                                                       */
 /* ================================================================== */
-:root[data-skin="focus"] :is(.commit-graph, .mail-feed) .panel-title-bar {
+:root[data-skin="focus"] :is(.commit-graph, .mail-feed, .sql-workspace, .sql-settings) .panel-title-bar {
   height: 38px;
   gap: 10px;
   padding: 0 10px 0 14px;
@@ -426,7 +426,7 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 /* Заголовок «История» — как h1 макета, без uppercase */
-:root[data-skin="focus"] :is(.commit-graph, .mail-feed) .panel-title {
+:root[data-skin="focus"] :is(.commit-graph, .mail-feed, .sql-workspace) .panel-title {
   font-size: var(--font-size-sm);
   font-weight: 600;
   letter-spacing: 0;
@@ -935,7 +935,7 @@
   border-bottom: 1px solid var(--border-subtle);
 }
 /* Вкладки Changes | Git output — сегмент-контрол */
-:root[data-skin="focus"] .diff-view .panel-tabs {
+:root[data-skin="focus"] .panel-title-bar .panel-tabs {
   height: auto;
   margin: 0;
   padding: 2px;
@@ -944,7 +944,7 @@
   border-radius: 7px;
   background: var(--fx-raised);
 }
-:root[data-skin="focus"] .diff-view .panel-tab {
+:root[data-skin="focus"] .panel-tabs .panel-tab {
   height: 22px;
   padding: 0 10px;
   border: 0;
@@ -956,10 +956,10 @@
   text-transform: none;
   transition: background 0.12s, color 0.12s, box-shadow 0.12s;
 }
-:root[data-skin="focus"] .diff-view .panel-tab:hover {
+:root[data-skin="focus"] .panel-tabs .panel-tab:hover {
   color: var(--text-primary);
 }
-:root[data-skin="focus"] .diff-view .panel-tab.active {
+:root[data-skin="focus"] .panel-tabs .panel-tab.active {
   background: var(--fx-elev);
   color: var(--text-primary);
   box-shadow: var(--fx-shadow-sm), inset 0 0 0 1px var(--border);

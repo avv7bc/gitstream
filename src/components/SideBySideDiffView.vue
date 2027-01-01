@@ -549,34 +549,7 @@ function scrollToHunk() {
 
 /* VSCode-подобная полоса вкладок нижней панели (Changes | Git output) */
 .panel-tabs {
-  display: flex;
-  align-items: stretch;
-  height: 100%;
   margin-left: -8px;
-}
-
-.panel-tab {
-  display: flex;
-  align-items: center;
-  height: 100%;
-  padding: 0 12px;
-  border: none;
-  border-bottom: 1px solid transparent;
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--font-size-xs);
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  cursor: pointer;
-  user-select: none;
-}
-.panel-tab:hover {
-  color: var(--text-primary);
-}
-.panel-tab.active {
-  color: var(--text-primary);
-  border-bottom-color: var(--accent);
 }
 
 .diff-breadcrumb {

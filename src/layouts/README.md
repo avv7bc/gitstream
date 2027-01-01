@@ -10,14 +10,14 @@
 |---|---|
 | `repos` | `RepositoriesPanel` (репозитории и почта) |
 | `update` | `UpdatePanel` внизу боковой панели или на рейке Focus |
-| `branches` | `BranchPanel` для Git или `MailFilters` для почты |
+| `branches` | `BranchPanel` для Git, `MailFilters` для почты или `#sql-navigator` для дерева объектов `SqlWorkspace` |
 | `graph` | `CommitGraph` (лог + lane-граф, контекстное меню коммитов) |
 | `details` | `CommitDetails` |
 | `files` | `FileList` (working tree / файлы коммита) |
 | `staging` | `StagingPanel` вместо `details` и `files` при выбранной рабочей копии в Staging и GitComet |
 | `diff` | `SideBySideDiffView` (unified + side-by-side, выбор строк) |
 
-В режиме почты или предпросмотра stash слот `workspace` занимает место
+В режиме почты, SQL или предпросмотра stash слот `workspace` занимает место
 `graph`/`details`/`files`/`diff`. При выборе почтового ящика в списке
 источников `App.vue` передаёт в него `MailWorkspace`. Панель источников
 остаётся доступной для перехода обратно к репозиторию.

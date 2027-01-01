@@ -13,14 +13,14 @@
 }
 :root[data-skin="gitcomet"] .gc-sidebar .sections { padding-top: 0; }
 :root[data-skin="gitcomet"] .gc-sidebar .section-header { background: var(--bg-tertiary); min-height: 29px; }
-:root[data-skin="gitcomet"] .gc-sidebar .branch-panel > .panel-title-bar {
+:root[data-skin="gitcomet"] .gc-sidebar :is(.branch-panel, .sql-objects) > .panel-title-bar {
   height: 31px;
   background: var(--bg-secondary);
 }
 :root[data-skin="gitcomet"] .branch-panel .panel-title { display: none; }
 :root[data-skin="gitcomet"] .branch-panel .filter-input { width: 100%; }
 :root[data-skin="gitcomet"] .gc-sidebar .section-items { padding-block: 4px 10px; }
-:root[data-skin="gitcomet"] .gc-sidebar :is(.branch-item, .tree-node) { min-height: 27px; color: var(--text-primary); }
+:root[data-skin="gitcomet"] .gc-sidebar :is(.branch-item, .tree-node, :where(.sql-objects) .sidebar-item) { min-height: 27px; color: var(--text-primary); }
 :root[data-skin="gitcomet"] .gc-sidebar :is(.sidebar-item.selected, .branch-item.current, .tree-node.active) {
   background: var(--bg-active);
   box-shadow: inset 2px 0 var(--accent);
@@ -214,4 +214,4 @@
   white-space: nowrap;
 }
 :root[data-skin="gitcomet"] .diff-view .hunk-title { overflow: hidden; text-overflow: ellipsis; }
-:root[data-skin="gitcomet"] .diff-view .panel-tab { text-transform: none; letter-spacing: normal; }
+:root[data-skin="gitcomet"] .panel-tabs .panel-tab { text-transform: none; letter-spacing: normal; }

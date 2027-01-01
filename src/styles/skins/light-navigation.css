@@ -32,6 +32,10 @@
   --mail-on-solid: var(--nav-bg);
 }
 
+:root[data-skin-variant="light"] :is(.left-sidebar, .fx-drawer) .sql-objects input {
+  background-color: var(--bg-tertiary);
+}
+
 :root[data-skin="default"][data-skin-variant="light"] .left-sidebar .tree-node.active {
   background: var(--bg-active);
 }

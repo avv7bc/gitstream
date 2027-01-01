@@ -747,7 +747,7 @@
 /* ================================================================== */
 /* Кнопки окон                                                         */
 /* ================================================================== */
-:root[data-skin="graphite"] .modal-overlay .btn,
+:root[data-skin="graphite"] :is(.modal-overlay, .sql-workspace) .btn,
 :root[data-skin="graphite"] .modal-overlay .rw-btn-cancel,
 :root[data-skin="graphite"] .modal-overlay .rw-btn-confirm,
 :root[data-skin="graphite"] .modal-overlay .sq-btn-cancel,
@@ -769,7 +769,7 @@
   opacity: 1;
   transition: background 0.12s, border-color 0.12s, color 0.12s;
 }
-:root[data-skin="graphite"] .modal-overlay .btn:hover:not(:disabled),
+:root[data-skin="graphite"] :is(.modal-overlay, .sql-workspace) .btn:hover:not(:disabled),
 :root[data-skin="graphite"] .modal-overlay .rw-btn-cancel:hover,
 :root[data-skin="graphite"] .modal-overlay .sq-btn-cancel:hover {
   border-color: var(--gr-check);
@@ -777,21 +777,21 @@
   color: var(--text-primary);
   opacity: 1;
 }
-:root[data-skin="graphite"] .modal-overlay .btn:disabled,
+:root[data-skin="graphite"] :is(.modal-overlay, .sql-workspace) .btn:disabled,
 :root[data-skin="graphite"] .modal-overlay .rw-btn-confirm:disabled,
 :root[data-skin="graphite"] .modal-overlay .sq-btn-confirm:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
 /* Основная */
-:root[data-skin="graphite"] .modal-overlay .btn.btn-primary,
+:root[data-skin="graphite"] :is(.modal-overlay, .sql-workspace) .btn.btn-primary,
 :root[data-skin="graphite"] .modal-overlay .rw-btn-confirm,
 :root[data-skin="graphite"] .modal-overlay .sq-btn-confirm {
   border-color: var(--gr-solid);
   background: var(--gr-solid);
   color: var(--gr-on-solid);
 }
-:root[data-skin="graphite"] .modal-overlay .btn.btn-primary:hover:not(:disabled),
+:root[data-skin="graphite"] :is(.modal-overlay, .sql-workspace) .btn.btn-primary:hover:not(:disabled),
 :root[data-skin="graphite"] .modal-overlay .rw-btn-confirm:hover:not(:disabled),
 :root[data-skin="graphite"] .modal-overlay .sq-btn-confirm:hover:not(:disabled) {
   border-color: var(--gr-solid-hover);

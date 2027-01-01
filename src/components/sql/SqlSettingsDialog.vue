@@ -181,73 +181,75 @@ onUnmounted(() => {
         <h3>{{ node ? i18n.sql.settings : i18n.sql.add }}</h3>
         <button type="button" class="close-btn" :disabled="saving" :aria-label="i18n.toast.close" @click="$emit('close')">×</button>
       </div>
-      <div class="sql-settings-tabs" role="group" :aria-label="i18n.sql.settings">
-        <button type="button" :aria-pressed="tab === 'database'" @click="tab = 'database'">{{ i18n.sql.connection }}</button>
-        <button type="button" :aria-pressed="tab === 'ssh'" @click="tab = 'ssh'">SSH<span v-if="sshEnabled" class="sql-dot" aria-hidden="true" /></button>
+      <div class="panel-title-bar">
+        <div class="panel-tabs sql-settings-tabs" role="group" :aria-label="i18n.sql.settings">
+          <button type="button" class="panel-tab" :class="{ active: tab === 'database' }" :aria-pressed="tab === 'database'" @click="tab = 'database'">{{ i18n.sql.connection }}</button>
+          <button type="button" class="panel-tab" :class="{ active: tab === 'ssh' }" :aria-pressed="tab === 'ssh'" @click="tab = 'ssh'">SSH<span v-if="sshEnabled" class="sql-dot" aria-hidden="true" /></button>
+        </div>
       </div>
       <div class="dialog-body sql-settings-fields">
         <template v-if="tab === 'database'">
           <div class="sql-field-pair">
-            <label>{{ i18n.sql.name }}<input ref="input" v-model="name" required /></label>
-            <label>{{ i18n.sql.engine }}
-              <select v-model="engine" :disabled="!!node" @change="setEngine">
+            <label><span class="form-label">{{ i18n.sql.name }}</span><input class="form-input" ref="input" v-model="name" required /></label>
+            <label><span class="form-label">{{ i18n.sql.engine }}</span>
+              <select class="form-select" v-model="engine" :disabled="!!node" @change="setEngine">
                 <option v-for="(label, kind) in sqlEngineNames" :key="kind" :value="kind">{{ label }}</option>
               </select>
             </label>
           </div>
           <template v-if="isFile">
-            <label>{{ sshEnabled ? i18n.sql.remoteFile : i18n.sql.localFile }}
+            <label><span class="form-label">{{ sshEnabled ? i18n.sql.remoteFile : i18n.sql.localFile }}</span>
               <span class="sql-input-action">
-                <input v-model="path" spellcheck="false" :placeholder="sshEnabled ? '/srv/data.sqlite' : 'data.sqlite'" required />
-                <button v-if="!sshEnabled" type="button" class="btn btn-secondary" @click="browse('file')">{{ i18n.sql.browse }}</button>
+                <input class="form-input" v-model="path" spellcheck="false" :placeholder="sshEnabled ? '/srv/data.sqlite' : 'data.sqlite'" required />
+                <button v-if="!sshEnabled" type="button" class="btn btn-secondary btn-browse" @click="browse('file')">{{ i18n.sql.browse }}</button>
               </span>
             </label>
           </template>
           <template v-else>
             <div class="sql-field-pair wide">
-              <label>{{ i18n.sql.host }}<input v-model="host" spellcheck="false" required /></label>
-              <label>{{ i18n.sql.port }}<input v-model.number="port" type="number" min="1" max="65535" required /></label>
+              <label><span class="form-label">{{ i18n.sql.host }}</span><input class="form-input" v-model="host" spellcheck="false" required /></label>
+              <label><span class="form-label">{{ i18n.sql.port }}</span><input class="form-input" v-model.number="port" type="number" min="1" max="65535" required /></label>
             </div>
             <div class="sql-field-pair">
-              <label>{{ i18n.sql.connection }}<input v-model="database" spellcheck="false" required /></label>
-              <label>{{ i18n.sql.user }}<input v-model="user" autocomplete="off" spellcheck="false" required /></label>
+              <label><span class="form-label">{{ i18n.sql.connection }}</span><input class="form-input" v-model="database" spellcheck="false" required /></label>
+              <label><span class="form-label">{{ i18n.sql.user }}</span><input class="form-input" v-model="user" autocomplete="off" spellcheck="false" required /></label>
             </div>
-            <label>{{ i18n.sql.password }}
-              <input v-model="password" type="password" autocomplete="new-password" :placeholder="existing?.savedPassword ? i18n.sql.passwordStored : undefined" />
+            <label><span class="form-label">{{ i18n.sql.password }}</span>
+              <input class="form-input" v-model="password" type="password" autocomplete="new-password" :placeholder="existing?.savedPassword ? i18n.sql.passwordStored : undefined" />
             </label>
-            <label class="sql-checkbox"><input v-model="remember" type="checkbox" />{{ i18n.sql.remember }}</label>
-            <label class="sql-checkbox">
+            <label class="checkbox-label"><input v-model="remember" type="checkbox" />{{ i18n.sql.remember }}</label>
+            <label class="checkbox-label">
               <input v-model="secure" type="checkbox" @change="setSecurity" />
               {{ engine === "clickhouse" ? i18n.sql.https : i18n.sql.tls }}
             </label>
           </template>
-          <label class="sql-checkbox"><input v-model="readOnly" type="checkbox" />{{ i18n.sql.readOnly }}</label>
+          <label class="checkbox-label"><input v-model="readOnly" type="checkbox" />{{ i18n.sql.readOnly }}</label>
         </template>
         <template v-else>
-          <label class="sql-checkbox"><input v-model="sshEnabled" type="checkbox" />{{ isFile ? i18n.sql.onSshHost : i18n.sql.tunnel }}</label>
+          <label class="checkbox-label"><input v-model="sshEnabled" type="checkbox" />{{ isFile ? i18n.sql.onSshHost : i18n.sql.tunnel }}</label>
           <template v-if="sshEnabled">
             <div class="sql-field-pair wide">
-              <label>{{ i18n.sql.sshHost }}<input v-model="sshHost" spellcheck="false" required /></label>
-              <label>{{ i18n.sql.sshPort }}<input v-model.number="sshPort" type="number" min="1" max="65535" required /></label>
+              <label><span class="form-label">{{ i18n.sql.sshHost }}</span><input class="form-input" v-model="sshHost" spellcheck="false" required /></label>
+              <label><span class="form-label">{{ i18n.sql.sshPort }}</span><input class="form-input" v-model.number="sshPort" type="number" min="1" max="65535" required /></label>
             </div>
             <div class="sql-field-pair">
-              <label>{{ i18n.sql.sshUser }}<input v-model="sshUser" autocomplete="off" required /></label>
-              <label>{{ i18n.sql.sshAuth }}
-                <select v-model="sshAuth">
+              <label><span class="form-label">{{ i18n.sql.sshUser }}</span><input class="form-input" v-model="sshUser" autocomplete="off" required /></label>
+              <label><span class="form-label">{{ i18n.sql.sshAuth }}</span>
+                <select class="form-select" v-model="sshAuth">
                   <option value="agent">SSH Agent</option>
                   <option value="key">{{ i18n.sql.sshKey }}</option>
                   <option value="password">{{ i18n.sql.sshPassword }}</option>
                 </select>
               </label>
             </div>
-            <label v-if="sshAuth === 'key'">{{ i18n.sql.sshKey }}
+            <label v-if="sshAuth === 'key'"><span class="form-label">{{ i18n.sql.sshKey }}</span>
               <span class="sql-input-action">
-                <input v-model="sshKey" placeholder="~/.ssh/id_ed25519" spellcheck="false" required />
-                <button type="button" class="btn btn-secondary" @click="browse('key')">{{ i18n.sql.browse }}</button>
+                <input class="form-input" v-model="sshKey" placeholder="~/.ssh/id_ed25519" spellcheck="false" required />
+                <button type="button" class="btn btn-secondary btn-browse" @click="browse('key')">{{ i18n.sql.browse }}</button>
               </span>
             </label>
             <template v-if="engine === 'clickhouse' && canShareSsh">
-              <label class="sql-checkbox"><input v-model="forwardOnly" type="checkbox" />{{ i18n.sql.forwardOnly }}</label>
+              <label class="checkbox-label"><input v-model="forwardOnly" type="checkbox" />{{ i18n.sql.forwardOnly }}</label>
               <p class="sql-help">{{ i18n.sql.clickhouseSsh }}</p>
             </template>
             <p class="sql-help">{{ i18n.sql.sshPrompt }}</p>
@@ -271,20 +273,14 @@ onUnmounted(() => {
 
 <style scoped>
 .sql-settings { width: min(540px, calc(100vw - 28px)); }
-.sql-settings-tabs { display: flex; padding: 6px 12px; gap: 5px; border-bottom: 1px solid var(--border); }
-.sql-settings-tabs button { padding: 5px 9px; color: var(--text-secondary); background: transparent; border: 0; border-radius: 4px; }
-.sql-settings-tabs button[aria-pressed="true"] { color: var(--text-primary); background: var(--bg-hover); }
 .sql-dot { display: inline-block; margin-left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--green); vertical-align: middle; }
-.sql-settings-fields { display: grid; align-content: start; gap: 10px; min-height: 255px; }
-.sql-settings-fields label { display: grid; align-content: start; gap: 4px; color: var(--text-secondary); min-width: 0; }
-.sql-settings-fields label.sql-checkbox { display: flex; align-items: center; gap: 7px; }
-.sql-settings-fields input:not([type="checkbox"]), .sql-settings-fields select {
-  min-width: 0; width: 100%; color: var(--text-primary); background: var(--bg-surface);
-  border: 1px solid var(--border); border-radius: 4px; padding: 5px 7px;
-}
+.sql-settings-fields { display: grid; align-content: start; gap: 10px; min-height: 0; }
+.sql-settings-fields label { min-width: 0; }
+.sql-settings-fields label:not(.checkbox-label) { display: grid; align-content: start; }
+.sql-settings-fields :is(.form-input, .form-select) { min-width: 0; font-size: var(--font-size-sm); padding-block: 0; }
 .sql-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
 .sql-field-pair.wide { grid-template-columns: minmax(0, 1fr) 92px; }
-.sql-input-action { display: flex; gap: 5px; }
+.sql-input-action { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .sql-input-action button { flex-shrink: 0; }
 .sql-help { margin: 0; font-size: var(--font-size-sm); overflow-wrap: anywhere; color: var(--text-secondary); }
 .sql-settings-footer { flex-wrap: wrap; }

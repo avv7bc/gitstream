@@ -913,6 +913,7 @@ function onLayoutAction(action: LayoutAction) {
       </template>
       <template #branches>
         <MailFilters v-if="mailActive" />
+        <div v-else-if="activeSql" id="sql-navigator" />
         <BranchPanel
           v-show="!sourceWorkspace"
           ref="branchPanelRef"
@@ -1055,6 +1056,10 @@ function onLayoutAction(action: LayoutAction) {
 }
 .conflict-reopen:hover {
   background: var(--statusbar-hover);
+}
+
+#sql-navigator {
+  display: contents;
 }
 
 .app-layout {

@@ -27,7 +27,7 @@ watch(filter, () => { page.value = 0; });
 <template>
   <div class="sql-grid">
     <div v-if="result.columns.length" class="sql-grid-actions">
-      <input v-model="filter" :placeholder="i18n.sql.filter" :aria-label="i18n.sql.filter" />
+      <input v-model="filter" class="sql-field" :placeholder="i18n.sql.filter" :aria-label="i18n.sql.filter" />
       <button v-if="!structure" class="btn btn-secondary" @click="emit('export', visible)">{{ i18n.sql.csv }}</button>
     </div>
     <div v-if="result.columns.length" class="sql-grid-scroll" tabindex="0" :aria-label="i18n.sql.results">
@@ -64,20 +64,20 @@ watch(filter, () => { page.value = 0; });
 </template>
 
 <style scoped>
-.sql-grid { display: flex; flex-direction: column; min-height: 0; height: 100%; }
-.sql-grid-actions, .sql-grid-footer { display: flex; align-items: center; gap: 7px; padding: 5px 8px; flex-wrap: wrap; }
-.sql-grid-actions { justify-content: flex-end; border-bottom: 1px solid var(--border); }
-.sql-grid-actions input { max-width: 100%; min-width: 90px; width: 140px; background: var(--bg-surface); color: var(--text-primary); border: 1px solid var(--border); border-radius: 4px; padding: 4px 6px; }
+.sql-grid { display: flex; flex-direction: column; min-height: 0; flex: 1; }
+.sql-grid-actions, .sql-grid-footer { display: flex; align-items: center; gap: 6px; padding: 4px 8px; flex-wrap: wrap; background: var(--bg-secondary); }
+.sql-grid-actions { justify-content: flex-end; border-bottom: 1px solid var(--border-subtle); }
+.sql-grid-actions input { flex: 1 1 7em; max-width: 15em; text-overflow: ellipsis; }
 .sql-grid-scroll { min-height: 0; flex: 1; overflow: auto; }
-table { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--font-mono, monospace); font-size: var(--font-size-sm); }
-th, td { padding: 4px 8px; white-space: pre; max-width: 450px; text-align: left; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-thead th { position: sticky; top: 0; background: var(--bg-surface); font-weight: 600; }
+table { border-collapse: separate; border-spacing: 0; width: 100%; font-family: var(--font-mono); font-size: var(--font-size-sm); }
+th, td { height: var(--gr-row-h, 24px); padding: 2px 8px; white-space: pre; max-width: 450px; text-align: left; overflow: hidden; text-overflow: ellipsis; border-right: 1px solid var(--border-subtle); border-bottom: 1px solid var(--border-subtle); }
+thead th { position: sticky; top: 0; background: var(--bg-tertiary); font-weight: 600; }
 th:first-child { width: 28px; color: var(--text-secondary); text-align: right; }
 th button { padding: 0; border: 0; font: inherit; color: inherit; background: transparent; }
 th button:hover { color: var(--accent); }
-tbody tr:nth-child(even) { background: var(--bg-surface); }
+tbody tr:nth-child(even) { background: var(--bg-secondary); }
 tbody tr:hover { background: var(--bg-hover); }
 .sql-null { color: var(--text-secondary); font-style: italic; }
-.sql-grid-footer { color: var(--text-secondary); border-top: 1px solid var(--border); font-size: var(--font-size-sm); }
+.sql-grid-footer { color: var(--text-secondary); border-top: 1px solid var(--border-subtle); font-size: var(--font-size-xs); min-height: var(--statusbar-height); }
 .sql-page { display: flex; align-items: center; gap: 6px; margin-left: auto; }
 </style>

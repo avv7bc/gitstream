@@ -19,6 +19,7 @@ const view = sqlWorkspace(props.node.id, i18n.value.sql.query);
 const { failed, restored, retrying, connectionError } = monitorSqlConnection(view, () => props.node);
 const activeTab = computed(() => view.tabs.find(tab => tab.id === view.current) ?? view.tabs[0]);
 const editor = ref<InstanceType<typeof SqlEditor>>();
+const queryTabs = ref<HTMLElement>();
 const objectFilter = ref("");
 const layoutKey = "gitstream:sql-layout";
 type Layout = "stack" | "side" | "tabs";
@@ -26,7 +27,8 @@ const storedLayout = localStorage.getItem(layoutKey);
 const layout = ref<Layout>(storedLayout === "side" || storedLayout === "tabs" ? storedLayout : "stack");
 const editorPage = ref<"editor" | "results">("editor");
 const resultPage = ref<"rows" | "structure">("rows");
-const library = ref<"saved" | "history" | null>(null);
+const libraries = ["saved", "history"] as const;
+const library = ref<typeof libraries[number] | null>(null);
 const queryName = ref("");
 const saveNameOpen = ref(false);
 function reportError(error: unknown) {
@@ -64,11 +66,17 @@ const location = computed(() => {
   return profile.ssh ? target + " · SSH " + profile.ssh.host : target;
 });
 
+function revealQuery() {
+  queryTabs.value?.querySelector(".sql-tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+watch([() => activeTab.value.id, () => activeTab.value.name], revealQuery, { flush: "post" });
 watch(layout, value => localStorage.setItem(layoutKey, value));
 watch(() => view.selected, selected => {
   if (!selected) resultPage.value = "rows";
 });
 onMounted(() => {
+  revealQuery();
   if (!view.connected && !view.connectRequest && !view.statusError) void connect();
 });
 
@@ -281,8 +289,8 @@ async function createQuery(item?: SavedSql) {
     <div class="panel-title-bar sql-title">
       <MailIcon name="database" :size="15" />
       <span class="panel-title">SQL Manager</span>
-      <span class="sql-source-name">{{ node.name }}</span>
-      <select v-model="layout" :aria-label="i18n.sql.layout">
+      <span class="sql-source-name" :title="node.name">{{ node.name }}</span>
+      <select v-model="layout" class="sql-field" :aria-label="i18n.sql.layout">
         <option value="stack">{{ i18n.sql.stack }}</option>
         <option value="side">{{ i18n.sql.side }}</option>
         <option value="tabs">{{ i18n.sql.tabs }}</option>
@@ -295,87 +303,104 @@ async function createQuery(item?: SavedSql) {
         {{ retrying ? i18n.sql.reconnecting.replace("{n}", String(view.reconnectAttempt))
           : view.connectRequest ? i18n.sql.testing : view.connected ? i18n.sql.connected : i18n.sql.offline }}
       </span>
-      <button v-if="view.connected || view.connectRequest || retrying" class="btn btn-secondary" @click="disconnect">{{ i18n.sql.disconnect }}</button>
-      <button v-else class="btn btn-secondary" :disabled="disconnecting" @click="connect()">{{ i18n.sql.connect }}</button>
-      <button class="btn btn-secondary" @click="sqlSettings = { node }"><MailIcon name="settings" />{{ i18n.sql.settings }}</button>
+      <div class="sql-profile-actions">
+        <button v-if="view.connected || view.connectRequest || retrying" class="btn btn-secondary" @click="disconnect">{{ i18n.sql.disconnect }}</button>
+        <button v-else class="btn btn-secondary" :disabled="disconnecting" @click="connect()">{{ i18n.sql.connect }}</button>
+        <button class="btn btn-secondary" @click="sqlSettings = { node }"><MailIcon name="settings" />{{ i18n.sql.settings }}</button>
+      </div>
     </div>
 
-    <div class="sql-body" :class="'sql-layout-' + layout">
-      <aside class="sql-objects">
-        <div class="sql-strip">
-          <strong>{{ i18n.sql.objects }}</strong>
-          <button :disabled="!!view.connectRequest || retrying" :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="connect()"><MailIcon name="fetch" /></button>
+    <Teleport to="#sql-navigator" defer>
+      <aside class="sql-objects sidebar-tree" :aria-label="i18n.sql.objects">
+        <div class="panel-title-bar">
+          <span class="panel-title">{{ i18n.sql.objects }}</span>
+          <button class="toolbar-btn" :disabled="!!view.connectRequest || retrying" :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="connect()"><MailIcon name="fetch" /></button>
         </div>
-        <input v-model="objectFilter" :placeholder="i18n.sql.searchObjects" :aria-label="i18n.sql.searchObjects" />
-        <div class="sql-object-list" v-memo="[objectGroups, selectedKey, available, view.connectRequest, i18n.sql.noObjects]">
-          <details v-for="[schema, objects] in objectGroups" :key="schema" open>
-            <summary><MailIcon name="custom" />{{ schema }}</summary>
-            <button v-for="object in objects" :key="objectKey(object)" :aria-pressed="selectedKey === objectKey(object)"
-              :title="object.kind" :disabled="!available" @click="pickObject(object)" @dblclick="preview">
-              <MailIcon name="list" />{{ object.name }}
-            </button>
+        <input v-model="objectFilter" class="sql-field" :placeholder="i18n.sql.searchObjects" :aria-label="i18n.sql.searchObjects" />
+        <div class="sections sql-object-list" v-memo="[objectGroups, selectedKey, available, view.connectRequest, i18n.sql.noObjects]">
+          <details v-for="[schema, objects] in objectGroups" :key="schema" class="section" open>
+            <summary class="section-header">
+              <MailIcon name="right" class="chevron" :size="12" />
+              <span class="sql-object-name" :title="schema">{{ schema }}</span>
+              <span class="section-count">{{ objects.length }}</span>
+            </summary>
+            <div class="section-items">
+              <button v-for="object in objects" :key="objectKey(object)" class="sidebar-item"
+                :class="{ selected: selectedKey === objectKey(object) }" :aria-pressed="selectedKey === objectKey(object)"
+                :title="object.name + ' · ' + object.kind" :disabled="!available" @click="pickObject(object)" @dblclick="preview">
+                <MailIcon name="list" /><span class="sql-object-name">{{ object.name }}</span>
+              </button>
+            </div>
           </details>
           <p v-if="!objectGroups.size && !view.connectRequest" class="sql-hint">{{ i18n.sql.noObjects }}</p>
         </div>
-        <button v-if="view.moreObjects" class="btn btn-secondary sql-load-more" :disabled="!available" @click="connect(true)">{{ i18n.sql.loadMore }}</button>
-        <button v-if="view.selected" class="btn btn-secondary sql-preview" :disabled="!available" @click="preview">{{ i18n.sql.preview }}</button>
+        <button v-if="view.moreObjects" class="toolbar-btn sql-load-more" :disabled="!available" @click="connect(true)">{{ i18n.sql.loadMore }}</button>
+        <button v-if="view.selected" class="toolbar-btn sql-preview" :disabled="!available" @click="preview">{{ i18n.sql.preview }}</button>
       </aside>
+    </Teleport>
 
-      <div class="sql-work-area">
-        <div class="sql-strip sql-query-tabs" :aria-label="i18n.sql.editor">
-          <div v-for="tab in view.tabs" :key="tab.id" class="sql-tab" :class="{ current: tab.id === activeTab.id }">
-            <button :aria-pressed="tab.id === activeTab.id" @click="view.current = tab.id; editorPage = 'editor'; resultPage = 'rows'; saveNameOpen = false">{{ tab.name }}</button>
+    <div class="sql-work-area" :class="'sql-layout-' + layout">
+      <div class="panel-title-bar sql-query-tabs" :aria-label="i18n.sql.editor">
+        <div ref="queryTabs" class="panel-tabs">
+          <div v-for="tab in view.tabs" :key="tab.id" class="panel-tab sql-tab" :class="{ active: tab.id === activeTab.id }">
+            <button :title="tab.name" :aria-pressed="tab.id === activeTab.id" @click="view.current = tab.id; editorPage = 'editor'; resultPage = 'rows'; saveNameOpen = false">{{ tab.name }}</button>
             <button :aria-label="i18n.toast.close + ' ' + tab.name" @click="closeTab(tab)">×</button>
           </div>
-          <button :aria-label="i18n.sql.newQuery" :title="i18n.sql.newQuery" @click="createQuery()"><MailIcon name="plus" /></button>
-          <div class="sql-library-tabs">
-            <button :aria-pressed="library === 'saved'" @click="library = library === 'saved' ? null : 'saved'">{{ i18n.sql.saved }}</button>
-            <button :aria-pressed="library === 'history'" @click="library = library === 'history' ? null : 'history'">{{ i18n.sql.history }}</button>
-          </div>
         </div>
-        <div v-if="library" class="sql-library">
-          <div v-for="(item, index) in library === 'saved' ? view.saved : view.history" :key="index" class="sql-library-item">
-            <button @click="createQuery(item)">{{ item.name }}</button>
-            <button v-if="library === 'saved'" :aria-label="i18n.repos.delete + ' ' + item.name" @click="deleteSaved(item)"><MailIcon name="trash" /></button>
-          </div>
-          <p v-if="!(library === 'saved' ? view.saved : view.history).length" class="sql-hint">{{ i18n.sql.noQueries }}</p>
+        <button class="toolbar-btn" :aria-label="i18n.sql.newQuery" :title="i18n.sql.newQuery" @click="createQuery()"><MailIcon name="plus" /></button>
+        <div class="sql-library-tabs">
+          <button v-for="kind in libraries" :key="kind" class="toolbar-btn"
+            :aria-label="i18n.sql[kind]" :title="i18n.sql[kind]" :aria-pressed="library === kind" @click="library = library === kind ? null : kind">
+            <MailIcon :name="kind === 'saved' ? 'star' : 'history'" /><span>{{ i18n.sql[kind] }}</span>
+          </button>
         </div>
-        <div v-if="layout === 'tabs'" class="sql-strip">
-          <button :aria-pressed="editorPage === 'editor'" @click="editorPage = 'editor'">{{ i18n.sql.editor }}</button>
-          <button :aria-pressed="editorPage === 'results'" @click="editorPage = 'results'">{{ i18n.sql.results }}</button>
+      </div>
+      <div v-if="library" class="sql-library">
+        <div v-for="(item, index) in library === 'saved' ? view.saved : view.history" :key="index" class="sql-library-item">
+          <button class="toolbar-btn" @click="createQuery(item)">{{ item.name }}</button>
+          <button v-if="library === 'saved'" class="toolbar-btn" :aria-label="i18n.repos.delete + ' ' + item.name" @click="deleteSaved(item)"><MailIcon name="trash" /></button>
         </div>
+        <p v-if="!(library === 'saved' ? view.saved : view.history).length" class="sql-hint">{{ i18n.sql.noQueries }}</p>
+      </div>
+      <div v-if="layout === 'tabs'" class="panel-title-bar">
+        <div class="panel-tabs">
+          <button class="panel-tab" :class="{ active: editorPage === 'editor' }" :aria-pressed="editorPage === 'editor'" @click="editorPage = 'editor'">{{ i18n.sql.editor }}</button>
+          <button class="panel-tab" :class="{ active: editorPage === 'results' }" :aria-pressed="editorPage === 'results'" @click="editorPage = 'results'">{{ i18n.sql.results }}</button>
+        </div>
+      </div>
 
-        <div class="sql-panes">
-          <div v-show="layout !== 'tabs' || editorPage === 'editor'" class="sql-editor-pane">
-            <div class="sql-strip">
-              <button v-if="activeTab.pending" class="btn btn-secondary" @click="cancel">{{ i18n.sql.cancel }}</button>
-              <button v-else class="btn btn-primary" :disabled="!available || !activeTab.sql.trim()" title="Ctrl / ⌘ + Enter" @click="editor?.run()">▶ {{ i18n.sql.run }}</button>
-              <button :disabled="!activeTab.sql.trim()" @click="beginSave">{{ i18n.sql.saveQuery }}</button>
-            </div>
-            <form v-if="saveNameOpen" class="sql-strip sql-name-form" @submit.prevent="storeQuery">
-              <input v-model="queryName" :placeholder="i18n.sql.queryName" :aria-label="i18n.sql.queryName" required />
-              <button type="submit" class="btn btn-primary">{{ i18n.mail.save }}</button>
-              <button type="button" class="btn btn-secondary" @click="saveNameOpen = false">{{ i18n.dialog.confirm.cancel }}</button>
-            </form>
-            <SqlEditor :key="activeTab.id" ref="editor" v-model="activeTab.sql" :engine="node.profile.engine" :title="i18n.sql.editor"
-              :schema="completion" @run="run" />
+      <div class="sql-panes">
+        <div v-show="layout !== 'tabs' || editorPage === 'editor'" class="sql-editor-pane">
+          <div class="sql-strip">
+            <button v-if="activeTab.pending" class="btn btn-secondary" @click="cancel">{{ i18n.sql.cancel }}</button>
+            <button v-else class="btn btn-primary" :disabled="!available || !activeTab.sql.trim()" title="Ctrl / ⌘ + Enter" @click="editor?.run()">▶ {{ i18n.sql.run }}</button>
+            <button class="toolbar-btn" :disabled="!activeTab.sql.trim()" @click="beginSave">{{ i18n.sql.saveQuery }}</button>
           </div>
-          <div v-show="layout !== 'tabs' || editorPage === 'results'" class="sql-result-pane">
-            <div class="sql-strip">
-              <button :aria-pressed="resultPage === 'rows'" @click="resultPage = 'rows'">{{ i18n.sql.results }}</button>
-              <button :aria-pressed="resultPage === 'structure'" :disabled="!view.selected" @click="resultPage = 'structure'">{{ i18n.sql.structure }}</button>
-              <span v-if="view.selected && resultPage === 'structure'" class="sql-object-name">{{ view.selected.schema }}.{{ view.selected.name }}</span>
+          <form v-if="saveNameOpen" class="sql-strip sql-name-form" @submit.prevent="storeQuery">
+            <input v-model="queryName" class="sql-field" :placeholder="i18n.sql.queryName" :aria-label="i18n.sql.queryName" required />
+            <button type="submit" class="btn btn-primary">{{ i18n.mail.save }}</button>
+            <button type="button" class="btn btn-secondary" @click="saveNameOpen = false">{{ i18n.dialog.confirm.cancel }}</button>
+          </form>
+          <SqlEditor :key="activeTab.id" ref="editor" v-model="activeTab.sql" :engine="node.profile.engine" :title="i18n.sql.editor"
+            :schema="completion" @run="run" />
+        </div>
+        <div v-show="layout !== 'tabs' || editorPage === 'results'" class="sql-result-pane">
+          <div class="panel-title-bar">
+            <div class="panel-tabs">
+              <button class="panel-tab" :class="{ active: resultPage === 'rows' }" :aria-pressed="resultPage === 'rows'" @click="resultPage = 'rows'">{{ i18n.sql.results }}</button>
+              <button class="panel-tab" :class="{ active: resultPage === 'structure' }" :aria-pressed="resultPage === 'structure'" :disabled="!view.selected" @click="resultPage = 'structure'">{{ i18n.sql.structure }}</button>
             </div>
-            <template v-if="resultPage === 'structure'">
-              <p v-if="view.columnRequest" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
-              <SqlResultTable v-else-if="view.columns" :result="view.columns" structure />
-            </template>
-            <template v-else>
-              <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
-              <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" @export="exportCsv" />
-              <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
-            </template>
+            <span v-if="view.selected && resultPage === 'structure'" class="sql-object-name">{{ view.selected.schema }}.{{ view.selected.name }}</span>
           </div>
+          <template v-if="resultPage === 'structure'">
+            <p v-if="view.columnRequest" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
+            <SqlResultTable v-else-if="view.columns" :result="view.columns" structure />
+          </template>
+          <template v-else>
+            <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
+            <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" @export="exportCsv" />
+            <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
+          </template>
         </div>
       </div>
     </div>
@@ -383,48 +408,95 @@ async function createQuery(item?: SavedSql) {
 </template>
 
 <style scoped>
-.sql-workspace, .sql-work-area, .sql-editor-pane, .sql-result-pane { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
-.sql-workspace { width: 100%; height: 100%; flex: 1; background: var(--bg-primary); color: var(--text-primary); }
-.sql-title { display: flex; align-items: center; gap: 7px; }
-.sql-title .mi { color: var(--accent); }
-.sql-source-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); }
-.sql-title select { margin-left: auto; }
-.sql-profile { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; padding: 5px 8px; border-bottom: 1px solid var(--border); }
-.sql-profile > span:first-child { flex: 1 1 170px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-secondary); font-size: var(--font-size-sm); }
-.sql-profile button { display: inline-flex; align-items: center; gap: 5px; }
-.sql-read-only, .sql-status { font-size: var(--font-size-sm); color: var(--text-secondary); }
-.sql-status.connected { color: var(--green); }
-.sql-body { display: grid; grid-template-columns: minmax(139px, 20%) minmax(0, 1fr); min-height: 0; flex: 1; }
-.sql-objects { display: flex; flex-direction: column; min-width: 0; min-height: 0; border-right: 1px solid var(--border); background: var(--bg-surface); }
-.sql-objects > input { margin: 6px; }
-.sql-objects strong { flex: 1; font-size: var(--font-size-sm); }
-.sql-object-list { min-height: 0; flex: 1; overflow: auto; }
-.sql-object-list summary { display: flex; gap: 5px; align-items: center; cursor: pointer; padding: 3px 6px; overflow-wrap: anywhere; }
-.sql-object-list details:not([open]) summary { color: var(--text-secondary); }
-.sql-object-list button { width: 100%; display: flex; align-items: center; text-align: left; gap: 5px; padding: 4px 6px 4px 19px; overflow-wrap: anywhere; }
-.sql-object-list .mi { flex-shrink: 0; color: var(--text-secondary); }
-.sql-preview, .sql-load-more { align-self: flex-start; margin: 6px; }
-.sql-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 4px; padding: 4px 6px; min-height: 30px; border-bottom: 1px solid var(--border); background: var(--bg-surface); }
-.sql-strip button:not(.btn), .sql-object-list button, .sql-library button { border: 0; border-radius: 3px; background: transparent; padding: 4px 6px; color: inherit; }
-.sql-object-list button { padding-left: 19px; }
-.sql-strip button:not(:disabled):hover, .sql-object-list button:hover, .sql-library button:hover { background: var(--bg-hover); }
-.sql-strip button[aria-pressed="true"], .sql-object-list button[aria-pressed="true"] { background: color-mix(in srgb, var(--accent) 18%, var(--bg-surface)); color: var(--text-primary); }
-.sql-query-tabs { max-height: 100px; overflow: auto; }
-.sql-tab, .sql-library-tabs, .sql-library-item { display: flex; align-items: center; gap: 2px; min-width: 0; }
-.sql-tab.current { border-radius: 3px; background: var(--bg-hover); }
-.sql-tab button:first-child { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 170px; }
-.sql-library-tabs { margin-left: auto; }
-.sql-library { max-height: 120px; overflow: auto; padding: 3px 6px; border-bottom: 1px solid var(--border); }
-.sql-library-item button:first-child { flex: 1; text-align: left; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.sql-panes { display: grid; flex: 1; min-height: 0; grid-template-rows: minmax(160px, .75fr) minmax(145px, 1.25fr); }
-.sql-layout-side .sql-panes { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
-.sql-layout-side .sql-editor-pane { border-right: 1px solid var(--border); }
-.sql-layout-tabs .sql-panes { grid-template-rows: minmax(0, 1fr); }
-.sql-layout-stack .sql-result-pane { border-top: 1px solid var(--border); }
-.sql-title select, .sql-workspace input {
-  min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: 4px;
-  background: var(--bg-primary); color: var(--text-primary); padding: 4px 6px;
+.sql-workspace, .sql-objects, .sql-work-area, .sql-editor-pane, .sql-result-pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
-.sql-object-name, .sql-hint { font-size: var(--font-size-sm); color: var(--text-secondary); margin: 0; }
+.sql-workspace, .sql-objects {
+  flex: 1;
+  height: 100%;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+  overflow: hidden;
+}
+.sql-workspace { background: var(--bg-primary); container-type: inline-size; }
+.sql-work-area { flex: 1; }
+.sql-title { gap: 6px; }
+.sql-title .mi, .sql-object-list .selected .mi { color: var(--accent); }
+.sql-title .panel-title { flex-shrink: 0; white-space: nowrap; }
+.sql-title select { margin-left: auto; max-width: 50%; }
+.sql-source-name, .sql-object-name, .sql-objects .panel-title, .sql-profile > span:first-child,
+.sql-tab button:first-child, .sql-library-item button:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.sql-source-name, .sql-object-list .mi { color: var(--text-secondary); }
+.sql-profile, .sql-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-secondary);
+}
+.sql-profile { gap: 6px 10px; color: var(--text-secondary); font-size: var(--font-size-xs); }
+.sql-profile > span:first-child { flex: 1 1 12em; }
+.sql-profile-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-left: auto; }
+.sql-status.connected { color: var(--green); }
+.sql-workspace :deep(.btn) { height: 26px; padding: 0 10px; gap: 5px; }
+.sql-objects .sql-field, .sql-workspace :deep(.sql-field) {
+  min-width: 0;
+  height: var(--gr-btn-h-sm, 23px);
+  padding: 0 7px;
+  font-size: var(--font-size-xs);
+}
+.sql-objects input::placeholder, .sql-workspace :deep(.sql-field::placeholder) { color: var(--text-muted); }
+.sql-objects .panel-title-bar button { margin-left: auto; padding: 4px; }
+.sql-objects > input { margin: 6px 8px; flex-shrink: 0; }
+.sql-object-list { min-height: 0; }
+.sql-object-list details[open] .chevron { transform: rotate(90deg); }
+.sql-object-list summary::-webkit-details-marker { display: none; }
+.sql-object-list button { width: 100%; text-align: left; }
+.sql-object-list .sql-object-name { text-transform: none; }
+.sql-load-more, .sql-preview { justify-content: center; margin: 4px 6px; background: var(--bg-surface); }
+.sql-query-tabs, .sql-result-pane .panel-title-bar { gap: 6px; overflow-x: auto; scrollbar-width: thin; }
+.sql-tab, .sql-library-tabs, .sql-library-item { display: flex; align-items: center; gap: 4px; }
+.sql-tab, .sql-library-tabs, .panel-tabs { flex-shrink: 0; }
+.sql-query-tabs .panel-tabs { flex-shrink: 1; min-width: 6em; overflow-x: auto; scrollbar-width: thin; }
+.sql-tab button { height: 100%; font-weight: inherit; }
+.sql-tab button:first-child { max-width: 18ch; }
+.sql-tab button:last-child { padding-inline: 3px; color: var(--text-muted); }
+.sql-tab button:last-child:hover { color: var(--text-primary); }
+.sql-library-tabs { margin-left: auto; }
+.sql-library-tabs button { white-space: nowrap; }
+.sql-library-tabs .mi { display: none; }
+@container (max-width: 540px) {
+  .sql-library-tabs .mi { display: block; }
+  .sql-library-tabs span { display: none; }
+}
+.sql-library-tabs button[aria-pressed="true"] { background: var(--bg-active); color: var(--text-primary); }
+.sql-library { max-height: 25%; overflow: auto; padding: 3px 6px; border-bottom: 1px solid var(--border-subtle); }
+.sql-library-item button:first-child { display: block; flex: 1; text-align: left; }
+.sql-name-form input { flex: 1 1 10em; }
+.sql-panes {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 3fr) minmax(0, 5fr);
+}
+.sql-layout-side .sql-panes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.sql-layout-side .sql-panes, .sql-layout-tabs .sql-panes { grid-template-rows: minmax(0, 1fr); }
+.sql-layout-side .sql-editor-pane { border-right: 1px solid var(--border); }
+.sql-layout-stack .sql-result-pane { border-top: 1px solid var(--border); }
+.sql-editor-pane, .sql-result-pane { overflow: auto; }
+.sql-result-pane .sql-object-name, .sql-hint { color: var(--text-secondary); }
 .sql-hint { padding: 7px 8px; }
+.sql-workspace .panel-tab:disabled, .sql-object-list button:disabled { opacity: 0.45; cursor: not-allowed; }
+:is(.sql-workspace, .sql-objects) :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 </style>
