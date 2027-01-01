@@ -720,7 +720,6 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
         </template>
         <button v-if="id === 'log' && log.entries.length" class="toolbar-btn sql-clear-log"
           :title="i18n.sql.clearLog" :aria-label="i18n.sql.clearLog" @click="log.clear"><MailIcon name="trash" /></button>
-        <span v-if="view.selected && id === 'structure'" class="sql-object-name">{{ view.selected.schema }}.{{ label(view.selected) }}</span>
       </template>
       <template #default="{ id }">
         <SqlExplorer v-if="id === 'objects'" :profile="node.profile" :objects="matches ?? view.objects" :selected="view.selected"
@@ -816,7 +815,7 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
 .sql-title { gap: 6px; min-height: 31px; white-space: nowrap; overflow-x: auto; color: var(--text-secondary); font-size: var(--font-size-xs); }
 .sql-title .mi { color: var(--accent); }
 .sql-title > * { flex-shrink: 0; }
-.sql-source-name, .sql-object-name, .sql-location, .sql-history button {
+.sql-source-name, .sql-location, .sql-history button {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -865,7 +864,7 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
 .sql-clear-log { margin-left: auto; }
 .sql-history { flex: 1; overflow: auto; padding: 3px 6px; }
 .sql-history button { display: block; width: 100%; text-align: left; }
-.sql-result-pane .sql-object-name, .sql-hint { color: var(--text-secondary); }
+.sql-hint { color: var(--text-secondary); }
 .sql-hint { padding: 7px 8px; }
 .sql-workspace :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 </style>
