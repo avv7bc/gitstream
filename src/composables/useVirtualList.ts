@@ -10,7 +10,9 @@ export function useVirtualList<T>(
   const scrollTop = ref(0);
   const containerHeight = ref(600);
 
-  function onScroll() {
+  let resizeObserver: ResizeObserver | undefined;
+
+  function measure() {
     const el = containerRef.value;
     if (!el) return;
     scrollTop.value = el.scrollTop;
@@ -20,13 +22,17 @@ export function useVirtualList<T>(
   onMounted(() => {
     const el = containerRef.value;
     if (el) {
-      containerHeight.value = el.clientHeight;
-      el.addEventListener("scroll", onScroll, { passive: true });
+      measure();
+      el.addEventListener("scroll", measure, { passive: true });
+      // Diff может смонтироваться скрытым и раскрыться без прокрутки.
+      resizeObserver = new ResizeObserver(measure);
+      resizeObserver.observe(el);
     }
   });
 
   onBeforeUnmount(() => {
-    containerRef.value?.removeEventListener("scroll", onScroll);
+    resizeObserver?.disconnect();
+    containerRef.value?.removeEventListener("scroll", measure);
   });
 
   const totalHeight = computed(() => items.value.length * LINE_HEIGHT);

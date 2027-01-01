@@ -7,7 +7,7 @@
 ## Как включается
 
 - Реестр — `src/skins/registry.ts` (id, раскладка, вариант по умолчанию, превью).
-- `useSkin()` ставит на `<html>` `data-skin="<id>"` (`default | fjord | graphite | focus`).
+- `useSkin()` ставит на `<html>` `data-skin="<id>"` (`default | fjord | graphite | focus | staging | gitcomet`).
 - `useTheme()` ставит на `<html>` `data-skin-variant="light|dark"` и `data-theme`.
   В Default `data-theme` хранит имя палитры, в остальных скинах — её светлый или тёмный вариант.
 - Выбор хранится в localStorage (`gitstream-skin`, `gitstream-skin-variant:<id>`).
@@ -31,6 +31,7 @@
    | fjord | Manrope | JetBrains Mono |
    | graphite | IBM Plex Sans | JetBrains Mono |
    | focus | Geist | Geist Mono |
+   | gitcomet | Geist | JetBrains Mono |
 
    Задавайте `--font-sans` / `--font-mono` под `:root[data-skin="<id>"]`.
    Если пользователь выбрал шрифт в настройках, он пишется inline-стилем на

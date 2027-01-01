@@ -1,0 +1,175 @@
+:root[data-skin="gitcomet"] .gc-layout,
+:root[data-skin="gitcomet"] :is(.gc-sidebar, .gc-inspector, .gc-pane) {
+  display: flex;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+}
+
+:root[data-skin="gitcomet"] :is(.gc-layout, .gc-pane) { flex: 1; }
+:root[data-skin="gitcomet"] :is(.gc-sidebar, .gc-inspector, .gc-pane) { flex-direction: column; }
+:root[data-skin="gitcomet"] .gc-sidebar {
+  background: var(--bg-secondary);
+  max-width: 29%;
+}
+:root[data-skin="gitcomet"] .gc-inspector { max-width: 40%; }
+:root[data-skin="gitcomet"] :is(.gc-split, .gc-details) { max-height: 75%; }
+:root[data-skin="gitcomet"] .resize-handle-v { width: 1px; }
+:root[data-skin="gitcomet"] .resize-handle-h { height: 1px; }
+:root[data-skin="gitcomet"] :is(.resize-handle-h, .resize-handle-v):not(:hover) { background: var(--gc-line); }
+:root[data-skin="gitcomet"] :is(.resize-handle-h, .resize-handle-v):hover::after {
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+}
+
+:root[data-skin="gitcomet"] .repository-tabs {
+  order: -1;
+  background: var(--gc-tabs);
+  border-color: var(--border);
+  padding: 3px 6px 0;
+}
+:root[data-skin="gitcomet"] .repository-tab-item {
+  min-height: 25px;
+  min-width: 100px;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 5px 5px 0 0;
+}
+:root[data-skin="gitcomet"] .repository-tab { font-size: var(--font-size-xs); }
+:root[data-skin="gitcomet"] .repository-tab::before {
+  content: "";
+  display: inline-block;
+  margin-right: 7px;
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: var(--text-muted);
+}
+:root[data-skin="gitcomet"] .repository-tab-item.is-active {
+  background: var(--bg-secondary);
+  border-color: var(--border);
+  box-shadow: 0 1px var(--bg-secondary);
+}
+:root[data-skin="gitcomet"] .is-active .repository-tab::before { background: var(--accent); }
+:root[data-skin="gitcomet"] .repository-tab-close { height: 20px; width: 20px; }
+
+:root[data-skin="gitcomet"] .toolbar { gap: 5px; border-color: var(--gc-line); }
+:root[data-skin="gitcomet"] .toolbar-brand:not(.inactive),
+:root[data-skin="gitcomet"] .toolbar-brand-repo {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+}
+:root[data-skin="gitcomet"] .toolbar-brand { max-width: 21%; margin-right: 5px; flex-shrink: 1; }
+:root[data-skin="gitcomet"] .toolbar-brand.has-repo .toolbar-brand-name { display: none; }
+:root[data-skin="gitcomet"] .toolbar-brand-repo > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+:root[data-skin="gitcomet"] .toolbar-brand-repo-name { font-weight: 600; }
+:root[data-skin="gitcomet"] .toolbar-brand-branch::before {
+  content: "";
+  display: inline-block;
+  vertical-align: -2px;
+  width: 14px;
+  height: 14px;
+  margin-right: 4px;
+  background: var(--accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5'%3E%3Ccircle cx='4' cy='12' r='2'/%3E%3Ccircle cx='12' cy='4' r='2'/%3E%3Cpath d='M4 10V2M4 10c0-4 8 0 8-4'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+:root[data-skin="gitcomet"] .toolbar .git-menus { order: -1; }
+:root[data-skin="gitcomet"] .toolbar .toolbar-btn-action {
+  min-width: 0;
+  background: transparent;
+  border-color: transparent;
+  color: var(--text-primary);
+  padding: 4px 6px;
+}
+:root[data-skin="gitcomet"] .toolbar :is(.toolbar-btn-action, .git-menus .toolbar-btn) > svg:first-child {
+  color: var(--accent);
+}
+:root[data-skin="gitcomet"] .toolbar .toolbar-btn-action:hover:not(:disabled),
+:root[data-skin="gitcomet"] .toolbar .toolbar-btn.open { background: var(--bg-hover); }
+:root[data-skin="gitcomet"] .toolbar-count {
+  display: inline;
+  font-variant-numeric: tabular-nums;
+  color: var(--accent);
+}
+:root[data-skin="gitcomet"] .toolbar-search { flex: 1 0 auto; }
+:root[data-skin="gitcomet"] .toolbar-spacer:last-of-type { flex: none; }
+:root[data-skin="gitcomet"] :is(.gc-tools, .gc-switch) {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="gitcomet"] .gc-switch {
+  padding: 3px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--text-secondary) 11%, var(--bg-secondary));
+}
+:root[data-skin="gitcomet"] :is(.gc-tools, .gc-switch) button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  justify-content: center;
+  height: 25px;
+  padding: 0 7px;
+  border-radius: var(--radius);
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+:root[data-skin="gitcomet"] :is(.gc-switch, .gc-tools) button:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+:root[data-skin="gitcomet"] .gc-switch button[aria-pressed="true"] {
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px #0001;
+}
+:root[data-skin="gitcomet"] .gc-tools > button[aria-pressed="true"] { color: var(--accent); }
+:root[data-skin="gitcomet"] .gc-right-toggle svg { transform: scaleX(-1); }
+:root[data-skin="gitcomet"] .gc-sidebar .gc-switch button:not(.gc-sources) { flex: 1; min-width: 0; }
+
+:root[data-skin="gitcomet"] .statusbar {
+  border-top: 1px solid var(--gc-line);
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="gitcomet"] :is(.statusbar-upstream, .statusbar-changes, .statusbar-last-op, .git-output-label) {
+  display: inline;
+  color: var(--text-secondary);
+  margin: 0 5px;
+  white-space: nowrap;
+}
+:root[data-skin="gitcomet"] .statusbar-left { min-width: 0; overflow: hidden; white-space: nowrap; }
+
+@container toolbar (max-width: 1390px) {
+  :root[data-skin="gitcomet"] .gc-modes span { display: none; }
+}
+@container toolbar (max-width: 1120px) {
+  :root[data-skin="gitcomet"] .toolbar-brand-repo-name { display: none; }
+  :root[data-skin="gitcomet"] .toolbar-brand { max-width: 13%; }
+}
+@media (max-width: 960px) {
+  :root[data-skin="gitcomet"] :is(.toolbar-brand:not(.inactive), .toolbar-separator, .statusbar-last-op, .statusbar-upstream, .toolbar-count) { display: none; }
+  :root[data-skin="gitcomet"] .gc-tools button { padding: 0 4px; }
+
+}
+@media (max-width: 720px) {
+  :root[data-skin="gitcomet"] .gc-layout { overflow-x: auto; }
+  :root[data-skin="gitcomet"] .gc-layout > main { min-width: min(320px, 85vw); }
+  :root[data-skin="gitcomet"] .gc-sidebar { min-width: 175px; }
+  :root[data-skin="gitcomet"] .gc-inspector { min-width: 230px; }
+  :root[data-skin="gitcomet"] .toolbar-search { order: 2; flex: 1 0 100%; }
+}
+
+:root[data-skin="gitcomet"] .toolbar :is(.mail-toolbar:has(.mail-brand:disabled), .toolbar-separator),
+:root[data-skin="gitcomet"] .toolbar:has(.toolbar-brand.inactive) :is(.git-menus, .git-actions) { display: none; }
+:root[data-skin="gitcomet"] .toolbar:has(.toolbar-brand.inactive) .toolbar-search { flex: none; }
+:root[data-skin="gitcomet"] .toolbar:has(.toolbar-brand.inactive) .toolbar-spacer:last-of-type { flex: 1; }
+
+:root[data-skin="gitcomet"] .gc-sidebar { container-type: inline-size; }
+@container (max-width: 202px) {
+  :root[data-skin="gitcomet"] .gc-sidebar .gc-switch button:not(.gc-sources) svg { display: none; }
+}

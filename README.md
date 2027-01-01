@@ -133,7 +133,7 @@ Use **+ → Add SQL source** in the Sources tree. PostgreSQL, ClickHouse and SQL
 - New sources open in read-only mode. SQL Manager runs a statement per request and displays up to 1,000 result rows. Query history lasts for the session. Saved queries persist locally in GitStream.
 
 ### Keyboard shortcuts
-- **Ctrl+K** — open commit dialog
+- **Ctrl+K** — focus the commit message in Staging and GitComet, or open the commit dialog in other skins
 - **Ctrl+T** — stage selected files
 - **Shift+Ctrl+T** — unstage selected files
 - **Ctrl+M** — merge branch
@@ -147,19 +147,21 @@ Use **+ → Add SQL source** in the Sources tree. PostgreSQL, ClickHouse and SQL
 - **Ctrl+A** — select all files in the file panel
 - **Alt+O / Ctrl+O** — toggle the Git output window
 - **Alt+P** — toggle the parameters panel (layout-independent)
-- **Ctrl+P** — command palette (Focus skin; in other skins it toggles the parameters panel)
-- **Ctrl+B** — show/hide the navigator (Focus skin)
+- **Ctrl+P** — command palette in Focus and GitComet, settings in other skins
+- **Ctrl+B** — show/hide the navigator in Focus and GitComet
 - **Esc** — close only the topmost dialog/window
 - In mail: **J / K** — next / previous conversation, **R** — reply, **C** — new message, **E** — archive, **Ctrl+A** — select all conversations, **Del** — delete, **/** — search, **Ctrl+Enter** — send
 
 ### Skins
-Skins change the whole look of the app — palette, fonts, panel shapes and, for Focus, the panel layout. In **Settings → Appearance**, pick a skin and set **Color Theme** to Light, Dark or Follow OS. Default offers additional color themes in the same menu.
+Skins change the whole look of the app — palette, fonts, panel shapes and the panel layout. In **Settings → Appearance**, pick a skin and set **Color Theme** to Light, Dark or Follow OS. Default offers additional color themes in the same menu.
 
 ![GitStream skins](docs/skins.jpg)
 
 - **Default** — the classic GitStream interface with all color themes
 - **Fjord** — frosted panel islands over a misty fjord, icy teal accent
 - **Graphite** — dense graphite interface: hairline dividers, blue accent, monospaced SHAs and tinted ref chips
+- **Staging** — separate unstaged and staged files with an inline commit form
+- **GitComet** — tabs above the toolbar, a branch and file navigator, color-coded history and inline staging. Select a file to open the diff. The toolbar switches between history, split view and full-height diff. **Ctrl+Shift+B** toggles the right pane. **Ctrl+Enter** in the message field commits the index. **Ctrl+Alt+Enter** opens the full commit dialog. **Ctrl+,** opens settings.
 - **Focus** — minimal chrome: icon rail with a slide-out navigator (**Ctrl+B**), diff as a bottom sheet, command palette (**Ctrl+P**) for actions, branches, commits and files
 
 ### System tray

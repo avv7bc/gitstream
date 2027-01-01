@@ -185,7 +185,7 @@ async function refreshAll(minimumGraphRows = 0, restoreOid?: string | null) {
 // чистая (нет изменений рабочего дерева), worktree-режим даёт пустую панель
 // Files — пользователю не видно никаких файлов.
 async function onBranchCheckedOut() {
-  selectedCommit.value = layout.value === "staging" ? "__worktree__" : null;
+  selectedCommit.value = inlineCommit.value ? "__worktree__" : null;
   await refreshAll();
 }
 
@@ -255,7 +255,7 @@ const detachRepoOpened = onRepoOpened(async () => {
   activeSql.value = null;
   viewport = { scrollTop: saved?.scrollTop ?? 0, searchScrollTop: saved?.searchScrollTop ?? 0 };
   restoreFile.value = saved?.commit && saved.file ? { commit: saved.commit, path: saved.file } : undefined;
-  selectedCommit.value = layout.value === "staging" ? "__worktree__" : null;
+  selectedCommit.value = inlineCommit.value ? "__worktree__" : null;
   selectedFile.value = null;
   clearDiff();
   try {
@@ -700,10 +700,9 @@ function onKeydownCapture(e: KeyboardEvent) {
 
 function onKeydown(e: KeyboardEvent) {
   if (mailDialogOpen.value || sqlSettings.value || sqlRemoving.value) return;
-  // Alt+P — параметры в любом скине; Ctrl+P — тоже, кроме раскладки Focus,
-  // где Ctrl+P открывает её командную палитру.
+  const palette = layout.value === "focus" || layout.value === "gitcomet";
   if ((e.ctrlKey || e.metaKey || e.altKey) && !e.shiftKey && e.code === "KeyP"
-      && !(layout.value === "focus" && !e.altKey)) {
+      && (!palette || e.altKey)) {
     e.preventDefault();
     showSettingsDialog.value = !showSettingsDialog.value;
     return;
@@ -859,14 +858,16 @@ onUnmounted(() => {
 // --- Раскладка панелей ---
 // Размеры панелей и ручки resize живут в компонентах раскладок (src/layouts).
 const { layout } = useSkin();
+const inlineCommit = computed(() => layout.value === "staging" || layout.value === "gitcomet");
+const layoutRef = ref<{ revealInspector?: () => void } | null>(null);
 const layoutComponent = computed(() => LAYOUTS[layout.value]);
 
 const stagingPanel = ref<InstanceType<typeof StagingPanel> | null>(null);
-const showStagingPanel = computed(() => layout.value === "staging"
+const showStagingPanel = computed(() => inlineCommit.value
   && !!repoPath.value && (!selectedCommit.value || selectedCommit.value === "__worktree__"));
 
-watch(layout, value => {
-  if (value === "staging" && repoPath.value && !mailActive.value && !previewStash.value) {
+watch(inlineCommit, enabled => {
+  if (enabled && repoPath.value && !sourceWorkspace.value && !previewStash.value) {
     clearSearch();
     selectedCommit.value = "__worktree__";
   }
@@ -874,13 +875,14 @@ watch(layout, value => {
 
 async function openCommit() {
   if (!repoPath.value || mailActive.value) return;
-  if (layout.value !== "staging") {
+  if (!inlineCommit.value) {
     showCommitDialog.value = true;
     return;
   }
   previewStash.value = null;
   clearSearch();
   selectedCommit.value = "__worktree__";
+  layoutRef.value?.revealInspector?.();
   await nextTick();
   stagingPanel.value?.focusMessage();
 }
@@ -892,6 +894,7 @@ function onPaneCommitted() {
 function onLayoutAction(action: LayoutAction) {
   switch (action) {
     case "commit": void openCommit(); break;
+    case "commit-dialog": if (repoPath.value && !indexBusy.value) showCommitDialog.value = true; break;
     case "discard": showDiscardDialog.value = true; break;
     case "push": handlePushRequest("origin", false); break;
     case "pull": openPullDialog(); break;
@@ -938,6 +941,7 @@ function onLayoutAction(action: LayoutAction) {
     <!-- Main body: раскладка панелей задаётся скином (src/layouts) -->
     <component
       :is="layoutComponent"
+      ref="layoutRef"
       :inert="mailDialogOpen || restoringRepo"
       :aria-busy="restoringRepo"
       @commit="openCommit"
@@ -986,7 +990,8 @@ function onLayoutAction(action: LayoutAction) {
         />
       </template>
       <template v-if="showStagingPanel" #staging>
-        <StagingPanel ref="stagingPanel" @committed="onPaneCommitted" />
+        <StagingPanel ref="stagingPanel" :show-dialog-button="layout === 'gitcomet'"
+          @open-dialog="showCommitDialog = true" @committed="onPaneCommitted" />
       </template>
       <template #details>
         <CommitDetails />

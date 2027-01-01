@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch, onMounted, onUnmounted } from "vue";
+import { useSkin } from "@/composables/useSkin";
 import { useLog } from "@/composables/useLog";
 import { useCommitOverlap } from "@/composables/useCommitOverlap";
 import { logError } from "@/composables/useProgress";
@@ -12,6 +13,13 @@ import type { RefLabel, GraphLine } from "@/types";
 import { highlight } from "@/utils/highlight";
 import { useI18n } from "@/composables/useI18n";
 import { GRAPH_ROW_HEIGHT, commitRow, visibleGraphRows } from "@/utils/graphWindow";
+
+const { skin } = useSkin();
+const gitcomet = computed(() => skin.value === "gitcomet");
+
+function initials(name: string) {
+  return name.trim().split(/\s+/).slice(0, 2).map(part => part[0]).join("").toUpperCase();
+}
 
 const props = defineProps<{ restoring?: boolean }>();
 
@@ -678,7 +686,8 @@ function formatDate(iso: string): string {
 <template>
   <div class="commit-graph" :style="{ '--author-col-w': (maxAuthorLen + 2) + 'ch', '--graph-col-w': graphColW + 'px' }" @contextmenu.prevent>
     <div class="panel-title-bar">
-      <span class="panel-title">Graph<template v-if="repoName"> | {{ repoName }}</template></span>
+      <span v-if="gitcomet" class="panel-title">{{ i18n.gitcomet.history }} <span class="gc-total">{{ historyActive ? historyResults.length : graphCount || commits.length }}</span></span>
+      <span v-else class="panel-title">Graph<template v-if="repoName"> | {{ repoName }}</template></span>
       <div class="graph-toolbar">
         <button class="overlap-toggle" type="button" :aria-pressed="overlapEnabled"
           :aria-label="i18n.commitOverlap.title" v-tooltip="i18n.commitOverlap.title"
@@ -730,6 +739,7 @@ function formatDate(iso: string): string {
             <div
               v-if="!commit"
               class="graph-row wt-row"
+              :style="gitcomet ? { '--gc-lane': laneColor(wtCol) } : undefined"
               :class="{ selected: isWorkingTreeSelected }"
               @mousedown.shift.prevent
               @click="handleWtClick"
@@ -759,7 +769,8 @@ function formatDate(iso: string): string {
               </div>
               <span v-if="overlapEnabled" class="overlap-col"></span>
               <div class="message-col">
-                <span class="wt-label">Working Tree/Index ({{ changedCount > 0 ? changedCount + ' changed' : 'clean' }})</span>
+                <span v-if="gitcomet" class="wt-label">{{ changedCount ? i18n.gitcomet.changes + ' (' + changedCount + ')' : i18n.gitcomet.clean }}</span>
+                <span v-else class="wt-label">Working Tree/Index ({{ changedCount > 0 ? changedCount + ' changed' : 'clean' }})</span>
               </div>
               <span class="author-col"></span>
               <span class="date-col"></span>
@@ -769,6 +780,7 @@ function formatDate(iso: string): string {
             <div
               v-else
               class="graph-row"
+              :style="gitcomet ? { '--gc-lane': laneColor(commit.column) } : undefined"
               :class="{
                 selected: selectedCommit === commit.oid,
                 'is-parent': selectedParents.has(commit.oid),
@@ -870,35 +882,43 @@ function formatDate(iso: string): string {
 
             <!-- Message + refs -->
             <div class="message-col">
-              <template v-if="isCurrentBranchRow(commit)">
-                <span
-                  v-if="currentBranch && currentBranch.ahead > 0"
-                  class="ref-label ref-ahead"
-                  :title="`${currentBranch.ahead} ahead`"
-                >+{{ currentBranch.ahead }}</span>
-                <span
-                  v-if="currentBranch && currentBranch.behind > 0"
-                  class="ref-label ref-behind"
-                  :title="`${currentBranch.behind} behind`"
-                >&minus;{{ currentBranch.behind }}</span>
-              </template>
-              <component
-                :is="canOpenWorktree(r) ? 'button' : 'span'"
-                v-for="r in commit.refs"
-                :key="`${r.kind}:${r.name}`"
-                :class="refClass(r)"
-                :type="canOpenWorktree(r) ? 'button' : undefined"
-                :aria-label="canOpenWorktree(r) ? `${i18n.branches.switchWorktree} — ${r.name}` : undefined"
-                @click="openWorktreeRef(r, $event)"
-              >
-                <RefIcon v-if="!worktreeForRef(r)" :kind="r.kind" />
-                <WorktreeBadge :worktree="worktreeForRef(r)" />
-                <span v-html="highlight(r.name, graphFilter)" />
-              </component>
+              <span class="graph-refs" :title="gitcomet ? commit.refs.map(r => r.name).join(', ') : undefined">
+                <template v-if="isCurrentBranchRow(commit)">
+                  <span
+                    v-if="currentBranch && currentBranch.ahead > 0"
+                    class="ref-label ref-ahead"
+                    :title="`${currentBranch.ahead} ahead`"
+                  >+{{ currentBranch.ahead }}</span>
+                  <span
+                    v-if="currentBranch && currentBranch.behind > 0"
+                    class="ref-label ref-behind"
+                    :title="`${currentBranch.behind} behind`"
+                  >&minus;{{ currentBranch.behind }}</span>
+                </template>
+                <component
+                  :is="canOpenWorktree(r) ? 'button' : 'span'"
+                  v-for="r in commit.refs"
+                  :key="`${r.kind}:${r.name}`"
+                  :class="refClass(r)"
+                  :data-ref="gitcomet ? r.kind : undefined"
+                  :type="canOpenWorktree(r) ? 'button' : undefined"
+                  :aria-label="canOpenWorktree(r) ? `${i18n.branches.switchWorktree} — ${r.name}` : undefined"
+                  @click="openWorktreeRef(r, $event)"
+                >
+                  <RefIcon v-if="!worktreeForRef(r)" :kind="r.kind" />
+                  <WorktreeBadge :worktree="worktreeForRef(r)" />
+                  <span v-html="highlight(r.name, graphFilter)" />
+                </component>
+                <span v-if="gitcomet && commit.refs.length > 1" class="gc-more-refs">+{{ commit.refs.length - 1 }}</span>
+              </span>
               <span class="commit-message" v-html="highlight(commit.message.split('\n')[0], graphFilter)" />
             </div>
 
-            <span class="author-col" v-html="highlight(commit.author, graphFilter)" />
+            <span v-if="gitcomet" class="author-col" :title="commit.author">
+              <span class="gc-avatar" aria-hidden="true" :style="{ '--gc-avatar': laneColor(commit.author.charCodeAt(0) || 0) }">{{ initials(commit.author) }}</span>
+              <span v-html="highlight(commit.author, graphFilter)" />
+            </span>
+            <span v-else class="author-col" v-html="highlight(commit.author, graphFilter)" />
             <span class="date-col" v-html="highlight(formatDate(commit.date), graphFilter)" />
 
             <span class="hash-col" v-html="highlight(commit.short_oid, graphFilter)" />
@@ -1245,6 +1265,8 @@ function formatDate(iso: string): string {
 .graph-col-head {
   font-size: var(--font-size-xs);
 }
+
+.graph-refs { display: contents; }
 
 /* Ref labels */
 .ref-label {

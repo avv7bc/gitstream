@@ -1,0 +1,152 @@
+:root[data-skin="gitcomet"] .commit-graph {
+  --gc-refs: clamp(95px, 17cqi, 175px);
+  background: var(--bg-primary);
+}
+:root[data-skin="gitcomet"] .commit-graph > .panel-title-bar { height: 31px; }
+:root[data-skin="gitcomet"] .gc-total {
+  margin-left: 5px;
+  color: var(--text-muted);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+:root[data-skin="gitcomet"] .graph-filter { width: clamp(110px, 26cqi, 250px); height: 23px; }
+:root[data-skin="gitcomet"] .graph-header {
+  display: flex;
+  height: 27px;
+  background: var(--bg-primary);
+  font-weight: 600;
+  color: var(--text-secondary);
+}
+:root[data-skin="gitcomet"] :is(.graph-row, .graph-header) { padding: 0 9px; }
+:root[data-skin="gitcomet"] .graph-header > :is(.graph-col, .author-col) {
+  border-right: 1px solid var(--border-subtle);
+}
+:root[data-skin="gitcomet"] .graph-header .graph-col { width: calc(var(--gc-refs) + var(--graph-col-w)); }
+:root[data-skin="gitcomet"] .graph-header .message-col { padding-left: 7px; }
+:root[data-skin="gitcomet"] .graph-row.selected {
+  background: var(--gc-tint);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 72%, transparent);
+}
+:root[data-skin="gitcomet"] .graph-row.is-head:not(.selected):not(:hover) {
+  background: color-mix(in srgb, var(--accent) 7%, var(--bg-primary));
+}
+:root[data-skin="gitcomet"] .graph-row .graph-col {
+  height: 100%;
+  background: linear-gradient(90deg, transparent 26%, color-mix(in srgb, var(--gc-lane) 12%, transparent));
+  box-shadow: inset -2px 0 var(--gc-lane);
+}
+:root[data-skin="gitcomet"] .graph-row .lane-path { stroke-width: 1.4; }
+:root[data-skin="gitcomet"] .graph-row .graph-node:not(.is-unpushed, .is-merge, .is-head) {
+  fill: var(--gc-lane);
+  r: 2px;
+  stroke-width: 1px;
+}
+:root[data-skin="gitcomet"] .wt-row circle { fill: var(--bg-primary); stroke: var(--gc-lane); }
+:root[data-skin="gitcomet"] .graph-node.is-head { fill: var(--gc-lane); stroke: var(--gc-lane); }
+:root[data-skin="gitcomet"] .graph-node.is-merge { r: 5px; }
+:root[data-skin="gitcomet"] .graph-row:not(.wt-row) .message-col { display: contents; }
+:root[data-skin="gitcomet"] .graph-row::before {
+  content: "";
+  order: -1;
+  flex: 0 0 var(--gc-refs);
+}
+:root[data-skin="gitcomet"] .graph-row .graph-refs {
+  position: absolute;
+  left: 9px;
+  width: var(--gc-refs);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding-right: 5px;
+}
+:root[data-skin="gitcomet"] .graph-row :is(.commit-message, .wt-label) {
+  flex: 1;
+  padding-inline: 7px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
+}
+:root[data-skin="gitcomet"] .graph-row .ref-label {
+  min-width: 0;
+  flex-shrink: 1;
+  gap: 3px;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--gc-line);
+  border-radius: 12px;
+  padding: 0 5px;
+  line-height: 17px;
+  font-weight: 500;
+}
+:root[data-skin="gitcomet"] .ref-label > span:last-child {
+  min-width: 0;
+  text-overflow: ellipsis;
+  overflow: hidden;
+  direction: rtl;
+  text-align: left;
+}
+:root[data-skin="gitcomet"] .graph-refs .ref-current-branch {
+  background: var(--gc-solid);
+  color: #fff;
+  border-color: transparent;
+  order: -1;
+}
+:root[data-skin="gitcomet"] .graph-refs .ref-tag { background: var(--gc-tint); color: var(--accent); }
+:root[data-skin="gitcomet"] .graph-refs :is(.ref-ahead, .ref-behind) { flex-shrink: 0; }
+:root[data-skin="gitcomet"] .graph-refs .ref-ahead { color: var(--green); }
+:root[data-skin="gitcomet"] .graph-refs .ref-behind { color: var(--red); }
+:root[data-skin="gitcomet"] .graph-refs:has(.ref-label):is(:hover, :focus-within) {
+  z-index: 1;
+  width: max-content;
+  max-width: calc(100% - 18px);
+  flex-wrap: wrap;
+  top: 2px;
+  background: var(--bg-hover);
+}
+:root[data-skin="gitcomet"] .graph-row { position: relative; }
+:root[data-skin="gitcomet"] .gc-more-refs {
+  flex: none;
+  padding: 1px 5px;
+  color: var(--text-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--gc-line);
+  border-radius: 12px;
+  font-size: var(--font-size-xs);
+}
+:root[data-skin="gitcomet"] .graph-refs:is(:hover, :focus-within) .gc-more-refs,
+:root[data-skin="gitcomet"] .graph-refs:not(:hover, :focus-within) [data-ref] ~ [data-ref] {
+  display: none;
+}
+:root[data-skin="gitcomet"] .graph-body .author-col {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: clamp(105px, 17cqi, 172px);
+  color: var(--text-secondary);
+}
+:root[data-skin="gitcomet"] .author-col span:last-child { overflow: hidden; text-overflow: ellipsis; }
+:root[data-skin="gitcomet"] .gc-avatar {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  background: color-mix(in srgb, var(--gc-avatar) 21%, transparent);
+  color: color-mix(in srgb, var(--gc-avatar) 60%, var(--text-primary));
+  font-size: 8px;
+  font-weight: 600;
+}
+:root[data-skin="gitcomet"] .graph-body .date-col { width: 125px; font-variant-numeric: tabular-nums; }
+@container (max-width: 720px) {
+  :root[data-skin="gitcomet"] .graph-body .date-col { display: none; }
+}
+@container (max-width: 560px) {
+  :root[data-skin="gitcomet"] .graph-body .author-col { display: none; }
+  :root[data-skin="gitcomet"] .graph-body { --gc-refs: 86px; }
+}
+@container (max-width: 380px) {
+  :root[data-skin="gitcomet"] .graph-row :is(.ref-ahead, .ref-behind) { display: none; }
+  :root[data-skin="gitcomet"] .graph-row .ref-icon { display: none; }
+  :root[data-skin="gitcomet"] .commit-graph .panel-title { display: none; }
+}

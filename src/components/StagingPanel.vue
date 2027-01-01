@@ -14,7 +14,8 @@ import { statusI18nKey, statusLetter } from "./dialogs/dialogParts";
 
 type Side = "unstaged" | "staged";
 
-const emit = defineEmits<{ committed: [] }>();
+const props = defineProps<{ showDialogButton?: boolean }>();
+const emit = defineEmits<{ committed: []; openDialog: [] }>();
 const { repoPath } = useRepo();
 const { files, selectedFile, selectedPaths, stageFiles, unstageFiles } = useFiles();
 const { diffContext, diffFile, clearDiff } = useDiff();
@@ -112,6 +113,7 @@ async function submit() {
 }
 
 function onMessageKeydown(event: KeyboardEvent) {
+  if (props.showDialogButton && event.altKey) return;
   if (!event.isComposing && event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
     event.preventDefault();
     event.stopPropagation();
@@ -159,6 +161,9 @@ function onMessageKeydown(event: KeyboardEvent) {
 
     <form class="staging-form" @submit.prevent="submit">
       <label for="staging-message">{{ i18n.staging.message }}</label>
+      <button v-if="showDialogButton" type="button" class="gc-commit-dialog"
+        :disabled="submitting || indexBusy || !repoPath" :title="i18n.gitcomet.commitDialog + ' (Ctrl+Alt+Enter)'"
+        @click="emit('openDialog')">{{ i18n.gitcomet.commitDialog }}…</button>
       <textarea id="staging-message" ref="messageInput" v-model="message" rows="3"
         :disabled="submitting || !repoPath" :placeholder="i18n.dialog.commit.messagePlaceholder"
         @keydown="onMessageKeydown" />

@@ -14,7 +14,7 @@
 | `graph` | `CommitGraph` (лог + lane-граф, контекстное меню коммитов) |
 | `details` | `CommitDetails` |
 | `files` | `FileList` (working tree / файлы коммита) |
-| `staging` | `StagingPanel` вместо `details` и `files` при выбранной рабочей копии в Staging |
+| `staging` | `StagingPanel` вместо `details` и `files` при выбранной рабочей копии в Staging и GitComet |
 | `diff` | `SideBySideDiffView` (unified + side-by-side, выбор строк) |
 
 В режиме почты или предпросмотра stash слот `workspace` занимает место
@@ -101,3 +101,4 @@ localStorage. У каждой раскладки свой ключ (`gitstream-l
 - `ClassicLayout.vue` — Default, Fjord, Graphite.
 - `FocusLayout.vue` — своя (иконочная рейка, выдвижной навигатор, diff-лист).
 - `StagingLayout.vue` — граф и diff в центре, индекс и коммит в правой панели.
+- `GitCometLayout.vue` — вкладки веток, файлов и источников слева, три режима истории и diff в центре. При выборе рабочей копии слот `files` доступен слева, а `staging` справа. При выборе коммита `files` переходит под `details`. Метод `revealInspector()` раскрывает правую панель перед фокусом на сообщении коммита.

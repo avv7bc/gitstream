@@ -20,7 +20,7 @@ onMounted(() => {
 });
 
 const { mode } = useTheme();
-const { skin, variantMode, isDefaultSkin } = useSkin();
+const { skin, variantMode, resolvedVariant, isDefaultSkin } = useSkin();
 
 const colorMode = computed<ThemeMode>({
   get: () => isDefaultSkin.value ? mode.value : variantMode.value,
@@ -292,7 +292,8 @@ watch(locale, () => scheduleSave());
                 :aria-checked="skin === sk.id"
                 @click="skin = sk.id"
               >
-                <img class="skin-preview" :src="sk.preview" alt="" draggable="false" />
+                <img class="skin-preview" :src="resolvedVariant === 'light' && sk.lightPreview ? sk.lightPreview : sk.preview"
+                  alt="" draggable="false" />
                 <span class="skin-name">{{ i18n.settings.skins[sk.id].name }}</span>
                 <span class="skin-desc">{{ i18n.settings.skins[sk.id].desc }}</span>
               </button>

@@ -1,0 +1,102 @@
+@import "./gitcomet/layout.css";
+@import "./gitcomet/history.css";
+@import "./gitcomet/panels.css";
+
+:root[data-skin="gitcomet"] {
+  --font-sans: "Geist", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  --radius: 3px;
+  --radius-lg: 6px;
+  --toolbar-height: 40px;
+  --statusbar-height: 28px;
+  --statusbar-bg: var(--bg-secondary);
+  --statusbar-fg: var(--text-primary);
+  --statusbar-fg-muted: var(--text-secondary);
+  --statusbar-hover: var(--bg-hover);
+  --mail-selection: var(--bg-active);
+  --gc-line: color-mix(in srgb, var(--border) 70%, var(--bg-primary));
+  --gc-tint: color-mix(in srgb, var(--accent) 16%, var(--bg-primary));
+  --gc-shadow: 0 8px 26px #050b1a38, 0 1px 5px #050b1a16;
+}
+
+:root[data-skin="gitcomet"][data-skin-variant="dark"] {
+  color-scheme: dark;
+  --bg-primary: #0d0f13;
+  --bg-secondary: #1f232b;
+  --bg-tertiary: #1b1e25;
+  --bg-surface: #232731;
+  --bg-hover: #222632;
+  --bg-active: #23334b;
+  --bg-tooltip: #232731;
+  --gc-input: #2a2d37;
+  --gc-tabs: #2e3b50;
+  --gc-solid: #306ad0;
+  --text-primary: #eff1f5;
+  --text-secondary: #b0b9c9;
+  --text-muted: #9ea5b4;
+  --border: #383f4c;
+  --border-subtle: #252a33;
+  --accent: #6ca5ff;
+  --accent-hover: #89baff;
+  --green: #76d39c;
+  --red: #fb8782;
+  --yellow: #f3bf72;
+  --blue: #70a6fa;
+  --purple: #c1a4ff;
+  --teal: #72d6cf;
+  --orange: #f2a53a;
+  --unpushed: #f2a53a;
+  --diff-added-bg: #254134;
+  --diff-added-line: #1d2c28;
+  --diff-removed-bg: #4b292d;
+  --diff-removed-line: #2e2125;
+  --diff-word-added-bg: #76d39c40;
+  --diff-word-removed-bg: #e7878247;
+  --lane-1: #ff5252;
+  --lane-2: #c4b494;
+  --lane-3: #98bf95;
+  --lane-4: #72d5c6;
+  --lane-5: #789af4;
+  --lane-6: #cd97ea;
+}
+
+:root[data-skin="gitcomet"][data-skin-variant="light"] {
+  color-scheme: light;
+  --bg-primary: #fff;
+  --bg-secondary: #dfe3ea;
+  --bg-tertiary: #f2f4f7;
+  --bg-surface: #f8fafc;
+  --bg-hover: #e8ecf2;
+  --bg-active: #d6e3f8;
+  --bg-tooltip: #fff;
+  --gc-input: #fff;
+  --gc-tabs: #d5e2f2;
+  --gc-solid: #365bb7;
+  --text-primary: #111827;
+  --text-secondary: #465166;
+  --text-muted: #545e70;
+  --border: #aeb7c4;
+  --border-subtle: #dce1ea;
+  --accent: #365bb7;
+  --accent-hover: #174f9d;
+  --green: #1d6728;
+  --red: #a52a35;
+  --yellow: #76510f;
+  --blue: #2857a4;
+  --purple: #714298;
+  --teal: #12675e;
+  --orange: #97490e;
+  --unpushed: #ad590e;
+  --diff-added-bg: #cdebd3;
+  --diff-added-line: #e4f3e7;
+  --diff-removed-bg: #f7d2d6;
+  --diff-removed-line: #fce8ea;
+  --diff-word-added-bg: #258f3d38;
+  --diff-word-removed-bg: #cd3b4838;
+  --lane-1: #ae1013;
+  --lane-2: #78643e;
+  --lane-3: #417248;
+  --lane-4: #246962;
+  --lane-5: #395eb8;
+  --lane-6: #8d4695;
+}

@@ -14,13 +14,15 @@
 import fjordPreview from "./previews/fjord.webp";
 import graphitePreview from "./previews/graphite.webp";
 import focusPreview from "./previews/focus.webp";
+import gitcometLightPreview from "./previews/gitcomet-light.webp";
+import gitcometPreview from "./previews/gitcomet.webp";
 import stagingPreview from "./previews/staging.webp";
 import defaultPreview from "./previews/default.webp";
 
-export type SkinId = "default" | "fjord" | "graphite" | "focus" | "staging";
+export type SkinId = "default" | "fjord" | "graphite" | "focus" | "staging" | "gitcomet";
 
 /** Раскладка панелей. classic — текущая (граф | детали+файлы, diff снизу). */
-export type SkinLayout = "classic" | "focus" | "staging";
+export type SkinLayout = "classic" | "focus" | "staging" | "gitcomet";
 
 /** Вариант скина, который выбирает пользователь. system — по теме ОС. */
 export type SkinVariantMode = "system" | "light" | "dark";
@@ -31,6 +33,7 @@ export interface SkinDef {
   /** Вариант по умолчанию, пока пользователь не выбрал свой. */
   defaultVariant: SkinVariantMode;
   preview: string;
+  lightPreview?: string;
 }
 
 export const SKINS: readonly SkinDef[] = [
@@ -38,6 +41,10 @@ export const SKINS: readonly SkinDef[] = [
   { id: "fjord", layout: "classic", defaultVariant: "dark", preview: fjordPreview },
   { id: "graphite", layout: "classic", defaultVariant: "dark", preview: graphitePreview },
   { id: "staging", layout: "staging", defaultVariant: "system", preview: stagingPreview },
+  {
+    id: "gitcomet", layout: "gitcomet", defaultVariant: "system",
+    preview: gitcometPreview, lightPreview: gitcometLightPreview,
+  },
   { id: "focus", layout: "focus", defaultVariant: "dark", preview: focusPreview },
 ];
 
