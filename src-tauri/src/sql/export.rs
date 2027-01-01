@@ -9,12 +9,29 @@ use tokio_util::sync::CancellationToken;
 pub(super) struct Csv {
     writer: BufWriter<NamedTempFile>,
     marker: String,
+    delimiter: char,
+    encoding: &'static encoding_rs::Encoding,
     count: u64,
     path: PathBuf,
 }
 
 impl Csv {
-    fn new(path: PathBuf, marker: String) -> Result<Self> {
+    fn new(
+        path: PathBuf,
+        marker: String,
+        delimiter: Option<char>,
+        encoding: Option<&str>,
+    ) -> Result<Self> {
+        let delimiter = delimiter.unwrap_or(',');
+        if !matches!(delimiter, ',' | ';' | '\t') {
+            return Err("Invalid CSV delimiter".into());
+        }
+        let encoding = match encoding.unwrap_or("utf-8") {
+            "utf-8" => encoding_rs::UTF_8,
+            "windows-1251" => encoding_rs::WINDOWS_1251,
+            "windows-1252" => encoding_rs::WINDOWS_1252,
+            _ => return Err("Unsupported CSV export encoding".into()),
+        };
         if !matches!(marker.as_str(), "\\N" | "NULL")
             || !path
                 .extension()
@@ -27,6 +44,8 @@ impl Csv {
         Ok(Self {
             writer: BufWriter::new(file),
             marker,
+            delimiter,
+            encoding,
             path,
             count: 0,
         })
@@ -42,19 +61,28 @@ impl Csv {
     }
 
     pub fn row(&mut self, values: Vec<Option<String>>) -> Result<()> {
+        let mut record = String::new();
         if self.count > 0 {
-            self.writer.write_all(b"\r\n").map_err(text)?;
+            record.push_str("\r\n");
         }
         for (i, value) in values.iter().enumerate() {
             if i > 0 {
-                self.writer.write_all(b",").map_err(text)?;
+                record.push(self.delimiter);
             }
             match value {
-                Some(s) => write!(self.writer, "\"{}\"", s.replace('"', "\"\"")),
-                None => self.writer.write_all(self.marker.as_bytes()),
+                Some(text) => {
+                    record.push('"');
+                    record.push_str(&text.replace('"', "\"\""));
+                    record.push('"');
+                }
+                None => record.push_str(&self.marker),
             }
-            .map_err(text)?;
         }
+        let (bytes, _, unrepresentable) = self.encoding.encode(&record);
+        if unrepresentable {
+            return Err("CSV contains values outside the selected encoding".into());
+        }
+        self.writer.write_all(&bytes).map_err(text)?;
         self.count += 1;
         Ok(())
     }
@@ -72,6 +100,7 @@ impl Csv {
     }
 }
 
+#[cfg(test)]
 pub(super) async fn run(
     profile: &Profile,
     password: Option<&str>,
@@ -81,7 +110,24 @@ pub(super) async fn run(
     marker: String,
     cancel: &CancellationToken,
 ) -> Result<Rows> {
-    let mut csv = Csv::new(path, marker)?;
+    run_with_options(
+        profile, password, askpass, sql, path, marker, None, None, cancel,
+    )
+    .await
+}
+
+pub(super) async fn run_with_options(
+    profile: &Profile,
+    password: Option<&str>,
+    askpass: Option<&Askpass>,
+    sql: String,
+    path: PathBuf,
+    marker: String,
+    delimiter: Option<char>,
+    encoding: Option<&str>,
+    cancel: &CancellationToken,
+) -> Result<Rows> {
+    let mut csv = Csv::new(path, marker, delimiter, encoding)?;
     let sql = sql.trim().trim_end_matches(';');
     if sql.is_empty() || sql.len() > 1024 * 1024 {
         return Err("Invalid export SQL".into());

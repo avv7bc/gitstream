@@ -567,3 +567,166 @@ async fn live_scripts_search_and_streaming() {
         );
     }
 }
+
+#[tokio::test]
+async fn sqlite_rebuild_preserves_rows_indexes_triggers_and_rejects_bad_constraints() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("migration.sqlite");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE parent (id integer primary key); INSERT INTO parent VALUES(1);
+       CREATE TABLE orders (id integer primary key, title text, ref int REFERENCES parent(id));
+       CREATE INDEX orders_title ON orders(title);
+       CREATE TRIGGER orders_insert AFTER INSERT ON orders BEGIN SELECT NEW.title; END;
+       CREATE VIEW catalog AS SELECT id,title FROM orders;
+       INSERT INTO orders VALUES(1,'7',1);",
+        )
+        .unwrap();
+    let mut profile = sqlite_profile(&path);
+    profile.read_only = false;
+    let token = CancellationToken::new();
+    let migration = |body: &str| {
+        let original: String = connection
+            .query_row(
+                "SELECT sql FROM sqlite_schema WHERE name='orders'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        serde_json::from_value::<migrate::Migration>(serde_json::json!({"table":"orders","definition":body,"original":original,"columns":["id","title","ref"]})).unwrap()
+    };
+    migration("(id integer PRIMARY KEY,title integer DEFAULT 3,ref int REFERENCES parent(id))")
+        .run(&profile, None, &token)
+        .await
+        .unwrap();
+    let title: i64 = connection
+        .query_row("SELECT title FROM catalog WHERE id=1", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(title, 7);
+    let count: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE name IN ('orders_title','orders_insert')",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(count, 2);
+    assert!(migration(
+        "(id integer PRIMARY KEY,title integer,ref int REFERENCES parent(id) CHECK(ref>2))"
+    )
+    .run(&profile, None, &token)
+    .await
+    .is_err());
+    let count: i64 = connection
+        .query_row("SELECT count(*) FROM orders", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 1);
+
+    connection
+        .query_row("PRAGMA journal_mode=WAL", [], |row| row.get::<_, String>(0))
+        .unwrap();
+    let archive = dir.path().join("backup.sqlite");
+    let restore = dir.path().join("restored.sqlite");
+    backup::Backup {
+        restore: false,
+        path: archive.clone(),
+        target: None,
+    }
+    .run(&profile, None, None, &token)
+    .await
+    .unwrap();
+    backup::Backup {
+        restore: true,
+        path: archive,
+        target: Some(restore.to_string_lossy().into_owned()),
+    }
+    .run(&profile, None, None, &token)
+    .await
+    .unwrap();
+    let copy = rusqlite::Connection::open(restore).unwrap();
+    assert_eq!(
+        copy.query_row("SELECT title FROM orders", [], |row| row.get::<_, i64>(0))
+            .unwrap(),
+        7
+    );
+}
+
+#[tokio::test]
+#[ignore = "requires disposable SQL/SSH fixtures and matching pg_dump / pg_restore"]
+async fn live_backup_and_restore() {
+    let path = std::env::var("GITSTREAM_SQL_FIXTURE").unwrap();
+    let fixtures: Vec<Fixture> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let cancel = CancellationToken::new();
+    for fixture in fixtures {
+        let mut profile = fixture.profile;
+        let password = fixture.password.as_deref();
+        if profile.engine == Engine::Clickhouse {
+            continue;
+        }
+        profile.read_only = false;
+        let artifact = temp.path().join(format!("{}.backup", profile.id));
+        backup::Backup {
+            restore: false,
+            path: artifact.clone(),
+            target: None,
+        }
+        .run(&profile, password, None, &cancel)
+        .await
+        .unwrap();
+        let db = format!(
+            "gs_test_restore_{}_{}",
+            std::process::id(),
+            if profile.ssh.is_some() {
+                "ssh"
+            } else {
+                "direct"
+            }
+        );
+        let target = if profile.engine == Engine::Postgres {
+            db.clone()
+        } else {
+            temp.path()
+                .join(format!("{}-restored.sqlite", profile.id))
+                .to_string_lossy()
+                .into_owned()
+        };
+        backup::Backup {
+            restore: true,
+            path: artifact,
+            target: Some(target.clone()),
+        }
+        .run(&profile, password, None, &cancel)
+        .await
+        .unwrap();
+        let mut copy = profile.clone();
+        if copy.engine == Engine::Postgres {
+            copy.database = Some(target);
+        } else {
+            copy.path = Some(target);
+        }
+        let rows = execute(
+            &copy,
+            password,
+            None,
+            query("SELECT id,name FROM sample ORDER BY id"),
+            cancel.clone(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(rows.rows.len(), 2);
+        if copy.engine == Engine::Postgres {
+            execute(
+                &profile,
+                password,
+                None,
+                query(&format!("DROP DATABASE {db}")),
+                cancel.clone(),
+            )
+            .await
+            .unwrap();
+        }
+        println!("{} backup and restore OK", profile.id);
+    }
+}

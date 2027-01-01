@@ -183,7 +183,12 @@ fn collect(
         if cancel.is_cancelled() {
             CANCELLED.into()
         } else {
-            text(error)
+            match &error {
+                rusqlite::Error::SqlInputError { offset, .. } if *offset >= 0 => {
+                    format!("{error} [SQL byte {offset}]")
+                }
+                _ => text(error),
+            }
         }
     })
 }
@@ -316,4 +321,79 @@ impl Session {
             }
         }
     }
+}
+
+pub(super) async fn backup(
+    profile: &Profile,
+    askpass: Option<&Askpass>,
+    path: &std::path::Path,
+    restore: Option<&std::path::Path>,
+    cancel: &CancellationToken,
+) -> Result<()> {
+    let source = if restore.is_some() {
+        path.to_path_buf()
+    } else {
+        profile.path().into()
+    };
+    let destination = restore.unwrap_or(path).to_path_buf();
+    if destination.as_os_str().is_empty() || source == destination {
+        return Err("Choose a separate SQLite file".into());
+    }
+    if let Some(ssh) = &profile.ssh {
+        let helper = include_str!("sqlite_backup.py").replace('\'', "'\"'\"'");
+        let mut command = transport::ssh_command(ssh, askpass, profile.control_path().as_deref());
+        command
+            .arg("--")
+            .arg(&ssh.host)
+            .arg(format!("python3 -u -c '{helper}'"));
+        let payload =
+            serde_json::to_vec(&serde_json::json!({"source":source,"destination":destination}))
+                .map_err(text)?;
+        return tokio::select! {
+            _=cancel.cancelled()=>Err(CANCELLED.into()),
+            result=remote(command,payload)=>result.map(|_|()),
+        };
+    }
+    let source = source.to_str().ok_or("Invalid SQLite source path")?;
+    let input = connect_file(source, OpenMode::ReadOnly).map_err(text)?;
+    let temp =
+        tempfile::NamedTempFile::new_in(destination.parent().ok_or("Missing backup directory")?)
+            .map_err(text)?;
+    {
+        let mut output = Connection::open(temp.path()).map_err(text)?;
+        {
+            let backup = rusqlite::backup::Backup::new(&input, &mut output).map_err(text)?;
+            let start = std::time::Instant::now();
+            loop {
+                if cancel.is_cancelled() {
+                    return Err(CANCELLED.into());
+                }
+                if start.elapsed() > Duration::from_secs(900) {
+                    return Err("SQLite backup timed out".into());
+                }
+                match backup.step(200).map_err(text)? {
+                    rusqlite::backup::StepResult::Done => break,
+                    _ => std::thread::sleep(Duration::from_millis(10)),
+                }
+            }
+        }
+        // The archive must stay readable after it is moved away from its sidecar files.
+        let journal = output
+            .query_row("PRAGMA journal_mode=DELETE", [], |row| {
+                row.get::<_, String>(0)
+            })
+            .map_err(text)?;
+        if journal != "delete" {
+            return Err("Could not normalize the SQLite archive journal".into());
+        }
+        let check = output
+            .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
+            .map_err(text)?;
+        if check != "ok" {
+            return Err(check);
+        }
+    }
+    temp.as_file().sync_all().map_err(text)?;
+    temp.persist_noclobber(destination).map_err(text)?;
+    Ok(())
 }

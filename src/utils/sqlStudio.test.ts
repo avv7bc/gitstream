@@ -22,7 +22,7 @@ it("quotes database objects and values for their dialect", () => {
 it("builds a composite key and one statement per change", () => {
   const data = draft("postgres", "public");
   data.name = 'a"b';
-  data.fields = ["a","b"].map(name => ({ name, type: "int", pk: true, required: true, initial: "" }));
+  data.fields = ["a","b"].map(name => ({ name, type: "int", pk: true, required: true, codec:"", initial: "" }));
   expect(design("postgres","table",data)).toBe('CREATE TABLE "public"."a""b" (\n  "a" int NOT NULL,\n  "b" int NOT NULL,\n  PRIMARY KEY ("a", "b")\n);');
   data.column = "first";
   expect(design("postgres","renameColumn",data,table)).toBe('ALTER TABLE "My""Schema"."order" RENAME COLUMN "first" TO "a""b";');

@@ -11,8 +11,10 @@ export type SqlOperation =
   | { kind: "details"; schema: string; table: string; objectKind: string; objectId?: number; section: Exclude<SqlSection, "columns"> | "arguments" }
   | { kind: "search"; term: string; offset: number }
   | { kind: "session"; tab: string; open: boolean; sql: string }
-  | { kind: "export"; sql: string; marker: string; path: string }
-  | { kind: "query"; sql: string };
+  | { kind: "export"; sql: string; marker: string; path: string; delimiter?:string; encoding?:string }
+  | { kind: "backup"; path:string; restore:boolean; target?:string }
+  | { kind: "migration"; table:string; definition:string; original:string; columns:string[] }
+  | { kind: "query" | "read"; sql: string };
 
 export interface SqlRows {
   columns: { name: string; dataType: string | null }[];

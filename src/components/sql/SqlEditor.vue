@@ -73,7 +73,17 @@ function objectName() {
   return selectedQuery().trim() || (word ? state.sliceDoc(word.from,word.to) : "");
 }
 
-defineExpose({ run, selectedQuery, objectName, focus: () => editor?.focus() });
+function navigate(position:number) {
+  if (!editor) return;
+  const anchor=Math.min(Math.max(0,position),editor.state.doc.length);
+  editor.dispatch({selection:{anchor},scrollIntoView:true});
+  editor.focus();
+}
+function navigateLine(line:number) {
+  if (!editor) return;
+  navigate(editor.state.doc.line(Math.min(Math.max(1,line),editor.state.doc.lines)).from);
+}
+defineExpose({ run, selectedQuery, objectName, navigate, navigateLine, focus: () => editor?.focus() });
 </script>
 
 <template>

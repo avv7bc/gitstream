@@ -10,7 +10,11 @@ use tokio_util::sync::CancellationToken;
 fn postgres_error(error: tokio_postgres::Error) -> String {
     use std::error::Error;
     if let Some(db) = error.as_db_error() {
-        db.message().to_owned()
+        if let Some(tokio_postgres::error::ErrorPosition::Original(position)) = db.position() {
+            format!("{} [SQL position {position}]", db.message())
+        } else {
+            db.message().to_owned()
+        }
     } else if let Some(cause) = error.source() {
         format!("{error}: {cause}")
     } else {

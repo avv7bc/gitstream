@@ -197,11 +197,27 @@ pub async fn sql_execute(
         if let Operation::Session {tab, open, sql} = operation {
             return runtime.block_on(sessions.run(&profile,password.as_deref(),askpass.as_ref(),tab,open,sql,cancel));
         }
-        if let Operation::Export {sql,path,marker} = operation {
+        if let Operation::Backup(backup) = operation {
+            return runtime.block_on(async {
+                tokio::select! {
+                    _=cancel.cancelled()=>Err(super::CANCELLED.into()),
+                    result=backup.run(&profile,password.as_deref(),askpass.as_ref(),&cancel)=>result,
+                }
+            });
+        }
+        if let Operation::Migration(migration) = operation {
+            return runtime.block_on(async {
+                tokio::select! {
+                    _=cancel.cancelled()=>Err(super::CANCELLED.into()),
+                    result=migration.run(&profile,askpass.as_ref(),&cancel)=>result,
+                }
+            });
+        }
+        if let Operation::Export {sql,path,marker,delimiter,encoding} = operation {
             return runtime.block_on(async {
                 tokio::select! {
                     _ = cancel.cancelled() => Err(super::CANCELLED.into()),
-                    result = super::export::run(&profile,password.as_deref(),askpass.as_ref(),sql,path,marker,&cancel) => result
+                    result = super::export::run_with_options(&profile,password.as_deref(),askpass.as_ref(),sql,path,marker,delimiter,encoding.as_deref(),&cancel) => result
                 }
             });
         }

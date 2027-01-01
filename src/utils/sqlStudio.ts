@@ -80,7 +80,7 @@ export function actions(engine: SqlEngine, o: SqlObject): Action[] {
 }
 
 export function emptyField(engine: SqlEngine) {
-  return { name: "", type: engine === "clickhouse" ? "String" : engine === "postgres" ? "text" : "TEXT", required: false, pk: false, initial: "" };
+  return { name: "", type: engine === "clickhouse" ? "String" : engine === "postgres" ? "text" : "TEXT", required: false, pk: false, initial: "", codec: "" };
 }
 
 export interface RoutineArg {
@@ -96,6 +96,9 @@ export function draft(engine: SqlEngine, schema: string) {
     name: "", schema, column: "", fields: [emptyField(engine)], selected: [] as string[], expression: "",
     args: "", parameters: null as RoutineArg[] | null, returns: "integer", language: "sql", unique: false, required: false, key: "UNIQUE",
     target: "", targetSchema: schema, targetColumn: "", condition: "", limit: 100, descending: false,
+    references: [] as {local:string; remote:string}[], onDelete:"NO ACTION", onUpdate:"NO ACTION",
+    deferred:"", indexMethod:"btree", indexExpression:"", indexPredicate:"", include:"",
+    tableEngine:"MergeTree", partition:"", ttl:"", projectionName:"", projectionSql:"",
     privilege: "SELECT", timing: "AFTER", event: "INSERT", owner: "",
   };
 }
@@ -121,9 +124,9 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
   if (["renameColumn", "nullable", "modifyType", "setDefault", "dropColumn", "foreignKey"].includes(action) && !d.column) return "";
   const fields = action === "addColumn" ? d.fields.slice(0, 1) : d.fields;
   const column = (f: Draft["fields"][number]) =>
-    q(f.name) + " " + f.type.trim() + (f.required && !ch ? " NOT NULL" : "") + (f.initial.trim() ? " DEFAULT " + f.initial.trim() : "");
+    q(f.name) + " " + f.type.trim() + (f.required && !ch ? " NOT NULL" : "") + (f.initial.trim() ? " DEFAULT " + f.initial.trim() : "") + (ch && f.codec ? " CODEC(" + f.codec + ")" : "");
   if (action === "table" || action === "addColumn") {
-    if (!fields.length || fields.some(f => !valid(f.name) || !f.type.trim() || !fragment(f.type) || !fragment(f.initial))
+    if (!fields.length || fields.some(f => !valid(f.name) || !f.type.trim() || !fragment(f.type) || !fragment(f.initial) || (ch && !fragment(f.codec)))
       || new Set(fields.map(f => f.name)).size !== fields.length) return "";
   }
   const owner = d.owner.trim() ? " AUTHORIZATION " + q(d.owner) : "";
@@ -134,7 +137,14 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
       const defs = fields.map(column);
       const pk = fields.filter(f => f.pk).map(f => q(f.name)).join(", ");
       if (!ch && pk) defs.push(`PRIMARY KEY (${pk})`);
-      const engineSql = ch ? ` ENGINE = MergeTree ORDER BY ${pk ? "(" + pk + ")" : "tuple()"}` : "";
+      if (ch && (!["MergeTree","ReplacingMergeTree","SummingMergeTree","AggregatingMergeTree","Log","Memory"].includes(d.tableEngine)
+        || ![d.partition,d.ttl,d.projectionSql].every(fragment))) return "";
+      if (ch && d.projectionSql) {
+        if (!d.tableEngine.endsWith("MergeTree") || !valid(d.projectionName)) return "";
+        defs.push(`PROJECTION ${q(d.projectionName)} (${d.projectionSql})`);
+      }
+      const engineSql = !ch ? "" : " ENGINE = "+d.tableEngine+(d.tableEngine.endsWith("MergeTree")
+        ? " ORDER BY "+(pk ? "("+pk+")" : "tuple()")+(d.partition ? " PARTITION BY "+d.partition : "")+(d.ttl ? " TTL "+d.ttl : "") : "");
       return `CREATE TABLE ${target} (\n  ${defs.join(",\n  ")}\n)${engineSql};`;
     }
     case "sequence": return `CREATE SEQUENCE ${target};`;
@@ -174,6 +184,14 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
     case "nullable": return `${alter} ALTER COLUMN ${col} ${d.required ? "SET" : "DROP"} NOT NULL;`;
     case "setDefault": return fragment(expression) ? `${alter} ALTER COLUMN ${col} ${expression ? "SET DEFAULT " + expression : "DROP DEFAULT"};` : "";
     case "index": {
+      if (pg) {
+        if (!["btree","hash","gist","spgist","gin","brin"].includes(d.indexMethod) ||
+          ![d.indexExpression,d.indexPredicate].every(fragment)) return "";
+        const keys = [list,d.indexExpression].filter(Boolean).join(", ");
+        if (!keys) return "";
+        const include = d.include ? " INCLUDE ("+d.include.split(",").map(n=>q(n.trim())).join(", ")+")" : "";
+        return `CREATE ${d.unique?"UNIQUE ":""}INDEX ${name} ON ${obj}${d.indexMethod==="btree"?"":" USING "+d.indexMethod} (${keys})${include}${d.indexPredicate?" WHERE "+d.indexPredicate:""};`;
+      }
       if (!list) return "";
       if (ch) return `${alter} ADD INDEX ${name} (${list}) TYPE minmax GRANULARITY 1;`;
       const on = pg ? obj : q(object.name);
@@ -183,8 +201,15 @@ export function design(engine: SqlEngine, action: Action, d: Draft, object?: Sql
       const body = d.key === "CHECK" ? expression : list;
       return body && (d.key !== "CHECK" || fragment(body)) ? `${alter} ADD CONSTRAINT ${name} ${d.key} (${body});` : "";
     }
-    case "foreignKey": return valid(d.targetSchema) && valid(d.target) && valid(d.targetColumn)
-      ? `${alter} ADD CONSTRAINT ${name} FOREIGN KEY (${col}) REFERENCES ${q(d.targetSchema)}.${q(d.target)} (${q(d.targetColumn)});` : "";
+    case "foreignKey": {
+      const pairs = [{local:d.column,remote:d.targetColumn},...d.references];
+      const behavior = ["NO ACTION","RESTRICT","CASCADE","SET NULL","SET DEFAULT"];
+      if (!valid(d.targetSchema) || !valid(d.target) || pairs.some(({local,remote})=>!valid(local)||!valid(remote))
+        || new Set(pairs.map(p=>p.local)).size!==pairs.length || new Set(pairs.map(p=>p.remote)).size!==pairs.length
+        || !behavior.includes(d.onDelete) || !behavior.includes(d.onUpdate)
+        || !["","DEFERRABLE INITIALLY IMMEDIATE","DEFERRABLE INITIALLY DEFERRED"].includes(d.deferred)) return "";
+      return `${alter} ADD CONSTRAINT ${name} FOREIGN KEY (${pairs.map(p=>q(p.local)).join(", ")}) REFERENCES ${q(d.targetSchema)}.${q(d.target)} (${pairs.map(p=>q(p.remote)).join(", ")})${d.onDelete==="NO ACTION"?"":" ON DELETE "+d.onDelete}${d.onUpdate==="NO ACTION"?"":" ON UPDATE "+d.onUpdate}${d.deferred?" "+d.deferred:""};`;
+    }
     case "dropConstraint": return `${alter} DROP CONSTRAINT ${name};`;
     case "comment": return `COMMENT ON ${type} ${identity} IS ${valueSql(engine, d.expression || null)};`;
     case "grant": return valid(d.owner) ? `GRANT ${d.privilege} ON TABLE ${obj} TO ${q(d.owner)};` : "";

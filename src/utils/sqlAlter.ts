@@ -10,7 +10,7 @@ export interface AlterField extends Field {
 
 export function alterFields(engine: SqlEngine, columns: SqlRows): AlterField[] {
   return columns.rows.map(([name,type,nullable,initial,pk]) => {
-    const before = {name:name ?? "",type:type ?? "",initial:initial ?? "",
+    const before = {codec:"",name:name ?? "",type:type ?? "",initial:initial ?? "",
       required:engine !== "clickhouse" && (nullable === "f" || nullable === "0"),
       pk:pk === "t" || Number(pk)>0};
     return {...before,before,removed:false};

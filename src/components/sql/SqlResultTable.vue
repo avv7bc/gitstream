@@ -7,8 +7,8 @@ import { editableRow, type TableData, type Row, type DataAction } from "@/utils/
 import MailIcon from "@/components/mail/MailIcon.vue";
 import type { SqlRows } from "@/composables/useSqlSources";
 
-const props = defineProps<{ result: SqlRows; structure?: boolean; server?:Page; stream?:boolean; data?: TableData }>();
-const emit = defineEmits<{ grid: []; all:[marker:string]; page:[page:Page]; export: [rows: SqlRows["rows"], marker: string]; change: [action: DataAction, row?: Row] }>();
+const props = defineProps<{ result: SqlRows; structure?: boolean; related?:boolean; server?:Page; stream?:boolean; data?: TableData }>();
+const emit = defineEmits<{ related: [row:Row]; grid: []; all:[marker:string]; page:[page:Page]; export: [rows: SqlRows["rows"], marker: string]; change: [action: DataAction, row?: Row] }>();
 const { i18n } = useI18n();
 const marker = ref<string>(nullMarkers[0]);
 const viewer = ref<HTMLDialogElement>();
@@ -73,6 +73,7 @@ watch(filter, () => { page.value = 0; });
           <tr>
             <th scope="col">#<button v-if="expanded && server" class="apply-filters" @click="applyFilters">↵</button></th>
             <th v-if="data?.keys.length" scope="col">{{ i18n.studio.actions }}</th>
+            <th v-if="related" scope="col">{{i18n.second.related}}</th>
             <th v-for="(column, index) in result.columns" :key="index" scope="col"
               :aria-sort="sort?.index === index ? (sort.descending ? 'descending' : 'ascending') : undefined">
               <button :title="server ? 'Shift + click · ORDER BY' : column.dataType ?? undefined" @click="sortBy(index,$event.shiftKey)">
@@ -90,11 +91,12 @@ watch(filter, () => { page.value = 0; });
           <tr v-for="(row, index) in pageRows" :key="index">
             <th scope="row">{{ (server ? server.index * server.size : page * pageSize) + index + 1 }}</th>
             <td v-if="data?.keys.length" class="row-edit">
-              <template v-if="editableRow(data,row)">
+              <template v-if="data && editableRow(data,row)">
                 <button :title="i18n.studio.update" :aria-label="i18n.studio.update" @click="emit('change','update',row)"><MailIcon name="pen" :size="13" /></button>
                 <button :title="i18n.studio.delete" :aria-label="i18n.studio.delete" @click="emit('change','delete',row)"><MailIcon name="trash" :size="13" /></button>
               </template>
             </td>
+            <td v-if="related" class="row-edit"><button class="related-row" :title="i18n.second.related" :aria-label="i18n.second.related" @click="emit('related',row)">↗</button></td>
             <td v-for="(cell, column) in row" :key="column" :title="cell?.slice(0,512)" @dblclick="inspectCell(cell)" :class="{ 'sql-null': cell === null }">{{ cell ?? "NULL" }}</td>
           </tr>
         </tbody>

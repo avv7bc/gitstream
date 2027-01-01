@@ -15,6 +15,7 @@ const { i18n } = useI18n();
 const t = computed(() => i18n.value.studio);
 const engine = props.profile.engine;
 const pg = engine === "postgres", ch = engine === "clickhouse";
+const fkModes=["NO ACTION","RESTRICT","CASCADE","SET NULL","SET DEFAULT"];
 const choices = computed(() => (props.object ? actions(engine, props.object) : creations(engine))
   .filter(action => !props.profile.readOnly || action === "select"));
 const action = ref<Action>(choices.value[0]);
@@ -25,7 +26,7 @@ const title = computed(() => props.object ? props.object.schema + " · " + label
 const schemaLabel = computed(() => ch ? t.value.action.database : t.value.action.schema);
 const showName = computed(() => !props.object || ["clone","copyRows","rename","renameColumn","constraint","foreignKey","dropConstraint","index","trigger"].includes(action.value));
 const gridColumns = computed(() => {
-  const count = 1 + Number(!ch) + Number(action.value === "table");
+  const count = 2 + Number(action.value === "table");
   return `repeat(3,minmax(110px,1fr)) repeat(${count},max-content)`;
 });
 const confirm = computed(() => {
@@ -111,12 +112,13 @@ watch(() => [action.value, form.value.column], ([,value]) => {
     <template v-if="action === 'table' || action === 'addColumn'">
       <div class="column-grid" :style="{ gridTemplateColumns: gridColumns }">
         <span>{{ t.identifier }}</span><span>{{ t.fieldType }}</span><span>{{ t.defaultValue }}</span>
-        <span v-if="!ch">NOT NULL</span><span v-if="action === 'table'">{{ ch ? t.orderKey : 'PK' }}</span><span />
+        <span>{{ ch ? "CODEC" : "NOT NULL" }}</span><span v-if="action === 'table'">{{ ch ? t.orderKey : 'PK' }}</span><span />
         <template v-for="(field, index) in form.fields" :key="index">
           <input v-model="field.name" class="form-input field-name" :aria-label="t.column" spellcheck="false" />
           <input v-model="field.type" class="form-input field-type" list="studio-types" :aria-label="t.fieldType" spellcheck="false" />
           <input v-model="field.initial" class="form-input" :aria-label="t.defaultValue" />
-          <input v-if="!ch" v-model="field.required" type="checkbox" aria-label="NOT NULL" />
+          <input v-if="ch" v-model="field.codec" class="form-input" aria-label="CODEC" />
+          <input v-else v-model="field.required" type="checkbox" aria-label="NOT NULL" />
           <input v-if="action === 'table'" v-model="field.pk" type="checkbox" :aria-label="ch ? t.orderKey : 'PK'" />
           <button :disabled="form.fields.length === 1" :aria-label="t.action.dropColumn" @click="form.fields.splice(index, 1)">×</button>
         </template>
@@ -124,6 +126,21 @@ watch(() => [action.value, form.value.column], ([,value]) => {
       <datalist id="studio-types"><option v-for="type in types" :key="type" :value="type" /></datalist>
       <button v-if="action === 'table'" class="btn btn-secondary add-field" @click="form.fields.push(emptyField(engine))">＋ {{ t.addField }}</button>
     </template>
+    <div v-if="ch && action==='table'" class="fields">
+      <label>ENGINE<select v-model="form.tableEngine" class="form-select"><option v-for="name in ['MergeTree','ReplacingMergeTree','SummingMergeTree','AggregatingMergeTree','Log','Memory']" :key="name">{{name}}</option></select></label>
+      <template v-if="form.tableEngine.endsWith('MergeTree')">
+        <label>PARTITION BY<input v-model="form.partition" class="form-input" /></label>
+        <label>TTL<input v-model="form.ttl" class="form-input" /></label>
+        <label>PROJECTION<input v-model="form.projectionName" class="form-input" /></label>
+        <label>SELECT<input v-model="form.projectionSql" class="form-input" /></label>
+      </template>
+    </div>
+    <div v-if="pg && action==='index'" class="fields">
+      <label>USING<select v-model="form.indexMethod" class="form-select"><option v-for="method in ['btree','hash','gist','spgist','gin','brin']" :key="method">{{ method }}</option></select></label>
+      <label>{{ t.body }}<input v-model="form.indexExpression" class="form-input" placeholder="lower(name)" /></label>
+      <label>WHERE<input v-model="form.indexPredicate" class="form-input" /></label>
+      <label>INCLUDE<input v-model="form.include" class="form-input" /></label>
+    </div>
     <div v-if="['select','index'].includes(action) || (action === 'constraint' && form.key !== 'CHECK')" class="selection">
       <label v-for="name in names" :key="name" class="check"><input v-model="form.selected" type="checkbox" :value="name" />{{ name }}</label>
     </div>
@@ -137,6 +154,15 @@ watch(() => [action.value, form.value.column], ([,value]) => {
       <label>{{ schemaLabel }}<input v-model="form.targetSchema" class="form-input" list="studio-schemas" /></label>
       <label>{{ t.target }}<input v-model="form.target" class="form-input" /></label>
       <label>{{ t.targetColumn }}<input v-model="form.targetColumn" class="form-input" /></label>
+      <label>ON DELETE<select v-model="form.onDelete" class="form-select"><option v-for="mode in fkModes" :key="mode">{{ mode }}</option></select></label>
+      <label>ON UPDATE<select v-model="form.onUpdate" class="form-select"><option v-for="mode in fkModes" :key="mode">{{ mode }}</option></select></label>
+      <label>DEFERRABLE<select v-model="form.deferred" class="form-select"><option value="">NOT DEFERRABLE</option><option>DEFERRABLE INITIALLY IMMEDIATE</option><option>DEFERRABLE INITIALLY DEFERRED</option></select></label>
+      <template v-for="(pair,i) in form.references" :key="i">
+        <label>{{ t.column }}<select v-model="pair.local" class="form-select"><option v-for="name in names" :key="name">{{ name }}</option></select></label>
+        <label>{{ t.targetColumn }}<input v-model="pair.remote" class="form-input" /></label>
+        <button class="btn btn-secondary" @click="form.references.splice(i,1)">×</button>
+      </template>
+      <button class="btn btn-secondary" @click="form.references.push({local:'',remote:''})">＋ {{ t.column }}</button>
     </div>
     <div v-if="['function','procedure','call'].includes(action)" class="fields">
       <label v-if="action !== 'call'">{{ t.arguments }}<input v-model="form.args" class="form-input" /></label>

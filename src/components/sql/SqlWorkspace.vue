@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, ref, watch } from "vue";
+import { computed, defineAsyncComponent, markRaw, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
+import { queryRelations,errorOffset } from "@/utils/sqlEditorTools";
+import { requireFull,relationName } from "@/utils/sqlTools";
+import { joins } from "@/utils/sqlRelations";
+import { linkRows } from "@/utils/sqlGraph";
+import SqlToolDialog from "./SqlToolDialog.vue";
 import { splitScript, transactionState } from "@/utils/sqlScript";
 import { firstPage, pageSql, type Page } from "@/utils/sqlPage";
 import { open, save } from "@tauri-apps/plugin-dialog";
@@ -9,7 +14,7 @@ import { useI18n } from "@/composables/useI18n";
 import { cancelSql, disconnectSql, executeSql, sqlEngineNames, useSqlSources, type SqlObject, type SqlRows, type SqlSection } from "@/composables/useSqlSources";
 import { monitorSqlConnection, resetSqlConnection, makeSqlTab, sqlWorkspace, writeSavedSql, type SavedSql, type SqlTab } from "@/composables/useSqlWorkspace";
 import { sqlCsv } from "@/utils/sqlRows";
-import type { SqlNode } from "@/utils/sourceTree";
+import type { SqlNode, SqlProfile } from "@/utils/sourceTree";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import { isRelation, label, objectKey, qualified, sections, toolsFor } from "@/utils/sqlStudio";
 import { tableData, type Row, type DataAction } from "@/utils/sqlData";
@@ -26,6 +31,19 @@ import SqlResultTable from "./SqlResultTable.vue";
 import SqlLog from "./SqlLog.vue";
 
 const SqlDesigner = defineAsyncComponent(() => import("./SqlDesigner.vue"));
+const toolPanels = {
+  access:defineAsyncComponent(()=>import("./SqlAccess.vue")),
+  monitor:defineAsyncComponent(()=>import("./SqlMonitor.vue")),
+  backup:defineAsyncComponent(()=>import("./SqlBackup.vue")),
+  sqlite:defineAsyncComponent(()=>import("./SqliteMaintenance.vue")),
+  clickhouse:defineAsyncComponent(()=>import("./SqlClickHouseTools.vue")),
+  routines:defineAsyncComponent(()=>import("./SqlRoutineEditor.vue")),
+  diagram:defineAsyncComponent(()=>import("./SqlGraph.vue")),
+  profile:defineAsyncComponent(()=>import("./SqlProfiler.vue")),
+  sync:defineAsyncComponent(()=>import("./SqlSync.vue")),
+  transfer:defineAsyncComponent(()=>import("./SqlTransfer.vue")),
+};
+type Tool = "access"|"monitor"|"backup"|"maintain"|"migrate"|"parts"|"mutations"|"routines"|"diagram"|"profile"|"sync"|"transfer";
 const props = defineProps<{ node: SqlNode }>();
 const { i18n } = useI18n();
 const { sqlSettings } = useSqlSources();
@@ -46,6 +64,61 @@ function submitTable(sql:string,execute:boolean) {
 const designer = ref<{ object?: SqlObject; schema: string }>();
 const dataEditor = ref<{ action: DataAction; original?: Row }>();
 const engine = props.node.profile.engine;
+const tool = ref<{kind:Tool; object?:SqlObject; query?:string}>();
+const related = ref<{name:string;sql:string}[]>();
+const relationRequest=ref<string>();
+const advanced = computed<Tool[]>(()=>{
+  const items:Tool[]=["backup","sync","transfer"];
+  if (engine==="postgres") items.push("access");
+  if (engine==="sqlite") items.push("maintain");
+  else items.push("monitor");
+  if (engine!=="clickhouse") items.push("diagram");
+  return items;
+});
+function manage(event:Event) {
+  const select=event.target as HTMLSelectElement;
+  const kind=advanced.value.find(value=>value===select.value);
+  select.value="";
+  if (kind) tool.value={kind,object:activeTab.value.preview ?? view.selected ?? undefined,
+    query: activeTab.value.executed ?? activeTab.value.sql};
+}
+function openToolSql(sql:string) {
+  newTab(tool.value?i18n.value.second[tool.value.kind]:i18n.value.second.related,sql);
+  tool.value=undefined;
+  related.value=undefined;
+}
+function sqlitePragma(sql:string) {
+  if (activeTab.value.transaction || activeTab.value.manual) {
+    log.notify({kind:"warning",title:i18n.value.studio.transactionOpen});
+    return;
+  }
+  void run(sql,activeTab.value,"editor");
+}
+function openRestored(profile:SqlProfile) {
+  sqlSettings.value={node:{id:profile.id,type:"sql",name:profile.database ?? profile.path?.split(/[\\/]/).pop() ?? i18n.value.second.restore,profile}};
+  tool.value=undefined;
+}
+async function relatedRows(row:Row) {
+  const tab=activeTab.value;
+  const table=tab.preview;
+  if (!table || !tab.result || engine==="clickhouse") return;
+  if (relationRequest.value) void cancelSql(relationRequest.value);
+  const request=relationRequest.value=crypto.randomUUID();
+  try {
+    const result=requireFull(await executeSql(props.node.profile,{kind:"details",schema:table.schema,table:table.name,objectKind:table.kind,objectId:table.id,section:"relations"},request));
+    if (relationRequest.value!==request || !tab.result) return;
+    const queries=joins(engine,result.rows).flatMap(link=>{
+      const sql=linkRows(engine,link,table,row,tab.result!.columns);
+      if (!sql) return [];
+      const target=relationName(link.child)===relationName(table)?link.parent:link.child;
+      return [{name:relationName(target),sql}];
+    });
+    if (queries.length) related.value=queries;
+    else log.notify({kind:"info",title:i18n.value.studio.missing});
+  } catch(error) {if(relationRequest.value===request)reportError(error);}
+  finally {if(relationRequest.value===request)relationRequest.value=undefined;}
+}
+onUnmounted(()=>{if(relationRequest.value) void cancelSql(relationRequest.value);});
 const previewSql = (o: SqlObject,page?: Page) => pageSql(engine,o,page);
 const editableData = computed(() => {
   const tab = activeTab.value, object = tab.preview;
@@ -76,11 +149,31 @@ function reportError(error: unknown) {
   log.notify({ kind: "error", title: i18n.value.sql.error, text: String(error) });
 }
 const disconnecting = ref(false);
+const completionCache=ref<Record<string,string[]>>({});
+watch(()=>[activeTab.value.sql,view.objects,available.value] as const,([sql,objects,ready],_,cleanup)=>{
+  if (!ready) return;
+  const requested=queryRelations(sql,engine).map(r=>r.name);
+  const pending=objects.filter(o=>isRelation(o) && requested.some(name=>[o.name,relationName(o)].some(n=>n.toLowerCase()===name.toLowerCase())) && !completionCache.value[objectKey(o)]).slice(0,20);
+  if (!pending.length) return;
+  let alive=true,request="";
+  const timer=window.setTimeout(async ()=>{
+    for(const object of pending) {
+      if(!alive) break;
+      try {
+        request=crypto.randomUUID();
+        const result=await executeSql(props.node.profile,{kind:"columns",schema:object.schema,table:object.name},request,{background:true});
+        if(alive) completionCache.value[objectKey(object)]=result.rows.flatMap(row=>row[0] ?? []);
+      } catch { if(alive) break; }
+    }
+  },300);
+  cleanup(()=>{alive=false;clearTimeout(timer);if(request) void cancelSql(request);});
+},{immediate:true});
 const completion = computed(() => {
   const objects: Record<string, string[]> = Object.create(null);
   for (const item of view.objects) {
     if (!isRelation(item)) continue;
-    const fields = objectKey(item) === selectedKey.value ? (view.columns?.rows ?? []).flatMap(row => row[0] ?? []) : [];
+    const fields = objectKey(item) === selectedKey.value && view.columns ? view.columns.rows.flatMap(row => row[0] ?? [])
+      : completionCache.value[objectKey(item)] ?? [];
     objects[item.schema + "." + item.name] = fields;
     if (!(item.name in objects) || fields.length) objects[item.name] = fields;
   }
@@ -392,6 +485,7 @@ async function run(sql: string, tab = activeTab.value, mode: "single" | "editor"
   const output = locate(view.dock, "rows");
   if (output?.active !== "log") showPanel(view.dock, "rows");
   tab.results = [];
+  tab.errorOffset = undefined;
   tab.result = null;
   let refresh = false, success = true, bytes = 0;
   async function send(query: string) {
@@ -432,6 +526,9 @@ async function run(sql: string, tab = activeTab.value, mode: "single" | "editor"
       } catch (error) {
         if (tab.pending !== request) return false;
         success = false;
+        const offset=errorOffset(error,step.sql);
+        const start=tab.sql.indexOf(step.sql);
+        if (offset!==undefined && start>=0) tab.errorOffset=start+offset;
         tab.results.push({sql:step.sql,result:null});
         if (mode !== "script" || !tab.keepGoing || String(error).startsWith("SSH: ")) throw error;
         reportError(error);
@@ -566,10 +663,33 @@ async function createQuery(item?: SavedSql, group?: string) {
       <div class="sql-profile-actions">
         <button v-if="view.connected || view.connectRequest || retrying" class="btn btn-secondary" @click="disconnect">{{ i18n.sql.disconnect }}</button>
         <button v-else class="btn btn-secondary" :disabled="disconnecting" @click="connect()">{{ i18n.sql.connect }}</button>
+        <select class="sql-field sql-manage" :aria-label="i18n.second.manage" :disabled="!available" @change="manage">
+          <option value="">{{i18n.second.manage}}</option><option v-for="kind in advanced" :key="kind" :value="kind">{{i18n.second[kind]}}</option>
+        </select>
         <button class="btn btn-secondary" @click="sqlSettings = { node }"><MailIcon name="settings" />{{ i18n.sql.settings }}</button>
       </div>
     </div>
 
+    <component :is="toolPanels.access" v-if="tool?.kind==='access'" :profile="node.profile" :objects="view.objects" @close="tool=undefined" @open="openToolSql" />
+    <component :is="toolPanels.monitor" v-if="tool?.kind==='monitor'" :profile="node.profile" @close="tool=undefined" />
+    <component :is="toolPanels.backup" v-if="tool?.kind==='backup'" :profile="node.profile" @close="tool=undefined" @open="openRestored" />
+    <component :is="toolPanels.sqlite" v-if="tool?.kind==='migrate' || tool?.kind==='maintain'" :profile="node.profile"
+      :mode="tool.kind" :object="tool.object" @close="tool=undefined" @open="openToolSql" @pragma="sqlitePragma" @changed="connect()" />
+    <component :is="toolPanels.clickhouse" v-if="tool?.object && (tool.kind==='mutations' || tool.kind==='parts')"
+      :profile="node.profile" :object="tool.object" :mode="tool.kind" @close="tool=undefined" @open="openToolSql" />
+    <component :is="toolPanels.routines" v-if="tool?.kind==='routines' && tool.object" :profile="node.profile" :object="tool.object"
+      @close="tool=undefined" @open="openToolSql" @changed="connect()" />
+    <component :is="toolPanels.diagram" v-if="tool?.kind==='diagram'" :profile="node.profile" :objects="view.objects" :selected="tool.object"
+      @close="tool=undefined" @open="openToolSql" />
+    <component :is="toolPanels.profile" v-if="tool?.kind==='profile'" :profile="node.profile" :query="tool.query ?? ''"
+      @close="tool=undefined" @open="openToolSql" />
+    <component :is="toolPanels.sync" v-if="tool?.kind==='sync'" :node="node" :objects="view.objects" :selected="tool.object"
+      @close="tool=undefined" @open="openToolSql" @changed="connect()" />
+    <component :is="toolPanels.transfer" v-if="tool?.kind==='transfer'" :profile="node.profile" :objects="view.objects" :selected="tool.object"
+      :query="tool.query" @close="tool=undefined" @changed="connect()" />
+    <SqlToolDialog v-if="related" :title="i18n.second.related" @close="related=undefined">
+      <button v-for="(journey,i) in related" :key="i" class="btn btn-secondary" @click="openToolSql(journey.sql)">{{journey.name}}</button>
+    </SqlToolDialog>
     <SqlTableEditor v-if="editTable && view.selected && view.columns" :engine="engine" :object="view.selected"
       :columns="view.columns" :disabled="!available" @close="editTable=false" @submit="submitTable" />
     <SqlDataEditor v-if="dataEditor && editableData" :data="editableData" :action="dataEditor.action"
@@ -612,6 +732,14 @@ async function createQuery(item?: SavedSql, group?: string) {
                 @click="comparing = !comparing">{{ i18n.studio.compare }}</button>
               <button v-if="!node.profile.readOnly && view.selected.kind==='table' && view.columns && !view.columns.truncated"
                 class="toolbar-btn edit-table" :disabled="!available" @click="editTable=true">{{ i18n.studio.editTable }}</button>
+              <button v-if="engine==='postgres' && (view.selected.kind==='function' || view.selected.kind==='procedure')" class="toolbar-btn routine-edit"
+                :disabled="!available" @click="tool={kind:'routines',object:view.selected}">{{i18n.second.routines}}</button>
+              <button v-if="engine==='sqlite' && view.selected.kind==='table' && !node.profile.readOnly" class="toolbar-btn sqlite-migrate"
+                :disabled="!available" @click="tool={kind:'migrate',object:view.selected}">{{i18n.second.migrate}}</button>
+              <template v-if="engine==='clickhouse' && view.selected.kind==='table'">
+                <button v-for="kind in (['parts','mutations'] as const)" :key="kind" class="toolbar-btn"
+                  :class="'ch-'+kind" :disabled="!available" @click="tool={kind,object:view.selected}">{{i18n.second[kind]}}</button>
+              </template>
               <button v-if="sourceSql" class="btn btn-secondary" @click="newTab(label(view.selected),sourceSql)">{{ i18n.studio.openSql }}</button>
               <button v-if="!node.profile.readOnly || isRelation(view.selected)" class="toolbar-btn" :disabled="!available"
                 @click="editObject(view.selected)"><MailIcon name="pen" :size="13" />{{ i18n.studio.actions }}</button>
@@ -640,13 +768,14 @@ async function createQuery(item?: SavedSql, group?: string) {
           <SqlResultTable v-else-if="activeTab.result" @grid="startGrid" :result="activeTab.result" :data="editableData" @export="exportCsv" :key="activeTab.id"
             :server="activeTab.preview && activeTab.sql === previewSql(activeTab.preview,activeTab.page) ? activeTab.page : undefined"
             :stream="!activeTab.transaction && /^\s*(select|with|values)\b/i.test(activeTab.executed ?? '')"
-            @all="exportAll" @page="changePage"
+            :related="!!activeTab.preview && activeTab.preview.kind==='table' && engine!=='clickhouse'"
+            @related="relatedRows" @all="exportAll" @page="changePage"
             @change="(action, original) => dataEditor = { action, original }" />
           <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
         </div>
         <SqlQueryPane v-else-if="!isTool(id)" :tab="queries.get(id)!" :available="available" :schema="completion"
           :engine="node.profile.engine" :sessions="sessions" @run="(s,t) => run(s,t,'editor')"
-          @script="(s,t) => run(s,t,'script')" @file="file" @jump="search($event,true)" @cancel="cancel" @save="storeQuery" @explain="explain">
+          @script="(s,t) => run(s,t,'script')" @file="file" @profile="(query:string) => tool={kind:'profile',query}" @jump="search($event,true)" @cancel="cancel" @save="storeQuery" @explain="explain">
           <select class="sql-field" :disabled="!available" :aria-label="i18n.studio.tools" @change="showTool">
             <option value="">{{ i18n.studio.tools }}</option>
             <option v-for="tool in tools" :key="tool.name" :value="tool.name">{{ i18n.studio[tool.name] }}</option>

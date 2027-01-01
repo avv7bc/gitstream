@@ -18,6 +18,7 @@ export interface SqlTab {
   transaction?: boolean;
   keepGoing?: boolean;
   executed?: string;
+  errorOffset?: number;
   results?: { sql: string; result: SqlRows | null }[];
   pending: string | null;
 }

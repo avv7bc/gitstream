@@ -4,7 +4,7 @@ import { identifier, qualified } from "./sqlStudio";
 
 type Rows = SqlRows["rows"];
 
-interface Link {
+export interface Link {
   child: SqlObject;
   parent: SqlObject;
   pairs: [string, string][];

@@ -1,6 +1,8 @@
+mod backup;
 mod catalog;
 mod clickhouse;
 mod export;
+mod migrate;
 mod postgres;
 mod session;
 mod sqlite;
@@ -118,10 +120,17 @@ pub enum Operation {
         open: bool,
         sql: String,
     },
+    Backup(backup::Backup),
+    Migration(migrate::Migration),
+    Read {
+        sql: String,
+    },
     Export {
         sql: String,
         path: std::path::PathBuf,
         marker: String,
+        delimiter: Option<char>,
+        encoding: Option<String>,
     },
     Search {
         term: String,
@@ -313,10 +322,12 @@ fn quoted(value: &str) -> String {
 }
 
 fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
+    let read = matches!(op, Operation::Read { .. });
     let sql = match op {
-        Operation::Session { .. } | Operation::Export { .. } => {
-            return Err("Invalid SQL operation".into())
-        }
+        Operation::Session { .. }
+        | Operation::Export { .. }
+        | Operation::Backup(_)
+        | Operation::Migration(_) => return Err("Invalid SQL operation".into()),
         Operation::Search { term, offset } => catalog::search(engine, &term, offset)?,
         Operation::Probe { .. } => {
             let probe = if engine == Engine::Sqlite {
@@ -326,11 +337,11 @@ fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
             };
             return Ok((probe.into(), 1, true));
         }
-        Operation::Query { sql } => {
+        Operation::Read { sql } | Operation::Query { sql } => {
             if sql.trim().is_empty() || sql.len() > 1024 * 1024 {
                 return Err("SQL must contain between 1 byte and 1 MiB".into());
             }
-            return Ok((sql, MAX_ROWS, false));
+            return Ok((sql, MAX_ROWS, read));
         }
         Operation::Objects { offset, .. } => {
             let catalog = catalog::objects(engine);
