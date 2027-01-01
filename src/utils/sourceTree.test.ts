@@ -60,3 +60,17 @@ it("keeps a SQL profile beside Git and mail when loading and reconciling sources
   reconcileMail(restored, [work]);
   expect(restored).toEqual([group]);
 });
+
+it("opens saved SQLite sources for writing without enabling file creation or changing server profiles", () => {
+  const group = folder();
+  for (const engine of ["sqlite", "postgres", "clickhouse"] as const) {
+    group.children.push({
+      id: engine, type: "sql", name: engine,
+      profile: { id: engine, engine, readOnly: true, security: "off", savedPassword: false },
+    });
+  }
+  const [restored] = loadSources(JSON.stringify([group])) as FolderNode[];
+  const profiles = restored.children.filter(node => node.type === "sql").map(node => node.profile);
+  expect(profiles.map(profile => profile.readOnly)).toEqual([false, true, true]);
+  expect(profiles[0].createIfMissing).toBeFalsy();
+});

@@ -27,7 +27,7 @@ const remember = ref(existing?.savedPassword ?? false);
 const path = ref(existing?.path ?? "");
 const secure = ref(existing?.security === "tls");
 const readOnly = ref(existing?.readOnly ?? true);
-const createIfMissing = ref(!readOnly.value && !!existing?.createIfMissing);
+const createIfMissing = ref(existing?.createIfMissing ?? false);
 const sshEnabled = ref(!!existing?.ssh);
 const sshHost = ref(existing?.ssh?.host ?? "");
 const sshPort = ref<number | "">(existing?.ssh?.port ?? 22);
@@ -95,7 +95,7 @@ function profile(forSave: boolean): SqlProfile | null {
     path: isFile.value ? path.value : undefined,
     createIfMissing: isFile.value ? createIfMissing.value : undefined,
     security: secure.value && !isFile.value ? "tls" : "off",
-    readOnly: readOnly.value,
+    readOnly: !isFile.value && readOnly.value,
     savedPassword: !isFile.value && (existing?.savedPassword ?? false),
     ssh,
   };
@@ -231,11 +231,11 @@ onUnmounted(() => {
               {{ engine === "clickhouse" ? i18n.sql.https : i18n.sql.tls }}
             </label>
           </template>
-          <label class="checkbox-label">
-            <input v-model="readOnly" type="checkbox" @change="createIfMissing = false" />{{ i18n.sql.readOnly }}
+          <label v-if="isFile" class="checkbox-label">
+            <input v-model="createIfMissing" type="checkbox" />{{ i18n.sql.createIfMissing }}
           </label>
-          <label v-if="isFile" class="checkbox-label" :class="{ 'sql-disabled': readOnly }">
-            <input v-model="createIfMissing" type="checkbox" :disabled="readOnly" />{{ i18n.sql.createIfMissing }}
+          <label v-else class="checkbox-label">
+            <input v-model="readOnly" type="checkbox" />{{ i18n.sql.readOnly }}
           </label>
         </template>
         <template v-else>
@@ -289,7 +289,6 @@ onUnmounted(() => {
 .sql-dot { display: inline-block; margin-left: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--green); vertical-align: middle; }
 .sql-settings-fields { display: grid; align-content: start; gap: 10px; min-height: 0; }
 .sql-settings-fields label { min-width: 0; }
-.sql-settings-fields .sql-disabled { color: var(--text-secondary); cursor: default; }
 .sql-settings-fields label:not(.checkbox-label) { display: grid; align-content: start; }
 .sql-settings-fields :is(.form-input, .form-select) { min-width: 0; font-size: var(--font-size-sm); padding-block: 0; }
 .sql-field-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }

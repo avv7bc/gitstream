@@ -60,7 +60,11 @@ export function loadSources(raw: string | null): TreeNode[] {
   function read(nodes: TreeNode[]): TreeNode[] {
     return nodes.filter(n => n.type === "folder" || n.type === "repo" || (n.type === "mail" && !!n.account)
       || (n.type === "sql" && n.profile?.id === n.id && ["postgres", "clickhouse", "sqlite"].includes(n.profile.engine)))
-      .map(n => n.type === "folder" ? { ...n, children: read(n.children) } : n);
+      .map(n => {
+        if (n.type === "folder") return { ...n, children: read(n.children) };
+        if (n.type === "sql" && n.profile.engine === "sqlite") n.profile.readOnly = false;
+        return n;
+      });
   }
   return raw ? read(JSON.parse(raw)) : [];
 }
