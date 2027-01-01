@@ -1,7 +1,7 @@
 use std::{
     collections::HashSet,
     fs::File,
-    io::{BufRead, BufReader, Read, Seek, SeekFrom},
+    io::{BufRead, BufReader, Read, Seek, SeekFrom, Write},
     path::{Path, PathBuf},
     process::{Child, ChildStdout, Stdio},
     sync::{Arc, Mutex},
@@ -113,6 +113,12 @@ impl GraphHistory {
         Ok(Some(request))
     }
 
+    pub fn search_snapshot(&self, id: u64) -> Option<(PathBuf, String)> {
+        let state = self.0.lock().unwrap();
+        let snapshot = state.snapshot.as_ref().filter(|s| s.id == id)?;
+        Some((snapshot.path.clone(), snapshot.fingerprint.clone()))
+    }
+
     pub fn page(&self, id: u64, offset: usize) -> Result<Page> {
         if !offset.is_multiple_of(PAGE_SIZE) {
             return Err("Invalid graph page offset".into());
@@ -210,6 +216,7 @@ impl LogStream {
         Self::start(
             path,
             query::graph_log_args(path),
+            Stdio::null(),
             remotes,
             unpushed,
             all_unpushed,
@@ -226,6 +233,26 @@ impl LogStream {
         Self::start(
             path,
             args,
+            Stdio::null(),
+            query::remotes(path).map_err(error)?,
+            HashSet::new(),
+            false,
+        )
+    }
+
+    pub(super) fn revisions(path: &Path, flags: &[&str], revisions: &[String]) -> Result<Self> {
+        // У репозитория могут быть тысячи веток и тегов, больше лимита аргументов ОС.
+        let mut input = tempfile::tempfile().map_err(error)?;
+        input
+            .write_all(revisions.join("\n").as_bytes())
+            .map_err(error)?;
+        input.rewind().map_err(error)?;
+        let mut args = vec!["log", "--stdin"];
+        args.extend_from_slice(flags);
+        Self::start(
+            path,
+            args,
+            input.into(),
             query::remotes(path).map_err(error)?,
             HashSet::new(),
             false,
@@ -235,6 +262,7 @@ impl LogStream {
     fn start<S: AsRef<std::ffi::OsStr>>(
         path: &Path,
         args: Vec<S>,
+        input: Stdio,
         remotes: Vec<String>,
         unpushed: HashSet<String>,
         all_unpushed: bool,
@@ -249,7 +277,7 @@ impl LogStream {
                 query::LOG_FORMAT.trim_start_matches("%x1e")
             ))
             .arg("--")
-            .stdin(Stdio::null())
+            .stdin(input)
             .stdout(Stdio::piped())
             .spawn()
             .map_err(error)?;

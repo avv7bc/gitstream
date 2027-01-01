@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { commitFile } from "@/composables/commitCache";
 import { ref, computed, watch, onMounted, onUnmounted, nextTick } from "vue";
 import { invoke } from "@/composables/useProgress";
 import { useFileCompare } from "@/composables/useFileCompare";
@@ -124,12 +125,7 @@ async function load() {
     // весь файл (-U), чтобы неизменённые строки тоже отрисовались.
     const FULL_CONTEXT = 1_000_000;
     if (target.value.oid) {
-      diff.value = await invoke<FileDiff>("get_diff_commit_file", {
-        repoPath: repoPath.value,
-        oid: target.value.oid,
-        file: target.value.path,
-        context: FULL_CONTEXT,
-      });
+      diff.value = await commitFile(repoPath.value, target.value.oid, target.value.path, FULL_CONTEXT);
     } else {
       diff.value = await invoke<FileDiff>("get_diff_file", {
         repoPath: repoPath.value,

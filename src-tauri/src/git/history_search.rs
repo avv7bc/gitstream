@@ -1,3 +1,4 @@
+mod delta;
 mod index;
 
 use std::{
@@ -38,6 +39,14 @@ impl HistorySearch {
         }
     }
 
+    pub fn warm(
+        &self,
+        id: u64,
+        snapshot: Option<(PathBuf, String)>,
+    ) -> impl std::future::Future<Output = ()> + Send + 'static {
+        self.index.warm(id, snapshot)
+    }
+
     pub async fn run(
         &self,
         id: u64,
@@ -49,7 +58,9 @@ impl HistorySearch {
             if id <= *latest {
                 return false;
             }
-            self.index.switch(repo.unwrap_or_else(|| Path::new("")));
+            if let Some(repo) = repo {
+                self.index.switch(repo);
+            }
             *latest = id;
             true
         });
@@ -363,7 +374,7 @@ mod tests {
         run(repo, &["tag", "my-tag-marker", "HEAD~500"]);
         let page = state.run(20, Some(repo), "tag-mark", 0).await.unwrap();
         assert_eq!(page.commits[0].oid, first.commits[0].oid);
-        assert_eq!(state.index.stats(), (1, 1));
+        assert_eq!(state.index.stats(), (0, 1));
         run(repo, &["tag", "-d", "my-tag-marker"]);
         run(repo, &["update-ref", "refs/heads/main", "HEAD~500"]);
         assert!(state
@@ -397,5 +408,64 @@ mod tests {
         let state = HistorySearch::new(Some(dir.path().into()));
         let page = state.run(2, Some(&fixture.0), "newer", 0).await.unwrap();
         assert_eq!(page.commits.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn warm_index_applies_only_reachable_deltas() {
+        let fixture = Repo::new("delta");
+        fixture.history(501);
+        let path = &fixture.0;
+        let state = HistorySearch::default();
+        let snapshot = || {
+            Some((
+                path.clone(),
+                crate::git::graph_history::fingerprint(path).unwrap(),
+            ))
+        };
+        state.warm(1, snapshot()).await;
+        assert_eq!(state.index.stats(), (1, 501));
+        let old = run(path, &["rev-parse", "HEAD"]);
+        run(
+            path,
+            &[
+                "-c",
+                "user.name=A",
+                "-c",
+                "user.email=a@example.invalid",
+                "commit",
+                "-qm",
+                "latest marker",
+                "--allow-empty",
+            ],
+        );
+        let tip = run(path, &["rev-parse", "HEAD"]);
+        for (i, needle) in ["latest marker", "main"].iter().enumerate() {
+            state.warm(2 + i as u64, snapshot()).await;
+            let page = state
+                .run(i as u64 + 1, Some(path), needle, 0)
+                .await
+                .unwrap();
+            assert_eq!(page.commits[0].oid, tip.trim());
+        }
+        assert_eq!(state.index.stats(), (1, 503));
+        run(
+            path,
+            &["update-ref", "refs/remotes/origin/incoming", tip.trim()],
+        );
+        run(path, &["update-ref", "refs/heads/main", old.trim()]);
+        state.warm(4, snapshot()).await;
+        assert_eq!(
+            state.run(3, Some(path), "incom", 0).await.unwrap().commits[0].oid,
+            tip.trim()
+        );
+        run(path, &["update-ref", "-d", "refs/remotes/origin/incoming"]);
+        state.warm(5, snapshot()).await;
+        assert!(state
+            .run(4, Some(path), "latest marker", 0)
+            .await
+            .unwrap()
+            .commits
+            .is_empty());
+        assert_eq!(state.index.stats().0, 1);
     }
 }

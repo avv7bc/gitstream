@@ -153,3 +153,48 @@ it("replaces active search results when a fetch changes the graph snapshot", asy
   await vi.advanceTimersByTimeAsync(200);
   expect(log.historyResults.value.map(c => c.oid)).toEqual(["21"]);
 });
+
+it("bounds the resident graph and restores evicted pages in either direction", async () => {
+  invoke.mockImplementation(async (name: string, args: {offset: number}) =>
+    name !== "get_graph_page" ? 41 : {
+      commits: Array.from({ length: 500 }, (_, i) => row(String(args.offset + i))),
+      has_more: args.offset < 9500,
+    });
+  await log.refresh();
+  log.selectedCommit.value = "20";
+  for (let i = 1; i < 20; i++) await log.loadMore();
+  expect(log.commits.value.length).toBeLessThanOrEqual(2500);
+  expect(log.graphCount.value).toBe(10000);
+  expect(log.selectedCommitInfo.value?.oid).toBe("20");
+  await log.ensureGraphPage(0);
+  expect(log.commits.value[0].oid).toBe("0");
+  await log.ensureGraphPage(9700);
+  expect(log.commits.value[9700 - log.graphStart.value].oid).toBe("9700");
+  expect(log.hasMore.value).toBe(false);
+});
+
+it("restores a tab with a selection outside the visible graph window without opening search", async () => {
+  const oid = "e".repeat(40);
+  invoke.mockImplementation(async (name: string, args: {offset: number}) =>
+    name !== "get_graph_page" ? 41 : {
+      commits: Array.from({ length: 500 }, (_, i) => row(args.offset + i === 20 ? oid : String(args.offset + i))),
+      has_more: true,
+    });
+  await log.refresh(undefined, 5000, oid);
+  await log.restoreCommit(oid);
+  expect(log.selectedCommitInfo.value?.oid).toBe(oid);
+  expect(log.historyActive.value).toBe(false);
+});
+
+it("reads a Shift selection across evicted pages without replacing the viewport", async () => {
+  invoke.mockImplementation(async (name: string, args: {offset: number}) =>
+    name !== "get_graph_page" ? 41 : {
+      commits: Array.from({ length: 500 }, (_, i) => row(String(args.offset + i))),
+      has_more: true,
+    });
+  await log.refresh(undefined, 5000);
+  const ids = await log.readGraphRange(498, 4502, c => c.oid);
+  expect(ids).toEqual(Array.from({ length: 4004 }, (_, i) => String(i + 498)));
+  expect(log.graphStart.value).toBe(2500);
+  expect(log.commits.value).toHaveLength(2500);
+});

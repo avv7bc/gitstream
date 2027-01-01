@@ -54,3 +54,19 @@ it.each([
   expect(hide).toHaveBeenCalledTimes(hides);
   expect(cleanup).toHaveBeenCalledTimes(quits);
 });
+
+it("backs off when idle, reacts to activity and never wakes in the tray", async () => {
+  vi.useFakeTimers();
+  const refresh = vi.fn(async () => {});
+  const poll = createRepoPoll(refresh);
+  await vi.advanceTimersByTimeAsync(60000);
+  expect(refresh.mock.calls.length).toBeLessThan(15);
+  const idle = refresh.mock.calls.length;
+  poll.activity();
+  await vi.advanceTimersByTimeAsync(1000);
+  expect(refresh).toHaveBeenCalledTimes(idle + 1);
+  poll.pause();
+  poll.activity();
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(refresh).toHaveBeenCalledTimes(idle + 1);
+});

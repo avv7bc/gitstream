@@ -35,7 +35,9 @@ export function useCommitOverlap(selection: Readonly<Ref<string[]>>) {
     if (!path || !request) return;
     let active = true;
     onCleanup(() => { active = false; });
-    const missing = [...new Set(request.split(" "))].filter((oid) => !paths.value.has(oid));
+    const requestedIds = new Set(request.split(" "));
+    paths.value = new Map([...paths.value].filter(([oid]) => requestedIds.has(oid)));
+    const missing = [...requestedIds].filter((oid) => !paths.value.has(oid));
     pending.value = missing.length > 0;
     try {
       for (let offset = 0; offset < missing.length; offset += 128) {

@@ -1,3 +1,4 @@
+import { commitFile } from "@/composables/commitCache";
 import { ref } from "vue";
 import { invoke, logError } from "@/composables/useProgress";
 import { useRepo } from "@/composables/useRepo";
@@ -49,11 +50,7 @@ export function useFileHistory() {
     fileDiff.value = null;
     if (!repoPath.value) return;
     try {
-      const diff = await invoke<FileDiff>("get_diff_commit_file", {
-        repoPath: repoPath.value,
-        oid,
-        file: path.value,
-      });
+      const diff = await commitFile(repoPath.value, oid, path.value);
       // Защита от гонки: пока грузили, мог быть выбран другой коммит.
       if (selectedOid.value !== oid) return;
       fileDiff.value = diff;

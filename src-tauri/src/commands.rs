@@ -340,8 +340,14 @@ pub async fn open_graph_history(
 ) -> Result<Option<u64>, String> {
     use tauri::Manager;
     tokio::task::spawn_blocking(move || {
-        app.state::<crate::git::graph_history::GraphHistory>()
-            .open(request_id, repo_path.as_deref().map(Path::new))
+        let graph = app.state::<crate::git::graph_history::GraphHistory>();
+        let id = graph.open(request_id, repo_path.as_deref().map(Path::new))?;
+        if id == Some(request_id) || repo_path.is_none() {
+            let snapshot = id.and_then(|id| graph.search_snapshot(id));
+            let search = app.state::<crate::git::history_search::HistorySearch>();
+            tauri::async_runtime::spawn(search.warm(request_id, snapshot));
+        }
+        Ok(id)
     }).await.map_err(|e| e.to_string())?
 }
 

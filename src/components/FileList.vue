@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { commitFiles as readCommitFiles, commitTree } from "@/composables/commitCache";
 import { ref, computed, watch, onMounted, onUnmounted } from "vue";
 import { invoke, logError, closeLog } from "@/composables/useProgress";
 import { useFiles } from "@/composables/useFiles";
@@ -264,7 +265,7 @@ async function loadCommitTree(oid: string, seq: number): Promise<string[]> {
   const repo = repoPath.value;
   if (!filesShowAll.value || !repo) return [];
   try {
-    const all = await invoke<string[]>("list_files_at", { repoPath: repo, oid });
+    const all = await commitTree(repo, oid);
     if (seq !== commitFilesSeq || repoPath.value !== repo) return [];
     commitAllPaths.value = all;
     return all;
@@ -313,7 +314,7 @@ async function loadSelection(repo: string | null, oid: string | null, remount: b
   }
   const tree = loadCommitTree(oid, seq);
   try {
-    const data = await invoke<FileDiff[]>("get_diff_commit", { repoPath: repo, oid });
+    const data = await readCommitFiles(repo, oid);
     if (!current()) return;
     commitFiles.value = data;
     commitFilesOid.value = oid;

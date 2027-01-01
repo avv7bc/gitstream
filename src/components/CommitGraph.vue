@@ -27,6 +27,7 @@ const emit = defineEmits<{
 }>();
 
 const {
+  graphId, readGraphRange, graphCount, graphStart, graphHeadIndex, firstOid, ensureGraphPage,
   commits, selectedCommit, hasMore, isLoadingMore, loadMore, graphPageError, replacingGraph, refresh, resetTo, revertCommit, cherryPick,
   historyQuery, historyResults, historyPending, historyAmbiguous, historyError, historyOffset,
   historyActive, setHistoryQuery, openHistoryResult, clearSearch, loadMoreHistoryResults, revealCommit,
@@ -166,16 +167,13 @@ const graphColW = computed(() => Math.max(80, laneX(graphMaxColSeen.value) + 16)
 // Индекс HEAD-коммита в отфильтрованном списке: ищем по ref-у текущей
 // локальной ветки. С `git log --all` HEAD больше не обязательно сверху —
 // WT-строка должна стоять прямо перед ним, а не всегда на самом верху.
-const headIdx = computed(() => {
-  return filteredCommits.value.findIndex((c) =>
-    c.refs.some((r) => r.kind === "current-branch")
-  );
-});
+const headIdx = graphHeadIndex;
+const startIndex = computed(() => historyActive.value ? 0 : graphStart.value);
 const wtInline = computed(() => !historyActive.value && headIdx.value > 0);
 const wtAtTop = computed(() => !historyActive.value && headIdx.value <= 0);
 // Колонка для WT, когда он наверху: либо колонка HEAD (если headIdx === 0),
 // либо колонка самого первого коммита (detached/нет HEAD в списке).
-const wtCol = computed(() => filteredCommits.value[Math.max(0, headIdx.value)]?.column ?? 0);
+const wtCol = computed(() => filteredCommits.value[Math.max(0, headIdx.value) - startIndex.value]?.column ?? 0);
 // Lane-ы, рисуемые сквозь WT-строку между commits[headIdx-1] и commits[headIdx].
 // Берём из `lines` HEAD-коммита: straight и merge-* идут из верхней половины
 // ячейки → lane был активен над HEAD → рисуем full-vertical через WT.
@@ -183,7 +181,7 @@ const wtCol = computed(() => filteredCommits.value[Math.max(0, headIdx.value)]?.
 // рисуем только нижнюю половину под dot, иначе будет «обрубок» вверх.
 const wtInlineLines = computed<{ col: number; full: boolean }[]>(() => {
   if (!wtInline.value) return [];
-  const next = filteredCommits.value[headIdx.value];
+  const next = filteredCommits.value[headIdx.value - startIndex.value];
   if (!next) return [];
   const activeAbove = new Set<number>();
   for (const ln of next.lines) {
@@ -208,7 +206,8 @@ watch(repoPath, () => {
 const graphFilter = computed({ get: () => historyQuery.value, set: setHistoryQuery });
 const filteredCommits = computed(() => historyActive.value ? historyResults.value : commits.value);
 
-watch(historyQuery, () => {
+watch([historyQuery, graphId], () => {
+  ++selectionRequest;
   selectedOids.value = [];
   rangeAnchor.value = null;
   closeCtxMenu();
@@ -221,36 +220,37 @@ const repoName = computed(() => {
 });
 
 // Range selection
-const rangeAnchor = ref<string | null>(null);
+const rangeAnchor = ref<number | null>(null);
+let selectionRequest = 0;
 
-const headOid = computed(() => filteredCommits.value[0]?.oid ?? null);
+const headOid = firstOid;
 const rangeIncludesHead = computed(() =>
   !!headOid.value && selectedOids.value.includes(headOid.value)
 );
 
-function selectCommit(oid: string, extend = false) {
-  if (
-    extend && !historyActive.value &&
-    rangeAnchor.value &&
-    rangeAnchor.value !== "__worktree__"
-  ) {
-    const anchorIdx = filteredCommits.value.findIndex(c => c.oid === rangeAnchor.value);
-    const clickIdx  = filteredCommits.value.findIndex(c => c.oid === oid);
-    if (anchorIdx !== -1 && clickIdx !== -1) {
-      const lo = Math.min(anchorIdx, clickIdx);
-      const hi = Math.max(anchorIdx, clickIdx);
-      selectedOids.value = filteredCommits.value.slice(lo, hi + 1).map(c => c.oid);
+async function selectCommit(oid: string, extend = false, index = 0) {
+  const request = ++selectionRequest;
+  if (extend && !historyActive.value && rangeAnchor.value !== null) {
+    const lo = Math.min(index, rangeAnchor.value);
+    const hi = Math.max(index, rangeAnchor.value);
+    try {
+      const ids = await readGraphRange(lo, hi + 1, row => row.oid);
+      if (selectionRequest !== request || !ids.length) return;
+      selectedOids.value = ids;
       selectedCommit.value = oid;
-      return;
+    } catch (error) {
+      logError(String(error));
     }
+    return;
   }
-  rangeAnchor.value = oid;
+  rangeAnchor.value = index;
   selectedOids.value = [oid];
   selectedCommit.value = oid;
 }
 
 function handleWtClick() {
-  rangeAnchor.value = "__worktree__";
+  ++selectionRequest;
+  rangeAnchor.value = null;
   selectedOids.value = [];
   selectedCommit.value = "__worktree__";
 }
@@ -348,7 +348,7 @@ function ctxReword() {
   if (!oid || oid === "__worktree__") return;
   const c = filteredCommits.value.find((x) => x.oid === oid);
   if (!c) return;
-  const isHead = commits.value[0]?.oid === oid;
+  const isHead = firstOid.value === oid;
   emit("reword", { oid, message: c.message, isHead });
 }
 
@@ -356,7 +356,7 @@ function triggerReword(oid: string | null) {
   if (!oid || oid === "__worktree__") return;
   const c = filteredCommits.value.find((x) => x.oid === oid);
   if (!c) return;
-  const isHead = commits.value[0]?.oid === oid;
+  const isHead = firstOid.value === oid;
   emit("reword", { oid, message: c.message, isHead });
 }
 
@@ -384,7 +384,7 @@ function navigateCommits(direction: 'up' | 'down'): void {
 
   // WT-якорь: индекс коммита, перед которым стоит WT-строка
   // (либо headIdx при inline, либо 0 при wtAtTop).
-  const wtAnchor = wtInline.value ? headIdx.value : 0;
+  const wtAnchor = (wtInline.value ? headIdx.value : 0) - startIndex.value;
   const wtIsBefore = wtAtTop.value || wtInline.value; // WT всегда есть
 
   const isWt = selectedCommit.value === "__worktree__";
@@ -393,7 +393,7 @@ function navigateCommits(direction: 'up' | 'down'): void {
   if (direction === 'up') {
     if (isWt) {
       // ArrowUp от WT: на коммит непосредственно над WT
-      if (wtInline.value && wtAnchor > 0) {
+      if (wtInline.value && wtAnchor > 0 && wtAnchor <= commits.length) {
         selectedCommit.value = commits[wtAnchor - 1].oid;
       }
       return;
@@ -410,7 +410,7 @@ function navigateCommits(direction: 'up' | 'down'): void {
 
   // direction === 'down'
   if (isWt) {
-    if (wtAnchor < commits.length) selectedCommit.value = commits[wtAnchor].oid;
+    if (wtAnchor >= 0 && wtAnchor < commits.length) selectedCommit.value = commits[wtAnchor].oid;
     return;
   }
   if (curIdx < 0) {
@@ -478,7 +478,18 @@ let infiniteIO: IntersectionObserver | null = null;
 let graphScrollTop = 0;
 
 const worktreeIndex = computed(() => historyActive.value ? -1 : Math.max(0, headIdx.value));
-const rowCount = computed(() => filteredCommits.value.length + Number(worktreeIndex.value >= 0));
+const rowCount = computed(() => historyActive.value ? historyResults.value.length : graphCount.value + 1);
+watch([firstVisibleRow, viewportHeight, historyActive, isLoadingMore, replacingGraph, graphStart, graphCount], () => {
+  if (historyActive.value || graphPageError.value || replacingGraph.value || isLoadingMore.value) return;
+  const first = Math.max(0, firstVisibleRow.value - 1);
+  const last = first + Math.ceil(viewportHeight.value / GRAPH_ROW_H);
+  const end = graphStart.value + commits.value.length;
+  if (first < graphStart.value + 64 && graphStart.value > 0) {
+    void ensureGraphPage(Math.max(0, first - 64));
+  } else if (last >= end - 64 && end < graphCount.value) {
+    void ensureGraphPage(Math.min(graphCount.value - 1, last + 64));
+  }
+}, { flush: "post" });
 const rowWindow = computed(() =>
   visibleGraphRows(firstVisibleRow.value * GRAPH_ROW_H, viewportHeight.value + GRAPH_ROW_H, rowCount.value),
 );
@@ -489,9 +500,9 @@ const virtualRows = computed(() => {
   return Array.from({ length: end - start }, (_, i) => {
     const row = start + i;
     const idx = row - Number(worktree >= 0 && row > worktree);
-    const commit = row === worktree ? null : rows[idx];
+    const commit = row === worktree ? null : rows[idx - startIndex.value];
     return { idx, commit, key: commit?.oid ?? "__worktree__" };
-  });
+  }).filter(row => row.commit !== undefined);
 });
 
 function measureGraph() {
@@ -615,7 +626,7 @@ function scrollToSelection() {
   if (!body || !oid) return;
   const idx = oid === "__worktree__" ? worktreeIndex.value : filteredCommits.value.findIndex(row => row.oid === oid);
   if (idx < 0) return;
-  const row = oid === "__worktree__" ? idx : commitRow(idx, worktreeIndex.value);
+  const row = oid === "__worktree__" ? idx : commitRow(idx + startIndex.value, worktreeIndex.value);
   const top = row * GRAPH_ROW_H;
   if (top < body.scrollTop) goToScrollTop(top);
   else if (top + GRAPH_ROW_H > body.scrollTop + viewportHeight.value) {
@@ -765,7 +776,7 @@ function formatDate(iso: string): string {
                 'is-merge': commit.parents.length > 1,
               }"
               @mousedown.shift.prevent
-              @click="selectCommit(commit.oid, $event.shiftKey)"
+              @click="selectCommit(commit.oid, $event.shiftKey, idx)"
               @contextmenu="onContextMenu($event, commit.oid)"
             >
             <!-- Graph column with SVG lane lines -->

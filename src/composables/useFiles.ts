@@ -52,6 +52,10 @@ export function useFiles() {
     const data = await invoke<FileStatus[]>("get_status", { repoPath: repo }, options);
     // Более новый refresh уже стартовал — отбрасываем устаревший ответ.
     if (seq !== refreshSeq || repoPath.value !== repo) return;
+    const changed = files.value.length !== data.length || data.some((row, i) => {
+      const current = files.value[i];
+      return row.path !== current.path || row.state !== current.state || row.staged !== current.staged;
+    });
     files.value = data;
     // Полный список файлов нужен только для "Show all files" (вся структура
     // рабочей копии). Без него дерево показывает только папки с изменениями.
@@ -71,6 +75,7 @@ export function useFiles() {
       selectedFile.value = null;
       clearDiff();
     }
+    return changed;
   }
 
   // После изменения индекса/рабочего дерева: обновить список файлов и

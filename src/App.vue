@@ -88,7 +88,7 @@ let viewport = { scrollTop: 0, searchScrollTop: 0 };
 const { refresh: refreshFiles, selectedFile, selectedPaths, allPaths, files, stageFiles, unstageFiles } = useFiles();
 const { refresh: refreshBranches, createTag, stashSave, stashes, branches, remotes } = useBranches();
 const {
-  refresh: refreshLog, selectedCommit, commits, squashCommits, rewordCommit, clearSearch,
+  refresh: refreshLog, selectedCommit, commits, graphStart, readGraphRange, squashCommits, rewordCommit, clearSearch,
   historyQuery, restoreCommit, restoreHistoryQuery,
 } = useLog();
 const { clearDiff, diffContext, diffFile } = useDiff();
@@ -152,11 +152,11 @@ const canUnstageGlobal = computed(
       selectedFileStatus.value.staged === "partial"),
 );
 
-async function refreshAll(minimumGraphRows = 0) {
+async function refreshAll(minimumGraphRows = 0, restoreOid?: string | null) {
   await Promise.all([
     refreshFiles(),
     refreshBranches(),
-    refreshLog(undefined, minimumGraphRows),
+    refreshLog(undefined, minimumGraphRows, restoreOid),
     refreshConflicts(),
     // HEAD и текущая ветка (StatusBar, Push-диалог) меняются после коммита и
     // checkout — без этого repoInfo оставался от момента открытия репозитория.
@@ -183,7 +183,7 @@ function persistActiveView() {
     side: diffContext.value,
     ...viewport,
     minimumRows: Math.max(
-      commits.value.findIndex(row => row.oid === selectedCommit.value) + 1,
+      graphStart.value + commits.value.findIndex(row => row.oid === selectedCommit.value) + 1,
       Math.ceil(viewport.scrollTop / GRAPH_ROW_HEIGHT) + 64,
     ),
     query: historyQuery.value,
@@ -241,7 +241,7 @@ const detachRepoOpened = onRepoOpened(async () => {
   selectedFile.value = null;
   clearDiff();
   try {
-    await refreshAll(saved?.minimumRows);
+    await refreshAll(saved?.minimumRows, saved?.commit);
     if (!isCurrent()) return;
     if (saved?.commit) await restoreCommit(saved.commit);
     if (!isCurrent()) return;
@@ -416,11 +416,16 @@ const squashPayload = ref<{ oids: string[]; commits: CommitInfo[] } | null>(null
 const rewordPayload = ref<{ oid: string; message: string; isHead: boolean } | null>(null);
 const graphRef = ref<InstanceType<typeof CommitGraph> | null>(null);
 
-function onSquash(payload: { oids: string[] }) {
-  const squashCommitsList = payload.oids
-    .map(oid => commits.value.find(c => c.oid === oid))
-    .filter(Boolean) as CommitInfo[];
-  squashPayload.value = { oids: payload.oids, commits: squashCommitsList };
+async function onSquash(payload: { oids: string[] }) {
+  // Squash доступен только непрерывному диапазону от первой строки графа.
+  try {
+    const rows = await readGraphRange(0, payload.oids.length, row => row);
+    if (payload.oids.every((oid, i) => rows[i]?.oid === oid)) {
+      squashPayload.value = { oids: payload.oids, commits: rows };
+    }
+  } catch (error) {
+    logError(String(error));
+  }
 }
 
 function onReword(payload: { oid: string; message: string; isHead: boolean }) {
@@ -745,7 +750,10 @@ async function pollTick() {
     const canSwitch = captureIdleSelection();
     try {
       const options = { silent: true };
-      await Promise.all([refreshFiles(options), refreshLog(options), refreshBranches(options)]);
+      const [filesChanged, graphChanged] = await Promise.all([
+        refreshFiles(options), refreshLog(options), refreshBranches(options),
+      ]);
+      return filesChanged || graphChanged;
     } catch {
       await repositoriesPanelRef.value?.recoverWorktreeSource(path, canSwitch);
     }
@@ -782,6 +790,10 @@ onMounted(async () => {
   });
   void startMail();
   poll = createRepoPoll(pollTick);
+  for (const event of ["focus", "pointerdown", "keydown", "wheel"]) {
+    window.addEventListener(event, poll.activity, { passive: true });
+    unlisten.push(() => window.removeEventListener(event, poll.activity));
+  }
   startUpdateChecks();
   const main = getCurrentWindow();
   unlisten.push(await listen<boolean>("tray-hidden", ({ payload }) => {

@@ -1,3 +1,4 @@
+import { commitFile } from "@/composables/commitCache";
 import { ref } from "vue";
 import { invoke } from "@/composables/useProgress";
 import type { FileDiff } from "@/types";
@@ -51,11 +52,7 @@ export function useDiff() {
     // Пайспек `-- <file>` ограничивает вывод одним файлом, поэтому
     // переименование git показывает как добавление с полным содержимым —
     // панель не остаётся пустой на rename-файле.
-    const diff = await invoke<FileDiff>("get_diff_commit_file", {
-      repoPath: repo,
-      oid,
-      file: filePath,
-    });
+    const diff = await commitFile(repo, oid, filePath);
     if (seq !== diffSeq || repoPath.value !== repo) return;
     currentDiff.value = diff;
   }

@@ -4,6 +4,13 @@ import type { CommitInfo } from "@/types";
 import { useRepo } from "@/composables/useRepo";
 
 const PAGE_SIZE = 500;
+const WINDOW_SIZE = PAGE_SIZE * 5;
+const graphStart = ref(0);
+const graphCount = ref(0);
+const graphHeadIndex = ref(-1);
+const firstOid = ref<string | null>(null);
+const graphSelection = shallowRef<CommitInfo | null>(null);
+
 
 const commits = shallowRef<CommitInfo[]>([]);
 const selectedCommit = ref<string | null>(null);
@@ -11,7 +18,7 @@ const hasMore = ref(false);
 const isLoadingMore = ref(false);
 
 const graphPageError = ref("");
-let graphId: number | null = null;
+const graphId = ref<number | null>(null);
 let graphRequest = 0;
 let refreshSeq = 0;
 let loadingPage: symbol | null = null;
@@ -48,6 +55,7 @@ const historyAmbiguous = ref(false);
 const historyActive = computed(() => !!historyQuery.value.trim());
 const searchedSelection = ref<CommitInfo | null>(null);
 const selectedCommitInfo = computed(() => commits.value.find(row => row.oid === selectedCommit.value)
+  ?? (graphSelection.value?.oid === selectedCommit.value ? graphSelection.value : null)
   ?? (searchedSelection.value?.oid === selectedCommit.value ? searchedSelection.value : null));
 
 let requestId = 0;
@@ -71,6 +79,9 @@ function stopSearch(path: string | null = null) {
 }
 
 watch(selectedCommit, oid => {
+  if (graphSelection.value?.oid !== oid) {
+    graphSelection.value = commits.value.find(row => row.oid === oid) ?? null;
+  }
   searchedSelection.value = historyResults.value.find(row => row.oid === oid) ?? null;
 }, { flush: "sync" });
 
@@ -87,8 +98,8 @@ function clearSearch() {
   historyQuery.value = "";
   searchedSelection.value = null;
   selectOnResult = false;
-  if (selectedCommit.value !== "__worktree__" && !commits.value.some(row => row.oid === selectedCommit.value)) {
-    selectedCommit.value = commits.value[0]?.oid ?? null;
+  if (selectedCommit.value !== "__worktree__" && !selectedCommitInfo.value) {
+    selectedCommit.value = firstOid.value;
   }
 }
 
@@ -197,7 +208,7 @@ async function restoreHistoryQuery(query: string, minimumResults = 0, selectExac
 }
 
 async function restoreCommit(oid: string) {
-  if (oid === "__worktree__" || commits.value.some(row => row.oid === oid)) {
+  if (oid === "__worktree__" || graphSelection.value?.oid === oid || commits.value.some(row => row.oid === oid)) {
     selectedCommit.value = oid;
     return;
   }
@@ -209,10 +220,14 @@ async function restoreCommit(oid: string) {
 
 function clearGraph() {
   ++refreshSeq;
-  graphId = null;
+  graphId.value = null;
   loadingPage = null;
   replacingGraph.value = false;
   commits.value = [];
+  graphStart.value = graphCount.value = 0;
+  graphHeadIndex.value = -1;
+  firstOid.value = null;
+  graphSelection.value = null;
   selectedCommit.value = null;
   hasMore.value = false;
   isLoadingMore.value = false;
@@ -225,7 +240,7 @@ function clearGraph() {
 watch(repoPath, clearGraph, { flush: "sync" });
 
 export function useLog() {
-  async function refresh(options?: InvokeOptions, minimumRows = 0) {
+  async function refresh(options?: InvokeOptions, minimumRows = 0, restoreOid?: string | null) {
     const path = repoPath.value;
     if (!path) return;
     const seq = ++refreshSeq;
@@ -234,22 +249,38 @@ export function useLog() {
         repoPath: path, requestId: nextGraphRequest(),
       }, options);
       if (seq !== refreshSeq || id === null) return;
-      if (id !== graphId) {
+      const changed = id !== graphId.value;
+      if (changed) {
         replacingGraph.value = true;
         loadingPage = null;
         isLoadingMore.value = false;
-        const target = Math.max(PAGE_SIZE, commits.value.length, minimumRows);
+        const target = Math.max(PAGE_SIZE, graphCount.value, minimumRows);
         const replacement: CommitInfo[] = [];
         let more = true;
-        while (more && replacement.length < target) {
-          const page = await readPage(id, replacement.length, options);
+        let count = 0;
+        let head = -1;
+        let first: CommitInfo | undefined;
+        let selected: CommitInfo | undefined;
+        while (more && count < target) {
+          const page = await readPage(id, count, options);
           if (seq !== refreshSeq) return;
+          first ??= page.commits[0];
+          selected ??= page.commits.find(c => c.oid === (restoreOid ?? selectedCommit.value));
+          if (head < 0) head = findHead(page.commits, count);
           replacement.push(...page.commits);
+          if (replacement.length > WINDOW_SIZE) replacement.splice(0, PAGE_SIZE);
+          count += page.commits.length;
           more = page.has_more;
         }
-        const refreshSearch = graphId !== null && historyActive.value;
-        graphId = id;
+        graphStart.value = count - replacement.length;
+        graphCount.value = count;
+        graphHeadIndex.value = head;
+        firstOid.value = first?.oid ?? null;
+        graphSelection.value = selected ?? first ?? null;
+        const refreshSearch = graphId.value !== null && historyActive.value;
+        graphId.value = id;
         commits.value = replacement;
+        if (selected && restoreOid === selected.oid) selectedCommit.value = restoreOid;
         hasMore.value = more;
         graphPageError.value = "";
         if (refreshSearch) {
@@ -258,11 +289,10 @@ export function useLog() {
           void runSearch(nextRequestId(), 0);
         }
       }
-      const oid = selectedCommit.value;
-      if (oid !== "__worktree__" && searchedSelection.value?.oid !== oid
-          && !commits.value.some(c => c.oid === oid)) {
-        selectedCommit.value = commits.value[0]?.oid ?? null;
+      if (selectedCommit.value !== "__worktree__" && !selectedCommitInfo.value) {
+        selectedCommit.value = firstOid.value;
       }
+      return changed;
     } catch (error) {
       if (seq !== refreshSeq) return;
       throw error;
@@ -271,18 +301,61 @@ export function useLog() {
     }
   }
 
-  async function loadMore() {
-    const id = graphId;
-    if (id === null || isLoadingMore.value || replacingGraph.value || !hasMore.value) return;
+  function findHead(rows: CommitInfo[], offset: number) {
+    const index = rows.findIndex(c => c.refs.some(r => r.kind === "current-branch"));
+    return index < 0 ? -1 : offset + index;
+  }
+
+  async function readGraphRange<T>(from: number, to: number, project: (row: CommitInfo) => T) {
+    const id = graphId.value;
+    if (id === null || from < 0 || to > graphCount.value) return [];
+    const result: T[] = [];
+    for (let offset = from - from % PAGE_SIZE; offset < to; offset += PAGE_SIZE) {
+      const local = offset - graphStart.value;
+      const rows = local >= 0 && local < commits.value.length
+        ? commits.value.slice(local, local + PAGE_SIZE)
+        : (await readPage(id, offset, { silent: true })).commits;
+      if (id !== graphId.value) return [];
+      result.push(...rows.slice(Math.max(0, from - offset), to - offset).map(project));
+    }
+    return result;
+  }
+
+  // Смещения строк глобальные. При скролле назад страницы уже лежат в файле снимка.
+  async function ensureGraphPage(index: number, append = false) {
+    const id = graphId.value;
+    if (id === null || isLoadingMore.value || replacingGraph.value) return;
+    if (append ? !hasMore.value : index < 0 || index >= graphCount.value) return;
+    const start = graphStart.value;
+    const end = start + commits.value.length;
+    if (!append && index >= start && index < end) return;
     const token = Symbol();
     loadingPage = token;
     isLoadingMore.value = true;
     graphPageError.value = "";
     try {
-      const page = await readPage(id, commits.value.length, { silent: true });
-      if (loadingPage !== token) return;
-      commits.value = [...commits.value, ...page.commits];
-      hasMore.value = page.has_more;
+      if (append) {
+        const offset = graphCount.value;
+        const page = await readPage(id, offset, { silent: true });
+        if (loadingPage !== token) return;
+        if (graphHeadIndex.value < 0) graphHeadIndex.value = findHead(page.commits, offset);
+        const rows = end === offset ? [...commits.value, ...page.commits] : page.commits;
+        if (rows.length > WINDOW_SIZE) rows.splice(0, PAGE_SIZE);
+        graphCount.value += page.commits.length;
+        graphStart.value = graphCount.value - rows.length;
+        commits.value = rows;
+        hasMore.value = page.has_more;
+      } else {
+        const pageStart = Math.floor(index / PAGE_SIZE) * PAGE_SIZE;
+        const nextStart = Math.max(0, Math.min(pageStart - PAGE_SIZE * 2,
+          Math.ceil(graphCount.value / PAGE_SIZE) * PAGE_SIZE - WINDOW_SIZE));
+        const limit = Math.min(nextStart + WINDOW_SIZE, graphCount.value);
+        const rows = await readGraphRange(nextStart, limit, row => row);
+        if (loadingPage !== token) return;
+        graphStart.value = nextStart;
+        commits.value = rows;
+      }
+      graphSelection.value = commits.value.find(c => c.oid === selectedCommit.value) ?? graphSelection.value;
     } catch (error) {
       if (loadingPage === token) {
         graphPageError.value = String(error);
@@ -294,6 +367,10 @@ export function useLog() {
         isLoadingMore.value = false;
       }
     }
+  }
+
+  function loadMore() {
+    return ensureGraphPage(graphCount.value, true);
   }
 
   async function resetTo(oid: string, mode: "soft" | "mixed" | "hard") {
@@ -323,6 +400,7 @@ export function useLog() {
 
   return {
     commits,
+    graphId, readGraphRange, graphStart, graphCount, graphHeadIndex, firstOid, ensureGraphPage,
     selectedCommit,
     selectedCommitInfo,
     historyQuery,

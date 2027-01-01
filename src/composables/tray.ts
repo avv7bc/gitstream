@@ -4,22 +4,34 @@ export const inTray = ref(false);
 
 // Планируем следующий цикл только после завершения предыдущего. Скрытие
 // окна не прерывает уже запущенные команды Git.
-export function createRepoPoll(refresh: () => Promise<void>) {
+export function createRepoPoll(refresh: () => Promise<boolean | void>) {
   let paused = false;
   let running = false;
+  let quietTicks = 0;
   let timer = setTimeout(tick, 1000);
+  function activity() {
+    const sleeping = quietTicks >= 3;
+    quietTicks = 0;
+    if (sleeping && !paused && !running) {
+      clearTimeout(timer);
+      timer = setTimeout(tick, 1000);
+    }
+  }
 
   async function tick() {
     running = true;
     try {
-      await refresh();
+      const changed = await refresh();
+      quietTicks = changed ? 0 : quietTicks + 1;
     } finally {
       running = false;
-      if (!paused) timer = setTimeout(tick, 1000);
+      const delay = quietTicks < 3 ? 1000 : quietTicks < 6 ? 3000 : 10000;
+      if (!paused) timer = setTimeout(tick, delay);
     }
   }
 
   return {
+    activity,
     pause() {
       paused = true;
       clearTimeout(timer);
@@ -27,6 +39,7 @@ export function createRepoPoll(refresh: () => Promise<void>) {
     resume() {
       if (!paused) return;
       paused = false;
+      quietTicks = 0;
       if (!running) void tick();
     },
   };
