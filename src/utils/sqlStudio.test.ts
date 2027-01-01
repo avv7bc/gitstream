@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { actions, columnTypes, design, draft, label, objectKey, qualified, sections, valueSql } from "./sqlStudio";
+import { actions, columnTypes, design, destructive, draft, label, objectKey, qualified, sections, valueSql } from "./sqlStudio";
 
 const table = { schema: 'My"Schema', name: "order", kind: "table" };
 
@@ -80,4 +80,10 @@ it.each(["sqlite", "postgres", "clickhouse"] as const)("previews every suggested
     field.type = type;
     expect(design(engine, "table", d)).toContain('"value" ' + type);
   }
+});
+
+it.each(["sqlite", "postgres", "clickhouse"] as const)("quotes the exact %s table for confirmed deletion", engine => {
+  const target = { ...table, name: 'a"b' };
+  expect(destructive("drop")).toBe(true);
+  expect(design(engine, "drop", draft(engine, target.schema), target)).toBe('DROP TABLE "My""Schema"."a""b";');
 });

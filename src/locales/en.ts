@@ -1084,6 +1084,8 @@ export const en: Translations = {
     addRow: "Add row",
     review: "Review changes",
     reset: "Reset",
+    tableMenu: { open: "Open", edit: "Edit", drop: "Delete" },
+    dropTable: "Delete table and all its data",
     editTable: "Edit table",
     risk: "Possible data loss. Review the plan before applying.",
     partial: "ClickHouse changes run sequentially without rollback.",

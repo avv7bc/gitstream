@@ -16,8 +16,9 @@ import { monitorSqlConnection, resetSqlConnection, makeSqlTab, sqlWorkspace, typ
 import { sqlCsv } from "@/utils/sqlRows";
 import type { SqlNode, SqlProfile } from "@/utils/sourceTree";
 import MailIcon from "@/components/mail/MailIcon.vue";
-import { isRelation, label, objectKey, qualified, sections, toolsFor } from "@/utils/sqlStudio";
+import { design, draft, isRelation, label, objectKey, qualified, sections, toolsFor, type TableMenuAction } from "@/utils/sqlStudio";
 import { tableData, type Row, type DataAction } from "@/utils/sqlData";
+import SqlChange from "./SqlChange.vue";
 import SqlTableEditor from "./SqlTableEditor.vue";
 import SqlGridEditor from "./SqlGridEditor.vue";
 import SqlDataEditor from "./SqlDataEditor.vue";
@@ -56,6 +57,7 @@ const queries = computed(() => new Map(view.tabs.map(tab => [tab.id, tab])));
 const available = computed(() => view.connected && !view.connectRequest);
 const selectedKey = computed(() => view.selected && objectKey(view.selected));
 const editTable = ref(false);
+const dropping = ref<SqlObject>();
 function submitTable(sql:string,execute:boolean) {
   editTable.value=false;
   const tab = newTab(i18n.value.studio.editTable,sql);
@@ -64,6 +66,10 @@ function submitTable(sql:string,execute:boolean) {
 const designer = ref<{ object?: SqlObject; schema: string }>();
 const dataEditor = ref<{ action: DataAction; original?: Row }>();
 const engine = props.node.profile.engine;
+const dropSql = computed(() => {
+  const table = dropping.value;
+  return table ? design(engine, "drop", draft(engine, table.schema), table) : "";
+});
 const tool = ref<{kind:Tool; object?:SqlObject; query?:string}>();
 const related = ref<{name:string;sql:string}[]>();
 const relationRequest=ref<string>();
@@ -192,7 +198,13 @@ const location = computed(() => {
 });
 
 watch(editableData, () => { dataEditor.value = undefined; });
-watch(() => view.connected, online => { if (!online) designer.value = undefined; });
+watch(() => view.connected, online => {
+  if (!online) {
+    designer.value = undefined;
+    dropping.value = undefined;
+    editTable.value = false;
+  }
+});
 onMounted(() => {
   if (!view.connected && !view.connectRequest && !view.statusError) void connect();
 });
@@ -325,10 +337,34 @@ async function inspect(object: SqlObject, section: SqlSection) {
     }
     view.details = markRaw(data);
     if (section === "columns") view.columns = view.details;
+    return data;
   } catch (error) {
     if (view.columnRequest === request && !failed(error)) reportError(error);
   } finally {
     if (view.columnRequest === request) view.columnRequest = null;
+  }
+}
+
+async function tableAction(action: TableMenuAction, table: SqlObject) {
+  if (!available.value || table.kind !== "table") return;
+  if (action === "open") return preview(table);
+  if (props.node.profile.readOnly) return;
+  if (action === "drop") {
+    dropping.value = table;
+    return;
+  }
+  const columns = await inspect(table, "columns");
+  if (!columns || columns.truncated || view.columns !== columns || !available.value) return;
+  if (!dropping.value && !designer.value) editTable.value = true;
+}
+
+async function confirmDrop() {
+  const table = dropping.value;
+  if (!table || !available.value || props.node.profile.readOnly) return;
+  const tab = newTab(table.name, dropSql.value);
+  dropping.value = undefined;
+  if (await run(tab.sql, tab)) {
+    matches.value = matches.value?.filter(item => objectKey(item) !== objectKey(table));
   }
 }
 
@@ -380,7 +416,9 @@ function preview(object: SqlObject) {
     pickObject(object);
     return;
   }
-  if (!view.columns && view.section !== "columns") void inspect(object, "columns");
+  if (selectedKey.value !== objectKey(object) || (!view.columns && (!view.columnRequest || view.section !== "columns"))) {
+    void inspect(object, "columns");
+  }
   const keys = view.columns && selectedKey.value === objectKey(object) ? tableData(engine,object,view.columns).keys : [];
   const page = firstPage(keys);
   const tab = newTab(object.name, previewSql(object,page));
@@ -661,6 +699,9 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
     <SqlToolDialog v-if="related" :title="i18n.second.related" @close="related=undefined">
       <button v-for="(journey,i) in related" :key="i" class="btn btn-secondary" @click="openToolSql(journey.sql)">{{journey.name}}</button>
     </SqlToolDialog>
+    <SqlChange v-if="dropping" :title="i18n.studio.dropTable + ' · ' + dropping.schema + '.' + dropping.name"
+      :sql="dropSql" :confirm="dropping.name" :confirm-label="i18n.studio.tableMenu.drop" :disabled="!available || node.profile.readOnly"
+      @close="dropping = undefined" @submit="confirmDrop" />
     <SqlTableEditor v-if="editTable && view.selected && view.columns" :engine="engine" :object="view.selected"
       :columns="view.columns" :disabled="!available" @close="editTable=false" @submit="submitTable" />
     <SqlDataEditor v-if="dataEditor && editableData" :data="editableData" :action="dataEditor.action"
@@ -685,7 +726,8 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
         <SqlExplorer v-if="id === 'objects'" :profile="node.profile" :objects="matches ?? view.objects" :selected="view.selected"
           :term="searchTerm" @search="search"
           :available="available" :loading="!!view.connectRequest || retrying" :more="matches ? searchMore : view.moreObjects"
-          @create="createObject" @edit="editObject" @preview="preview" @pick="pickObject($event, true)" @refresh="matches ? search(searchTerm,false,$event) : connect($event)" />
+          @create="createObject" @edit="editObject" @table-action="tableAction" @preview="preview"
+          @pick="pickObject($event, true)" @refresh="matches ? search(searchTerm,false,$event) : connect($event)" />
         <div v-else-if="id === 'history'" class="sql-history">
           <button v-for="(item, index) in view.history" :key="index" class="toolbar-btn" @click="createQuery(item)">{{ item.name }}</button>
           <p v-if="!view.history.length" class="sql-hint">{{ i18n.sql.noQueries }}</p>

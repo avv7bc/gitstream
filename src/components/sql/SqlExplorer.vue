@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { computed, ref, watch } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
+import { useMenuPosition } from "@/composables/useMenuPosition";
 import { useI18n } from "@/composables/useI18n";
 import type { SqlObject } from "@/composables/useSqlSources";
 import type { SqlProfile } from "@/utils/sourceTree";
-import { isRelation, kinds, label, objectKey, type ObjectKind } from "@/utils/sqlStudio";
+import { isRelation, kinds, label, objectKey, type ObjectKind, type TableMenuAction } from "@/utils/sqlStudio";
 import MailIcon from "@/components/mail/MailIcon.vue";
 
 const props = defineProps<{
@@ -13,6 +14,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   search: [term:string]; pick: [object: SqlObject]; preview: [object: SqlObject]; refresh: [more: boolean];
   create: [schema?: string]; edit: [object: SqlObject];
+  tableAction: [action: TableMenuAction, table: SqlObject];
 }>();
 const { i18n } = useI18n();
 const filter = ref(props.term);
@@ -34,7 +36,45 @@ const groups = computed(() => {
   }
   return result;
 });
-const selectedKey = computed(() => props.selected && objectKey(props.selected));
+const menu = ref<{ x: number; y: number; table: SqlObject; trigger: HTMLElement } | null>(null);
+const menuElement = useMenuPosition(menu);
+const selectedKey = computed(() => {
+  const target = menu.value?.table ?? props.selected;
+  return target && objectKey(target);
+});
+watch(() => [props.objects, props.available], () => { menu.value = null; });
+
+function contextMenu(event: MouseEvent, object: SqlObject) {
+  if (!props.available) return;
+  if (object.kind !== "table") {
+    if (!props.profile.readOnly) emit("edit", object);
+    return;
+  }
+  const trigger = event.currentTarget as HTMLElement;
+  const rect = trigger.getBoundingClientRect();
+  menu.value = { table: object, trigger, x: event.clientX || rect.left, y: event.clientY || rect.bottom };
+  nextTick(() => menuElement.value?.querySelector("button")?.focus());
+}
+
+function choose(action: TableMenuAction) {
+  const target = menu.value;
+  menu.value = null;
+  if (!target || !props.available || (action !== "open" && props.profile.readOnly)) return;
+  emit("tableAction", action, target.table);
+}
+
+function menuKey(event: KeyboardEvent) {
+  if (event.key === "Escape" || event.key === "Tab") {
+    event.preventDefault();
+    menu.value?.trigger.focus();
+    menu.value = null;
+  } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    event.preventDefault();
+    const items = Array.from(menuElement.value!.querySelectorAll<HTMLButtonElement>("button:enabled"));
+    const index = items.indexOf(document.activeElement as HTMLButtonElement);
+    items[(index + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
+  }
+}
 </script>
 
 <template>
@@ -65,9 +105,10 @@ const selectedKey = computed(() => props.selected && objectKey(props.selected));
                 <span class="section-count">{{ group.items.get(kind)?.length }}</span>
               </summary>
               <button v-for="o in group.items.get(kind)" :key="objectKey(o)" class="sidebar-item" :data-kind="kind"
+                :aria-haspopup="kind === 'table' ? 'menu' : undefined"
                 :class="{ selected: selectedKey === objectKey(o) }" :aria-pressed="selectedKey === objectKey(o)"
                 :title="label(o) + ' · ' + i18n.studio.kind[kind]" :disabled="!available" @click="emit('pick',o)"
-                @dblclick="emit('preview',o)" @contextmenu.prevent="!profile.readOnly && emit('edit',o)">
+                @dblclick="emit('preview',o)" @contextmenu.prevent.stop="contextMenu($event, o)">
                 <MailIcon :name="isRelation(o) ? 'list' : 'drafts'" :size="13" /><span class="sql-object-name">{{ label(o) }}</span>
               </button>
             </details>
@@ -85,9 +126,30 @@ const selectedKey = computed(() => props.selected && objectKey(props.selected));
       </button>
     </div>
   </aside>
+  <Teleport to="body">
+    <template v-if="menu">
+      <div class="ctx-backdrop" @pointerdown="menu = null" @contextmenu.prevent="menu = null" />
+      <div ref="menuElement" class="ctx-menu table-menu" role="menu" :aria-label="menu.table.name"
+        :style="{ left: menu.x + 'px', top: menu.y + 'px' }" @keydown.stop="menuKey" @contextmenu.prevent>
+        <button class="ctx-item" role="menuitem" @click="choose('open')">
+          <MailIcon name="list" />{{ i18n.studio.tableMenu.open }}
+        </button>
+        <button class="ctx-item" role="menuitem" :disabled="profile.readOnly" @click="choose('edit')">
+          <MailIcon name="pen" />{{ i18n.studio.tableMenu.edit }}
+        </button>
+        <div class="ctx-separator" role="separator" />
+        <button class="ctx-item ctx-danger" role="menuitem" :disabled="profile.readOnly" @click="choose('drop')">
+          <MailIcon name="trash" />{{ i18n.studio.tableMenu.drop }}
+        </button>
+      </div>
+    </template>
+  </Teleport>
 </template>
 
+<style scoped src="@/styles/context-menu.css"></style>
 <style scoped>
+.table-menu .ctx-item { display: flex; align-items: center; gap: 8px; }
+.table-menu .ctx-separator { margin-block: 4px; }
 .search { display:flex; gap:4px; }
 .search input { flex:1; min-width:0; }
 .sql-objects { display: flex; flex-direction: column; flex: 1; height: 100%; min-height: 0; min-width: 0; overflow: hidden; color: var(--text-primary); font-size: var(--font-size-sm); }

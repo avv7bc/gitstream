@@ -3,6 +3,7 @@ import type { SqlObject, SqlSection } from "@/composables/useSqlSources";
 
 export const kinds = ["table", "view", "materialized", "foreign", "function", "procedure", "sequence", "type", "index", "trigger", "dictionary"] as const;
 export type ObjectKind = typeof kinds[number];
+export type TableMenuAction = "open" | "edit" | "drop";
 export const objectKey = (o: SqlObject) => JSON.stringify([o.schema, o.kind, o.name, o.id]);
 export const isRelation = (o: SqlObject) => ["table", "view", "materialized", "foreign"].includes(o.kind);
 export const isRoutine = (o: SqlObject) => ["function", "procedure"].includes(o.kind);

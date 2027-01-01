@@ -1,19 +1,20 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from "vue";
+import { computed, onMounted, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useDraggable } from "@/composables/useDraggable";
 import { showSqlToast } from "@/composables/useToast";
 
-const props = defineProps<{ title: string; sql: string; confirm?: string; disabled?: boolean }>();
+const props = defineProps<{ title: string; sql: string; confirm?: string; confirmLabel?: string; disabled?: boolean }>();
 const emit = defineEmits<{ close: []; submit: [sql: string, execute: boolean] }>();
 const { i18n } = useI18n();
 const { dragStyle, onDragStart } = useDraggable();
 const confirmation = ref("");
+const blocked = computed(() => props.disabled || (!!props.confirm && confirmation.value !== props.confirm));
 const dialog = ref<HTMLElement>();
 watch(() => props.sql, () => { confirmation.value = ""; });
 onMounted(() => dialog.value?.focus());
 function submit(execute: boolean) {
-  if (props.disabled || (props.confirm && confirmation.value !== props.confirm)) return;
+  if (blocked.value) return;
   if (!props.sql) {
     showSqlToast({ kind: "warning", title: i18n.value.studio.invalid });
     return;
@@ -43,10 +44,9 @@ function submit(execute: boolean) {
         </div>
         <div class="dialog-footer">
           <button class="btn btn-secondary" @click="emit('close')">{{ i18n.mail.cancel }}</button>
-          <button v-for="execute in [false,true]" :key="String(execute)" class="btn"
-            :disabled="disabled || (!!confirm && confirmation !== confirm)"
-            :class="execute ? (confirm ? 'btn-danger' : 'btn-primary') : 'btn-secondary'" @click="submit(execute)">
-            {{ execute ? i18n.studio.apply : i18n.studio.openSql }}
+          <button v-if="!confirmLabel" class="btn btn-secondary" :disabled="blocked" @click="submit(false)">{{ i18n.studio.openSql }}</button>
+          <button class="btn" :class="confirm ? 'btn-danger' : 'btn-primary'" :disabled="blocked" @click="submit(true)">
+            {{ confirmLabel ?? i18n.studio.apply }}
           </button>
         </div>
       </section>
