@@ -42,11 +42,8 @@ const templates=computed(()=>{
 });
 async function format() {
   try {
-    const {format}=await import("sql-formatter");
-    props.tab.sql=format(props.tab.sql,{
-      language:props.engine==="postgres"?"postgresql":props.engine,
-      keywordCase:"upper",paramTypes:{named:[":"]},
-    });
+    const { formatSql } = await import("@/utils/sqlFormat");
+    props.tab.sql = formatSql(props.tab.sql, props.engine);
   } catch(error) { showSqlToast({kind:"error",title:i18n.value.sql.error,text:String(error)}); }
 }
 function query(sql:string,script=false) {
