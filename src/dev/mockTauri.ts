@@ -21,6 +21,7 @@ import {
   fakeOid, gitstreamCommits, initialWorkingTree, nestedRepoTreeFixture, parseDiff, repoTreeFixture, smallRepoCommits,
   workingTreeDiffText,
 } from "./fixtures";
+import { filterCommits } from "@/utils/commitFilter";
 import { startScenario } from "./scenario";
 import { handleMail, installMockMail } from "./mockMail";
 
@@ -468,6 +469,21 @@ async function handle(cmd: string, args: Args): Promise<unknown> {
       const limit = typeof args.limit === "number" ? args.limit : undefined;
       const all = st().commits;
       return limit ? all.slice(0, limit) : all;
+    }
+    case "search_history": {
+      const query = String(args.query ?? "").trim();
+      const empty = { commits: [], next_offset: null, exact: false, ambiguous: false };
+      if (!query) return empty;
+      const all = st().commits;
+      const revision = /^HEAD(?:~(\d+))?$/.exec(query);
+      const target = revision ? all[Number(revision[1] ?? 0)] : all.find(c =>
+        c.oid === query || c.short_oid === query || c.refs.some(ref => ref.name === query)
+      );
+      if (target) return { ...empty, commits: [target], exact: true };
+      const offset = Number(args.offset ?? 0);
+      const matches = filterCommits(all, query);
+      return { ...empty, commits: matches.slice(offset, offset + 100),
+        next_offset: offset + 100 < matches.length ? offset + 100 : null };
     }
     case "get_file_log": {
       const s = st();

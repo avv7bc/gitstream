@@ -17,7 +17,7 @@ let logSeq = 0;
 
 export function useFileHistory() {
   const { repoPath } = useRepo();
-  const { selectedCommit } = useLog();
+  const { revealCommit } = useLog();
 
   async function openFor(p: string) {
     path.value = p;
@@ -65,7 +65,7 @@ export function useFileHistory() {
   // Выделяет коммит в основном графе (CommitGraph скроллит к нему сам) и
   // закрывает диалог.
   function goToCommit(oid: string) {
-    selectedCommit.value = oid;
+    revealCommit(oid);
     close();
   }
 

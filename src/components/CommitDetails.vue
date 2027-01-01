@@ -5,7 +5,7 @@ import { useI18n } from "@/composables/useI18n";
 import { useFiles } from "@/composables/useFiles";
 import { useBranches } from "@/composables/useBranches";
 
-const { commits, selectedCommit } = useLog();
+const { selectedCommitInfo, selectedCommit } = useLog();
 const { i18n, locale } = useI18n();
 const { files, commitFiles, commitFilesOid } = useFiles();
 const { branches } = useBranches();
@@ -48,10 +48,7 @@ const commitStats = computed(() => {
   return { add, del, files: `${n} ${word}` };
 });
 
-const commit = computed(() => {
-  if (!selectedCommit.value || selectedCommit.value === "__worktree__") return null;
-  return commits.value.find((c) => c.oid === selectedCommit.value) ?? null;
-});
+const commit = selectedCommitInfo;
 
 const dateFormatter = new Intl.DateTimeFormat("ru-RU", {
   day: "2-digit",

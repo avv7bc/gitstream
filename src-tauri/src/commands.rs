@@ -333,6 +333,17 @@ pub fn list_files_at(repo_path: String, oid: String) -> Result<Vec<String>, Stri
 }
 
 #[tauri::command]
+pub async fn search_history(
+    search: tauri::State<'_, crate::git::history_search::HistorySearch>,
+    repo_path: Option<String>,
+    request_id: u64,
+    query: String,
+    offset: usize,
+) -> Result<crate::git::history_search::Results, String> {
+    search.run(request_id, repo_path.as_deref().map(Path::new), query.trim(), offset).await
+}
+
+#[tauri::command]
 pub async fn get_log(repo_path: String, limit: Option<usize>) -> Result<Vec<CommitInfo>, String> {
     let path = PathBuf::from(repo_path);
     tokio::task::spawn_blocking(move || {

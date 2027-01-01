@@ -67,6 +67,7 @@ export function useDiff() {
   }
 
   function clearDiff() {
+    ++diffSeq;
     currentDiff.value = null;
     diffContext.value = null;
     lastFile = null;

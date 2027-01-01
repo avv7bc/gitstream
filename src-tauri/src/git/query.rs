@@ -274,10 +274,10 @@ pub fn list_files_at(repo_path: &Path, oid: &str) -> Result<Vec<String>, GitErro
 }
 
 // \x1e разделяет записи коммитов; %B — полное сообщение (может содержать \n).
-const LOG_FORMAT: &str = "%x1e%H%x00%h%x00%an%x00%ae%x00%aI%x00%P%x00%D%x00%B";
+pub(super) const LOG_FORMAT: &str = "%x1e%H%x00%h%x00%an%x00%ae%x00%aI%x00%P%x00%D%x00%B";
 
 // Разбирает одну запись формата LOG_FORMAT в CommitInfo. Общий для log/file_log.
-fn parse_commit_record(
+pub(super) fn parse_commit_record(
     record: &str,
     remotes_list: &[String],
     unpushed: &std::collections::HashSet<String>,

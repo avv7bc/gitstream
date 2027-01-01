@@ -14,7 +14,7 @@ let seq = 0;
 
 export function useBlame() {
   const { repoPath } = useRepo();
-  const { selectedCommit } = useLog();
+  const { revealCommit } = useLog();
 
   async function openFor(p: string) {
     path.value = p;
@@ -40,7 +40,7 @@ export function useBlame() {
 
   // Выделяет коммит строки в основном графе и закрывает вью.
   function goToCommit(oid: string) {
-    selectedCommit.value = oid;
+    revealCommit(oid);
     close();
   }
 

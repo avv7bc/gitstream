@@ -10,7 +10,6 @@ import { useFiles } from "@/composables/useFiles";
 import { useRepo } from "@/composables/useRepo";
 import type { RefLabel, GraphLine } from "@/types";
 import { highlight } from "@/utils/highlight";
-import { filterCommits } from "@/utils/commitFilter";
 import { useI18n } from "@/composables/useI18n";
 
 const emit = defineEmits<{
@@ -23,7 +22,11 @@ const emit = defineEmits<{
   reword: [payload: { oid: string; message: string; isHead: boolean }];
 }>();
 
-const { commits, selectedCommit, hasMore, isLoadingMore, loadMore, resetTo, revertCommit, cherryPick } = useLog();
+const {
+  commits, selectedCommit, hasMore, isLoadingMore, loadMore, resetTo, revertCommit, cherryPick,
+  historyQuery, historyResults, historyPending, historyAmbiguous, historyError, historyOffset,
+  historyActive, setHistoryQuery, openHistoryResult, clearSearch, loadMoreHistoryResults, revealCommit,
+} = useLog();
 const { branches } = useBranches();
 const worktreeByBranch = computed(() => new Map(
   branches.value.filter((branch) => !branch.is_remote).map((branch) => [branch.name, branch.worktree]),
@@ -164,8 +167,8 @@ const headIdx = computed(() => {
     c.refs.some((r) => r.kind === "current-branch")
   );
 });
-const wtInline = computed(() => headIdx.value > 0);
-const wtAtTop = computed(() => headIdx.value <= 0);
+const wtInline = computed(() => !historyActive.value && headIdx.value > 0);
+const wtAtTop = computed(() => !historyActive.value && headIdx.value <= 0);
 // Колонка для WT, когда он наверху: либо колонка HEAD (если headIdx === 0),
 // либо колонка самого первого коммита (detached/нет HEAD в списке).
 const wtCol = computed(() => {
@@ -201,7 +204,14 @@ watch(repoPath, () => {
   selectedOids.value = [];
 });
 
-const graphFilter = ref("");
+const graphFilter = computed({ get: () => historyQuery.value, set: setHistoryQuery });
+const filteredCommits = computed(() => historyActive.value ? historyResults.value : commits.value);
+
+watch(historyQuery, () => {
+  selectedOids.value = [];
+  rangeAnchor.value = null;
+  closeCtxMenu();
+});
 
 const repoName = computed(() => {
   if (!repoPath.value) return "";
@@ -219,7 +229,7 @@ const rangeIncludesHead = computed(() =>
 
 function selectCommit(oid: string, extend = false) {
   if (
-    extend &&
+    extend && !historyActive.value &&
     rangeAnchor.value &&
     rangeAnchor.value !== "__worktree__"
   ) {
@@ -266,7 +276,7 @@ function ctxAction(action: "commit" | "discard") {
 
 function emitAddTag(oid: string | null) {
   if (!oid || oid === "__worktree__") return;
-  const c = commits.value.find((x) => x.oid === oid);
+  const c = filteredCommits.value.find((x) => x.oid === oid);
   emit("createTag", { oid, subject: (c?.message ?? "").split('\n')[0] });
 }
 
@@ -335,7 +345,7 @@ function ctxReword() {
   const oid = ctxCommitOid.value;
   closeCtxMenu();
   if (!oid || oid === "__worktree__") return;
-  const c = commits.value.find((x) => x.oid === oid);
+  const c = filteredCommits.value.find((x) => x.oid === oid);
   if (!c) return;
   const isHead = commits.value[0]?.oid === oid;
   emit("reword", { oid, message: c.message, isHead });
@@ -343,7 +353,7 @@ function ctxReword() {
 
 function triggerReword(oid: string | null) {
   if (!oid || oid === "__worktree__") return;
-  const c = commits.value.find((x) => x.oid === oid);
+  const c = filteredCommits.value.find((x) => x.oid === oid);
   if (!c) return;
   const isHead = commits.value[0]?.oid === oid;
   emit("reword", { oid, message: c.message, isHead });
@@ -354,10 +364,10 @@ const ctxIsWorkingTree = computed(() => ctxCommitOid.value === "__worktree__");
 const ctxCommit = computed(() => {
   const oid = ctxCommitOid.value;
   if (!oid || oid === "__worktree__") return null;
-  return commits.value.find((c) => c.oid === oid) ?? null;
+  return filteredCommits.value.find((c) => c.oid === oid) ?? null;
 });
 const canSquash = computed(() =>
-  selectedOids.value.length >= 2 && rangeIncludesHead.value
+  !historyActive.value && selectedOids.value.length >= 2 && rangeIncludesHead.value
 );
 
 const changedCount = computed(() => files.value.length);
@@ -402,7 +412,10 @@ function navigateCommits(direction: 'up' | 'down'): void {
     if (wtAnchor < commits.length) selectedCommit.value = commits[wtAnchor].oid;
     return;
   }
-  if (curIdx < 0) return;
+  if (curIdx < 0) {
+    if (historyActive.value) selectCommit(commits[0].oid);
+    return;
+  }
   // Если под текущим коммитом стоит WT — прыгаем на WT
   if (wtInline.value && curIdx + 1 === wtAnchor) {
     selectWorkingTree();
@@ -463,7 +476,7 @@ let infiniteIO: IntersectionObserver | null = null;
 // зрения. Фильтр пропускаем — при пустом результате наблюдатель сорвался
 // бы в цикл «грузим всё подряд».
 function shouldAutoLoad(): boolean {
-  return hasMore.value && !isLoadingMore.value && !graphFilter.value;
+  return hasMore.value && !isLoadingMore.value && !historyActive.value;
 }
 
 async function onSentinelIntersect() {
@@ -509,10 +522,8 @@ onUnmounted(() => {
 });
 
 function reveal(oid: string) {
-  graphFilter.value = "";
-  const alreadySelected = selectedCommit.value === oid;
-  selectCommit(oid);
-  if (alreadySelected) requestAnimationFrame(scrollToSelection);
+  revealCommit(oid);
+  requestAnimationFrame(scrollToSelection);
 }
 
 defineExpose({ focus: () => graphBodyRef.value?.focus(), reveal });
@@ -528,7 +539,7 @@ watch(selectedCommit, scrollToSelection, { flush: "post" });
 // (после fetch). Визуально приглушаем, чтобы взгляд цеплялся за «свои».
 function isAboveHead(idx: number): boolean {
   const hi = headIdx.value;
-  return hi > 0 && idx < hi;
+  return !historyActive.value && hi > 0 && idx < hi;
 }
 
 // «Unpushed» (исходящие, не запушенные) коммиты приходят с бэкенда флагом
@@ -538,13 +549,11 @@ function isAboveHead(idx: number): boolean {
 
 const maxAuthorLen = computed(() => {
   let m = 0;
-  for (const c of commits.value) {
+  for (const c of filteredCommits.value) {
     if (c.author.length > m) m = c.author.length;
   }
   return m;
 });
-
-const filteredCommits = computed(() => filterCommits(commits.value, graphFilter.value));
 
 function refClass(r: RefLabel): string {
   return `ref-label ref-${r.kind}`;
@@ -581,7 +590,10 @@ function formatDate(iso: string): string {
           <span class="overlap-label">{{ i18n.commitOverlap.title }}</span>
         </button>
         <div class="graph-filter-wrap">
-          <input v-model="graphFilter" type="text" placeholder="Filter" class="graph-filter" />
+          <input v-model="graphFilter" type="search" class="graph-filter"
+            :disabled="!repoPath" :placeholder="i18n.commitGraph.search"
+            :aria-label="i18n.commitGraph.search" :title="i18n.commitGraph.searchHint"
+            @keydown.enter.prevent.stop="openHistoryResult" @keydown.esc.prevent.stop="clearSearch" />
         </div>
       </div>
     </div>
@@ -591,6 +603,13 @@ function formatDate(iso: string): string {
       {{ i18n.commitOverlap.error }}
     </div>
     <div v-else-if="overlapPending" class="overlap-status" role="status">{{ i18n.commitOverlap.loading }}</div>
+    <div v-if="historyActive" class="overlap-status" role="status" :title="historyError || i18n.commitGraph.searchHint">
+      <template v-if="historyPending">{{ i18n.commitGraph.searching }}</template>
+      <template v-else-if="historyError">{{ i18n.commitGraph.searchError }}</template>
+      <template v-else-if="historyAmbiguous">{{ i18n.commitGraph.ambiguous }}</template>
+      <template v-else-if="!historyResults.length">{{ i18n.commitGraph.noResults }}</template>
+      <template v-else>{{ i18n.commitGraph.searchResults }}</template>
+    </div>
     <div ref="graphBodyRef" class="graph-body" tabindex="0" role="listbox" @keydown="handleKeyDown">
       <!-- Шапка колонок — опциональный хук: скрыта по умолчанию, скин включает
            её через display. Лежит внутри прокручиваемого .graph-body (sticky),
@@ -696,7 +715,7 @@ function formatDate(iso: string): string {
         >
         <!-- Graph column with SVG lane lines -->
         <div class="graph-col">
-          <svg :width="graphColW" height="24" class="graph-svg">
+          <svg v-if="!historyActive" :width="graphColW" height="24" class="graph-svg">
             <!-- Полу-линия от верха ячейки до dot нужна, только если над этим
                  коммитом стоит WT-строка (наверху над первым или inline над HEAD) —
                  иначе это "обрубок" в воздухе. Для tip-коммита замыкает разрыв,
@@ -802,8 +821,12 @@ function formatDate(iso: string): string {
       </div>
       </template>
 
+      <button v-if="historyOffset !== null" type="button" class="history-more"
+        :disabled="historyPending" @click="loadMoreHistoryResults">
+        {{ i18n.commitGraph.moreResults }}
+      </button>
       <div
-        v-if="hasMore && !graphFilter"
+        v-if="hasMore && !historyActive"
         ref="loadMoreSentinelRef"
         class="load-more-sentinel"
       >
@@ -887,6 +910,15 @@ function formatDate(iso: string): string {
   align-items: center;
   gap: 6px;
 }
+.history-more {
+  align-self: flex-start;
+  color: var(--accent);
+  background: transparent;
+  border: 0;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+.history-more:disabled { opacity: 0.6; cursor: default; }
 .graph-filter-wrap { display: flex; position: relative; min-width: 0; }
 .overlap-toggle {
   display: inline-flex;
