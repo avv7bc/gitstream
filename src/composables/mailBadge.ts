@@ -26,15 +26,21 @@ async function badgePng(count: number, overlay = false) {
   const label = String(count);
   const height = overlay ? 128 : 62;
   ctx.font = `bold ${Math.round(height * 0.72)}px sans-serif`;
-  const width = Math.min(128, Math.max(height, ctx.measureText(label).width + 16));
+  ctx.textAlign = "left";
+  ctx.textBaseline = "alphabetic";
+  const { actualBoundingBoxLeft, actualBoundingBoxRight, actualBoundingBoxAscent, actualBoundingBoxDescent } = ctx.measureText(label);
+  const inkWidth = actualBoundingBoxLeft + actualBoundingBoxRight;
+  const width = Math.min(128, Math.max(height, inkWidth + 16));
   ctx.fillStyle = "#eb4136";
   ctx.beginPath();
   ctx.roundRect(128 - width, 0, width, height, height / 2);
   ctx.fill();
   ctx.fillStyle = "white";
-  ctx.textAlign = "center";
-  ctx.textBaseline = "middle";
-  ctx.fillText(label, 128 - width / 2, height * 0.54, width - 12);
+  // Центр видимой цифры может не совпадать с центром её шрифтовой ячейки.
+  ctx.translate(128 - width / 2, height / 2);
+  ctx.scale(Math.min(1, (width - 12) / inkWidth), 1);
+  ctx.fillText(label, (actualBoundingBoxLeft - actualBoundingBoxRight) / 2,
+    (actualBoundingBoxAscent - actualBoundingBoxDescent) / 2);
   return canvas.toDataURL("image/png").split(",")[1];
 }
 
