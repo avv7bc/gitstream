@@ -934,7 +934,8 @@ function onLayoutAction(action: LayoutAction) {
       </template>
       <template v-if="sourceWorkspace || (previewStash && repoPath)" #workspace>
         <MailWorkspace v-if="mailActive" ref="mailWorkspace" @patched="onMailPatched" />
-        <SqlWorkspace v-else-if="activeSql" :key="activeSql.id" :node="activeSql" />
+        <SqlWorkspace v-else-if="activeSql" :key="activeSql.id" :node="activeSql"
+          :sources="repositoriesPanelRef?.sqlNodes ?? []" @select-source="repositoriesPanelRef?.activateSql($event)" />
         <StashPreview v-else-if="previewStash && repoPath" v-model:mode="stashPreviewMode" :repo-path="repoPath" :stash="previewStash" :stashes="stashes"
           @select="previewStash = $event" @close="previewStash = null" />
       </template>
@@ -1070,11 +1071,11 @@ function onLayoutAction(action: LayoutAction) {
 }
 
 /* Освобождаем место для источников. При переносе возвращаем боковую область как цель. */
-:global(div:has(> #sql-navigator > .sql-side:not(.is-dragging) > .sql-empty)),
-:global(.resize-handle-h:has(+ div > #sql-navigator > .sql-side:not(.is-dragging) > .sql-empty)) {
+:global(div:has(> #sql-navigator > .sql-side:is(.side-maximized, .side-empty:not(.is-dragging)))),
+:global(.resize-handle-h:has(+ div > #sql-navigator > .sql-side:is(.side-maximized, .side-empty:not(.is-dragging)))) {
   display: none !important;
 }
-:global(div:has(~ div > #sql-navigator > .sql-side:not(.is-dragging) > .sql-empty)) {
+:global(div:has(~ div > #sql-navigator > .sql-side:is(.side-maximized, .side-empty:not(.is-dragging)))) {
   flex: 1 !important;
 }
 

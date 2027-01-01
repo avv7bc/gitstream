@@ -1,6 +1,22 @@
 <script setup lang="ts">
 // Иконки раздела почты: контур 1.5 на сетке 24, цвет — currentColor.
 const PATHS = {
+  target: '<circle cx="12" cy="12" r="7"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/><circle cx="12" cy="12" r="2"/>',
+  collapse: '<path d="m6 5 6 5 6-5M6 19l6-5 6 5"/>',
+  schema: '<rect x="3" y="3" width="7" height="6" rx="1"/><rect x="14" y="9" width="7" height="5" rx="1"/><rect x="14" y="17" width="7" height="5" rx="1"/><path d="M6 9v10h8m-8-7h8"/>',
+  grid: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M3 14h18M10 9v11"/>',
+  column: '<rect x="5" y="4" width="14" height="16" rx="1"/><path d="M11 4v16"/>',
+  eye: '<path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12Z"/><circle cx="12" cy="12" r="2.5"/>',
+  function: '<path d="M3 9h9M6 20l4-15c1-3 3-3 5-2m0 11 6 6m0-6-6 6"/>',
+  terminal: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="m7 9 3 3-3 3m6 0h4"/>',
+  hash: '<path d="M9 3 5 21M19 3l-4 18M4 9h17M2 15h17"/>',
+  type: '<path d="M4 7V4h16v3m-8-3v16m-4 0h8"/>',
+  bolt: '<path d="m13 2-9 12h7l-1 8 10-12h-7z"/>',
+  play: '<path d="m8 5 11 7-11 7z" fill="currentColor"/>',
+  stop: '<rect x="6" y="6" width="12" height="12" rx="1" fill="currentColor"/>',
+  format: '<path d="M4 5h16M8 10h10M8 15h7M4 20h16"/>',
+  expand: '<path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/>',
+  restore: '<path d="M4 9h5V4m11 5h-5V4M9 20v-5H4m11 5v-5h5"/>',
   plus: '<path d="M5 12h14M12 5v14"/>',
   settings: '<path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="17" r="2"/>',
   mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6 8.5-6"/>',

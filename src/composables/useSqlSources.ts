@@ -35,13 +35,17 @@ export const canShareSsh = !globalThis.navigator?.userAgent.includes("Windows");
 export const sqlEngineNames = { postgres: "PostgreSQL", clickhouse: "ClickHouse", sqlite: "SQLite" };
 
 const activeSql = shallowRef<SqlNode | null>(null);
+const sqlTreeTarget = shallowRef<HTMLElement | null>(null);
+const sqlTreeExpanded = ref(true);
+const sqlTreeFilter = ref("");
+const sqlTreeSearch = ref(0);
 const sqlSettings = shallowRef<{ node?: SqlNode; folder?: string } | null>(null);
 const sqlRemoving = shallowRef<SqlNode | null>(null);
 const sqlModalBusy = ref(false);
 const passwords = new Map<string, string>();
 
 export function useSqlSources() {
-  return { activeSql, sqlSettings, sqlRemoving, sqlModalBusy };
+  return { activeSql, sqlSettings, sqlRemoving, sqlModalBusy, sqlTreeTarget, sqlTreeExpanded, sqlTreeFilter, sqlTreeSearch };
 }
 
 export function executeSql(

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { closePanel, dockPanel, groups, initialDock, locate, restoreDock, saveDock, showPanel, showStructure, splitEdge } from "./sqlDock";
+import { closePanel, dockPanel, groups, initialDock, locate, moveNavigatorToSources, restoreDock, saveDock, showPanel, showStructure, splitEdge } from "./sqlDock";
 
 describe("SQL workbench", () => {
   it("reorders a strip in either direction and merges groups without duplicates", () => {
@@ -116,4 +116,16 @@ it("keeps the table under the pointer when structure shares the tree's tab group
   expect(tree.active).toBe("objects");
   showStructure(dock, false);
   expect(tree.active).toBe("structure");
+});
+
+it("removes the old object pane from restored layouts and preserves other docked tools", () => {
+  const dock = initialDock(["query"]);
+  dockPanel(dock, "log", locate(dock, "objects")!.id, "center");
+  const restored = moveNavigatorToSources(restoreDock(saveDock(dock, "query"), "editor"));
+  expect(restored.side).toMatchObject({ tabs: ["log"], active: "log" });
+  expect(locate(restored, "editor")).toBeTruthy();
+  expect(locate(restored, "objects")).toBeUndefined();
+
+  closePanel(dock, "objects");
+  expect(moveNavigatorToSources(dock).closed.some(tab => tab.id === "objects")).toBe(false);
 });

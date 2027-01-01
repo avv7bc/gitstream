@@ -71,6 +71,13 @@ export function closePanel(dock: Dock, id: string) {
   remove(dock, source, id);
 }
 
+export function moveNavigatorToSources(dock: Dock) {
+  const group = locate(dock, "objects");
+  if (group) remove(dock, group, "objects");
+  dock.closed = dock.closed.filter(item => item.id !== "objects");
+  return dock;
+}
+
 export function dockPanel(dock: Dock, id: string, targetId: string, edge: Edge, index?: number) {
   const source = locate(dock, id);
   const target = allGroups(dock).find(g => g.id === targetId);

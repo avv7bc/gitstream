@@ -1,7 +1,7 @@
 import { computed, reactive, shallowReactive, watch } from "vue";
 import type { ResultColumns } from "@/utils/sqlRows";
 import type { SqlNode } from "@/utils/sourceTree";
-import { restoreDock, type Dock } from "@/utils/sqlDock";
+import { moveNavigatorToSources, restoreDock, type Dock } from "@/utils/sqlDock";
 import { useI18n } from "./useI18n";
 import { forgetSqlLog, useSqlLog } from "./useSqlLog";
 import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject, type SqlSection } from "./useSqlSources";
@@ -69,6 +69,10 @@ export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {
   return { id: crypto.randomUUID(), name, sql, result: null, pending: null };
 }
 
+export function isSqlConnected(id: string) {
+  return workspaces.get(id)?.connected ?? false;
+}
+
 export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   const prior = workspaces.get(id);
   if (prior) return prior;
@@ -77,7 +81,7 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   try { layout = localStorage.getItem(dockKey(id)); } catch { /* Session only. */ }
   const state = reactive<SqlWorkspaceState>({
     tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null, section: "columns", details: null,
-    dock: restoreDock(layout, tab.id),
+    dock: moveNavigatorToSources(restoreDock(layout, tab.id)),
     connectRequest: null, columnRequest: null, connected: false, reconnectAttempt: 0,
     statusError: "", history: [],
   });

@@ -3,7 +3,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { dockKey, type SqlWorkspaceState } from "@/composables/useSqlWorkspace";
-import { allGroups, closePanel, dockPanel, initialDock, isTool, locate, saveDock, showPanel, tools, type Edge, type Group, type Split } from "@/utils/sqlDock";
+import { allGroups, closePanel, dockPanel, initialDock, isTool, locate, moveNavigatorToSources, saveDock, showPanel, tools, type Edge, type Group, type Split } from "@/utils/sqlDock";
 import MailIcon from "@/components/mail/MailIcon.vue";
 import { position, project } from "./sqlDockGeometry";
 import { useSqlDockDrag } from "./useSqlDockDrag";
@@ -14,7 +14,17 @@ const { i18n } = useI18n();
 const t = computed(() => i18n.value.sql);
 const view = props.view;
 const areas = ["main", "side"] as const;
+const maximizedId = ref<string>();
+const maximizedGroup = computed(() => maximizedId.value ? allGroups(view.dock).find(group => group.id === maximizedId.value) : undefined);
 const layout = computed(() => ({ main: project(view.dock.main), side: project(view.dock.side) }));
+const fullRect = { left: 0, top: 0, width: 100, height: 100 };
+function panelRect(group: Group, rect: typeof fullRect) {
+  return maximizedGroup.value === group ? fullRect : rect;
+}
+const maximizedLabel = computed(() => maximizedGroup.value ? i18n.value.sqlConsole.restore : i18n.value.sqlConsole.maximize);
+function maximize(group: Group) {
+  maximizedId.value = maximizedGroup.value ? undefined : group.id;
+}
 const labels = computed(() => new Map(view.tabs.map(tab => [tab.id, tab.name + (tab.transaction ? " ●" : "")])));
 const label = (id: string) => isTool(id) ? t.value[id === "rows" ? "results" : id] : labels.value.get(id) ?? "";
 const menu = ref<{ x: number; y: number; tab?: string } | null>(null);
@@ -51,6 +61,7 @@ function focusTab(id: string) {
 }
 
 function select(id: string) {
+  if (maximizedGroup.value && !maximizedGroup.value.tabs.includes(id)) maximizedId.value = undefined;
   showPanel(view.dock, id);
   selectEditor(id);
   menu.value = null;
@@ -87,7 +98,8 @@ function close(id: string) {
 function reset() {
   const editors = view.tabs.filter(tab => locate(view.dock, tab.id)).map(tab => tab.id);
   const closed = view.dock.closed.filter(item => !isTool(item.id));
-  view.dock = initialDock(editors, view.current);
+  maximizedId.value = undefined;
+  view.dock = moveNavigatorToSources(initialDock(editors, view.current));
   view.dock.closed = closed;
   menu.value = null;
   if (!editors.length) emit("create");
@@ -150,8 +162,8 @@ defineExpose({ openMenu });
 
 <template>
   <Teleport v-for="area in areas" :key="area" to="#sql-navigator" :disabled="area === 'main'" defer>
-    <div class="sql-dock" :class="{ 'sql-side': area === 'side', 'is-dragging': drag || resizing }">
-      <div v-if="!view.dock[area]" class="sql-empty" :data-sql-group="area">
+    <div class="sql-dock" :class="{ 'sql-side': area === 'side', 'is-dragging': drag || resizing, 'side-maximized': area === 'side' && maximizedGroup, 'side-empty': area === 'side' && !view.dock.side }">
+      <div v-if="!layout[area].leaves.length" class="sql-empty" :data-sql-group="area">
         <template v-if="area === 'main'">
           <button class="toolbar-btn" @click="emit('create')"><MailIcon name="plus" />{{ t.newQuery }}</button>
           <button v-if="view.dock.closed.length" class="toolbar-btn" @click="select(view.dock.closed[0].id)">
@@ -160,18 +172,18 @@ defineExpose({ openMenu });
           <button class="toolbar-btn" @click="reset">{{ t.resetLayout }}</button>
         </template>
       </div>
-      <div v-for="{ group, rect } in layout[area].leaves" :key="group.id" class="sql-dock-head panel-title-bar"
-        :style="{ left: rect.left + '%', top: rect.top + '%', width: rect.width + '%' }" :data-sql-group="group.id">
+      <div v-for="{ group, rect } in layout[area].leaves" v-show="!maximizedGroup || group === maximizedGroup" :key="group.id" class="sql-dock-head panel-title-bar"
+        :style="{ left: panelRect(group, rect).left + '%', top: panelRect(group, rect).top + '%', width: panelRect(group, rect).width + '%' }" :data-sql-group="group.id">
         <div class="panel-tabs sql-dock-strip" role="tablist" :aria-label="t.tabs"
           @wheel="scrollTabs" @dblclick.self="emit('create', group.id)">
           <div v-for="id in group.tabs" :key="id" class="panel-tab sql-tab"
             :class="{ active: group.active === id, moving: drag?.id === id }"
-            @pointerdown="startDrag($event, id)" @click="select(id)"
+            @pointerdown="!maximizedGroup && startDrag($event, id)" @click="select(id)"
             @contextmenu.prevent="openMenu($event, id)" @auxclick.middle.prevent="close(id)">
             <button :id="'sql-tab-' + id" role="tab" :title="label(id)" :aria-selected="group.active === id"
               :aria-controls="'sql-panel-' + id" :tabindex="group.active === id ? 0 : -1"
               @keydown="tabKey($event, group, id)">
-              {{ label(id) }}
+              <MailIcon v-if="!isTool(id)" name="terminal" class="query-tab-icon" :size="13" />{{ label(id) }}
             </button>
             <button class="sql-close" tabindex="-1" :title="i18n.toast.close + ' ' + label(id)"
               :aria-label="i18n.toast.close + ' ' + label(id)" @pointerdown.stop @click.stop="close(id)"><MailIcon name="x" :size="13" /></button>
@@ -179,15 +191,22 @@ defineExpose({ openMenu });
         </div>
         <button v-if="group.tabs.some(id => !isTool(id))" class="toolbar-btn sql-add"
           :aria-label="t.newQuery" :title="t.newQuery" @click="emit('create', group.id)"><MailIcon name="plus" /></button>
+        <template v-if="group.tabs.some(id => !isTool(id))">
+          <span class="dock-head-spacer" />
+          <button :id="group.active === view.current ? 'sql-tabs-menu' : undefined" class="toolbar-btn"
+            :title="t.tabs" :aria-label="t.tabs" @click="openMenu($event)"><MailIcon name="down" /></button>
+          <button v-if="area === 'main'" class="toolbar-btn" :aria-pressed="!!maximizedGroup" :title="maximizedLabel" :aria-label="maximizedLabel"
+            @click="maximize(group)"><MailIcon :name="maximizedGroup ? 'restore' : 'expand'" /></button>
+        </template>
         <slot name="actions" :id="group.active" />
       </div>
-      <div v-for="{ id, group, rect } in layout[area].panels" v-show="group.active === id" :key="id"
+      <div v-for="{ id, group, rect } in layout[area].panels" v-show="group.active === id && (!maximizedGroup || group === maximizedGroup)" :key="id"
         :id="'sql-panel-' + id" role="tabpanel" :aria-labelledby="'sql-tab-' + id"
-        class="sql-dock-body" :data-sql-group="group.id" :style="{ ...position(rect), height: 'calc(' + rect.height + '% - var(--tabs-height))' }"
+        class="sql-dock-body" :data-sql-group="group.id" :style="{ ...position(panelRect(group, rect)), height: 'calc(' + panelRect(group, rect).height + '% - var(--tabs-height))' }"
         @focusin="selectEditor(id)" @pointerdown.capture="selectEditor(id)">
         <slot :id="id" />
       </div>
-      <div v-for="sash in layout[area].sashes" :key="sash.node.id" class="sql-sash"
+      <div v-for="sash in layout[area].sashes" v-show="!maximizedGroup" :key="sash.node.id" class="sql-sash"
         :class="[sash.node.axis, { resizing: resizing === sash.node }]" :style="position(sash.line)"
         role="separator" tabindex="0" :aria-label="t.resize" :aria-valuenow="Math.round(sash.node.ratio * 100)"
         :aria-orientation="sash.node.axis === 'x' ? 'vertical' : 'horizontal'"
@@ -216,7 +235,7 @@ defineExpose({ openMenu });
         <template v-else>
           <button class="ctx-item" @click="menu = null; emit('create')"><MailIcon name="plus" />{{ t.newQuery }}</button>
           <div class="ctx-separator" />
-          <button v-for="id in [...tools, ...labels.keys()]" :key="id" class="ctx-item" :title="label(id)"
+          <button v-for="id in [...tools.filter(id => id !== 'objects'), ...labels.keys()]" :key="id" class="ctx-item" :title="label(id)"
             @click="select(id)">
             <MailIcon v-if="locate(view.dock, id)" name="check" /><span v-else class="sql-spacer" />
             <span class="sql-menu-label">{{ label(id) }}</span>
@@ -326,4 +345,6 @@ defineExpose({ openMenu });
 .sql-menu-label { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .sql-spacer { width: 16px; }
 .sql-menu .ctx-separator { margin-block: 4px; }
+.query-tab-icon { margin-inline-end: 4px; color: var(--accent); vertical-align: middle; }
+.dock-head-spacer { flex: 1 0 0; }
 </style>

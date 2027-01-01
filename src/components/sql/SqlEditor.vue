@@ -14,7 +14,7 @@ const props = defineProps<{
   schema: Record<string, string[]>;
 }>();
 const model = defineModel<string>({ required: true });
-const emit = defineEmits<{ run: [query: string] }>();
+const emit = defineEmits<{ run: [query: string]; script: [query: string] }>();
 const element = ref<HTMLElement | null>(null);
 const language = new Compartment();
 const highlighting = HighlightStyle.define([
@@ -46,7 +46,10 @@ onMounted(() => {
     state: EditorState.create({
       doc: model.value,
       extensions: [
-        Prec.highest(keymap.of([{ key: "Mod-Enter", run: () => { run(); return true; } }])),
+        Prec.highest(keymap.of([
+          { key: "Mod-Enter", run: () => { run(); return true; } },
+          { key: "Mod-Shift-Enter", run: () => { emit("script", selectedQuery().trim() || model.value); return true; } },
+        ])),
         basicSetup,
         syntaxHighlighting(highlighting),
         language.of(syntax()),

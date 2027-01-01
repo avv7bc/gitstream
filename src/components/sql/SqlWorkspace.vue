@@ -25,7 +25,7 @@ import SqlDataEditor from "./SqlDataEditor.vue";
 import SqlCompare from "./SqlCompare.vue";
 import SqlRelations from "./SqlRelations.vue";
 import SqlExplorer from "./SqlExplorer.vue";
-import { closePanel, isTool, locate, showPanel, showStructure } from "@/utils/sqlDock";
+import { closePanel, isTool, locate, showPanel } from "@/utils/sqlDock";
 import SqlDock from "./SqlDock.vue";
 import SqlQueryPane from "./SqlQueryPane.vue";
 import SqlResultTable from "./SqlResultTable.vue";
@@ -45,9 +45,10 @@ const toolPanels = {
   transfer:defineAsyncComponent(()=>import("./SqlTransfer.vue")),
 };
 type Tool = "access"|"monitor"|"backup"|"maintain"|"migrate"|"parts"|"mutations"|"routines"|"diagram"|"profile"|"sync"|"transfer";
-const props = defineProps<{ node: SqlNode }>();
+const props = defineProps<{ node: SqlNode; sources: SqlNode[] }>();
+const emit = defineEmits<{ selectSource: [node: SqlNode] }>();
 const { i18n } = useI18n();
-const { sqlSettings } = useSqlSources();
+const { sqlSettings, sqlTreeTarget, sqlTreeExpanded, sqlTreeFilter, sqlTreeSearch } = useSqlSources();
 const log = useSqlLog(props.node.id);
 const view = sqlWorkspace(props.node.id, i18n.value.sql.query);
 const { failed, restored, retrying, connectionError } = monitorSqlConnection(view, () => props.node);
@@ -82,12 +83,9 @@ const advanced = computed<Tool[]>(()=>{
   if (engine!=="clickhouse") items.push("diagram");
   return items;
 });
-function manage(event:Event) {
-  const select=event.target as HTMLSelectElement;
-  const kind=advanced.value.find(value=>value===select.value);
-  select.value="";
-  if (kind) tool.value={kind,object:activeTab.value.preview ?? view.selected ?? undefined,
-    query: activeTab.value.executed ?? activeTab.value.sql};
+function manage(kind: Tool) {
+  tool.value = { kind, object: activeTab.value.preview ?? view.selected ?? undefined,
+    query: activeTab.value.executed ?? activeTab.value.sql };
 }
 function openToolSql(sql:string) {
   newTab(tool.value?i18n.value.second[tool.value.kind]:i18n.value.second.related,sql);
@@ -138,6 +136,22 @@ const editableData = computed(() => {
   return data;
 });
 const schemas = computed(() => [...new Set(view.objects.map(o => o.schema))]);
+const activeSchema = ref("");
+watch(schemas, names => {
+  if (!names.includes(activeSchema.value)) activeSchema.value = "";
+});
+
+function revealNavigator() {
+  if (!sqlTreeTarget.value) emit("selectSource", props.node);
+  sqlTreeExpanded.value = true;
+  nextTick(() => sqlTreeTarget.value?.previousElementSibling?.scrollIntoView({ block: "nearest" }));
+}
+
+function selectSchema(schema: string) {
+  activeSchema.value = schema;
+  sqlTreeFilter.value = "";
+  revealNavigator();
+}
 const tools = toolsFor(engine);
 const availableSections = computed(() => view.selected ? sections(engine, view.selected) : []);
 const sourceSql = computed(() => {
@@ -219,7 +233,9 @@ async function search(term: string, jump = false, append = false) {
   const request = crypto.randomUUID();
   searching.value = request;
   searchTerm.value = term.trim().replaceAll('"',"").replaceAll("`","");
-  showPanel(view.dock,"objects");
+  if (jump) sqlTreeFilter.value = searchTerm.value;
+  revealNavigator();
+  if (!append) activeSchema.value = "";
   if (!append) matches.value = undefined;
   if (!searchTerm.value) { searching.value = undefined; return; }
   try {
@@ -239,6 +255,27 @@ async function search(term: string, jump = false, append = false) {
     }
   } catch(error) { if (searching.value === request) reportError(error); }
   finally { if (searching.value === request) searching.value=undefined; }
+}
+
+watch(sqlTreeSearch, () => {
+  if (available.value) void search(sqlTreeFilter.value);
+});
+watch(sqlTreeFilter, term => {
+  if (term.trim() === searchTerm.value || !searchTerm.value) return;
+  if (searching.value) void cancelSql(searching.value).catch(() => undefined);
+  searching.value = undefined;
+  searchTerm.value = "";
+  matches.value = undefined;
+  searchMore.value = false;
+});
+onUnmounted(() => {
+  if (searching.value) void cancelSql(searching.value).catch(() => undefined);
+  searching.value = undefined;
+});
+
+function refreshExplorer(append: boolean) {
+  if (matches.value && searchTerm.value) return search(searchTerm.value, false, append);
+  return connect(append);
 }
 
 async function connect(append = false) {
@@ -315,8 +352,8 @@ function clearSelection() {
   view.columns = view.details = null;
 }
 
-function pickObject(object: SqlObject, fromTree = false) {
-  showStructure(view.dock, fromTree && isRelation(object));
+function pickObject(object: SqlObject) {
+  showPanel(view.dock, "structure");
   if (selectedKey.value === objectKey(object) && (view.columnRequest || view.details)) return;
   void inspect(object, sections(engine, object)[0]);
 }
@@ -398,12 +435,8 @@ function submitDesign(sql: string, execute: boolean) {
   if (execute) void run(sql, tab);
 }
 
-function showTool(event: Event) {
-  const select = event.target as HTMLSelectElement;
-  const tool = tools.find(t => t.name === select.value);
-  select.value = "";
-  if (!tool) return;
-  const tab = newTab(i18n.value.studio[tool.name], tool.sql);
+function showTool(item: typeof tools[number]) {
+  const tab = newTab(i18n.value.studio[item.name], item.sql);
   void run(tab.sql, tab);
 }
 
@@ -676,25 +709,13 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
 
 <template>
   <section class="sql-workspace" aria-label="SQL Manager">
-    <div class="panel-title-bar sql-title">
-      <MailIcon name="database" :size="15" />
-      <span class="panel-title">SQL Manager</span>
-      <span class="sql-source-name" :title="node.name">{{ node.name }}</span>
-      <span class="sql-location" :title="location">{{ location }}</span>
-      <span v-if="node.profile.readOnly" class="sql-read-only">{{ i18n.sql.readOnly }}</span>
-      <span class="sql-status" :class="{ connected: view.connected }" role="status" :title="connectionStatus">{{ connectionStatus }}</span>
-      <button v-if="view.connected || view.connectRequest || retrying" class="btn btn-secondary" @click="disconnect">{{ i18n.sql.disconnect }}</button>
-      <button v-else class="btn btn-secondary" :disabled="disconnecting" @click="connect()">{{ i18n.sql.connect }}</button>
-      <select class="sql-field sql-manage" :aria-label="i18n.second.manage" :title="i18n.second.manage" :disabled="!available" @change="manage">
-        <option value="">{{i18n.second.manage}}</option><option v-for="kind in advanced" :key="kind" :value="kind">{{i18n.second[kind]}}</option>
-      </select>
-      <button class="btn btn-secondary" :aria-label="i18n.sql.settings" :title="i18n.sql.settings" @click="sqlSettings = { node }">
-        <MailIcon name="settings" /><span>{{ i18n.sql.settings }}</span>
-      </button>
-      <button id="sql-tabs-menu" class="toolbar-btn" :aria-label="i18n.sql.tabs" :title="i18n.sql.tabs" @click="dock?.openMenu($event)">
-        <MailIcon name="layers" /><span>{{ i18n.sql.tabs }}</span><MailIcon name="down" :size="12" />
-      </button>
-    </div>
+    <Teleport v-if="sqlTreeTarget" :to="sqlTreeTarget">
+      <SqlExplorer :profile="node.profile" :objects="matches ?? view.objects" :selected="view.selected"
+        :filter="sqlTreeFilter" :searched="!!matches && sqlTreeFilter.trim() === searchTerm" :schema="activeSchema"
+        :available="available" :loading="!!view.connectRequest || retrying" :more="matches ? searchMore : view.moreObjects"
+        @create="createObject" @edit="editObject" @table-action="tableAction" @preview="preview"
+        @pick="pickObject" @refresh="refreshExplorer" />
+    </Teleport>
 
     <component :is="toolPanels.access" v-if="tool?.kind==='access'" :profile="node.profile" :objects="view.objects" @close="tool=undefined" @open="openToolSql" />
     <component :is="toolPanels.monitor" v-if="tool?.kind==='monitor'" :profile="node.profile" @close="tool=undefined" />
@@ -729,22 +750,11 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
 
     <SqlDock ref="dock" :can-close="canClose" :view="view" :source="node.id" @create="createQuery(undefined, $event)" @close="closeTab">
       <template #actions="{ id }">
-        <template v-if="id === 'objects'">
-          <button v-if="!node.profile.readOnly" class="toolbar-btn studio-create" :disabled="!available"
-            :title="i18n.studio.create" :aria-label="i18n.studio.create" @click="createObject()"><MailIcon name="plus" /></button>
-          <button class="toolbar-btn sql-refresh" :disabled="!!view.connectRequest || retrying"
-            :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="connect()"><MailIcon name="fetch" /></button>
-        </template>
         <button v-if="id === 'log' && log.entries.length" class="toolbar-btn sql-clear-log"
           :title="i18n.sql.clearLog" :aria-label="i18n.sql.clearLog" @click="log.clear"><MailIcon name="trash" /></button>
       </template>
       <template #default="{ id }">
-        <SqlExplorer v-if="id === 'objects'" :profile="node.profile" :objects="matches ?? view.objects" :selected="view.selected"
-          :term="searchTerm" @search="search"
-          :available="available" :loading="!!view.connectRequest || retrying" :more="matches ? searchMore : view.moreObjects"
-          @create="createObject" @edit="editObject" @table-action="tableAction" @preview="preview"
-          @pick="pickObject($event, true)" @refresh="matches ? search(searchTerm,false,$event) : connect($event)" />
-        <div v-else-if="id === 'history'" class="sql-history">
+        <div v-if="id === 'history'" class="sql-history">
           <button v-for="(item, index) in view.history" :key="index" class="toolbar-btn" @click="createQuery(item)">{{ item.name }}</button>
           <p v-if="!view.history.length" class="sql-hint">{{ i18n.sql.noQueries }}</p>
         </div>
@@ -778,7 +788,7 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
             <pre v-else-if="sourceSql" class="sql-source" tabindex="0">{{ sourceSql }}</pre>
             <SqlResultTable v-else-if="view.details" :result="view.details" structure />
           </template>
-          <button v-else class="toolbar-btn sql-choose" @click="showPanel(view.dock, 'objects')">
+          <button v-else class="toolbar-btn sql-choose" @click="revealNavigator">
             <MailIcon name="database" />{{ i18n.sql.chooseObject }}
           </button>
         </div>
@@ -801,12 +811,21 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
           <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
         </div>
         <SqlQueryPane v-else-if="!isTool(id)" :tab="queries.get(id)!" :available="available" :schema="completion"
-          :engine="node.profile.engine" :sessions="sessions" @run="(s,t) => run(s,t,'editor')"
-          @script="(s,t) => run(s,t,'script')" @file="file" @profile="(query:string) => tool={kind:'profile',query}" @jump="search($event,true)" @cancel="cancel" @explain="explain">
-          <select class="sql-field" :disabled="!available" :aria-label="i18n.studio.tools" @change="showTool">
-            <option value="">{{ i18n.studio.tools }}</option>
-            <option v-for="tool in tools" :key="tool.name" :value="tool.name">{{ i18n.studio[tool.name] }}</option>
-          </select>
+          :node="node" :sources="sources" :online="view.connected" :connecting="!!view.connectRequest || retrying || disconnecting"
+          :connection-status="connectionStatus" :location="location" :schemas="schemas" :active-schema="activeSchema"
+          :history="view.history" :engine="node.profile.engine" :sessions="sessions"
+          @run="(s,t) => run(s,t,'editor')" @script="(s,t) => run(s,t,'script')"
+          @file="file" @profile="(query:string) => tool={kind:'profile',query}" @jump="search($event,true)"
+          @cancel="cancel" @explain="explain" @source="emit('selectSource', $event)" @namespace="selectSchema"
+          @history="createQuery($event)" @navigator="revealNavigator"
+          @settings="sqlSettings = { node }" @connect="connect()" @disconnect="disconnect">
+          <template #tools="{ close }">
+            <button v-for="kind in advanced" :key="kind" class="ctx-item" :disabled="!available"
+              @click="close(); manage(kind)">{{ i18n.second[kind] }}</button>
+            <div v-if="tools.length" class="ctx-separator" role="separator" />
+            <button v-for="item in tools" :key="item.name" class="ctx-item" :disabled="!available"
+              @click="close(); showTool(item)">{{ i18n.studio[item.name] }}</button>
+          </template>
         </SqlQueryPane>
       </template>
     </SqlDock>
@@ -830,30 +849,7 @@ async function createQuery(item?: SqlHistoryEntry, group?: string) {
 .sql-workspace { background: var(--bg-primary); container-type: inline-size; }
 .sql-result-pane { flex: 1; overflow: auto; }
 .result-sets { max-height: 70px; overflow:auto; flex-shrink:0; }
-.sql-title { gap: 6px; min-height: 31px; white-space: nowrap; overflow-x: auto; color: var(--text-secondary); font-size: var(--font-size-xs); }
-.sql-title .mi { color: var(--accent); }
-.sql-title > * { flex-shrink: 0; }
-.sql-source-name, .sql-location, .sql-history button {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.sql-title .sql-source-name { max-width: 20%; flex-shrink: 1; font-size: var(--font-size-sm); color: var(--text-primary); }
-.sql-title .sql-location { flex: 1 1 8em; padding-left: 8px; border-left: 1px solid var(--border-subtle); }
-.sql-manage { width: 14em; }
-.sql-status.connected { color: var(--green); }
-@container (max-width: 980px) {
-  .sql-title button span { display: none; }
-}
-@container (max-width: 770px) {
-  .sql-title .panel-title { display: none; }
-  .sql-status { font-size: 0; width: 8px; height: 8px; border-radius: 50%; background: currentColor; }
-}
-@container (max-width: 560px) {
-  .sql-title .sql-manage { width: 28px; color: transparent; }
-  .sql-manage option { color: var(--text-primary); }
-}
+.sql-history button { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sql-strip {
   display: flex;
   align-items: center;
