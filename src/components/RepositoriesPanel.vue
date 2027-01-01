@@ -837,6 +837,10 @@ defineExpose({
         <div v-if="ctxTarget" class="ctx-header ctx-header--name">
           <MailIcon :name="ctxTarget.type === 'folder' ? 'custom' : ctxTarget.type === 'sql' ? 'database' : ctxTarget.type" />{{ ctxTarget.name }}
         </div>
+        <button class="ctx-item" @click="addGroup">
+          <MailIcon name="custom" />{{ i18n.repos.addGroup }}
+        </button>
+        <div class="ctx-separator" role="separator" />
         <button v-if="ctxTarget?.type === 'repo' && unavailable.has(ctxTarget.path)" class="ctx-item" @click="locateTarget">
           <MailIcon name="search" />{{ i18n.repos.locate }}
         </button>
@@ -857,9 +861,6 @@ defineExpose({
         </button>
         <button class="ctx-item" @click="addSql">
           <MailIcon name="database" />{{ i18n.sql.add }}
-        </button>
-        <button class="ctx-item" @click="addGroup">
-          <MailIcon name="custom" />{{ i18n.repos.addGroup }}
         </button>
         <template v-if="ctxTargetId && !ctxMenu.adding">
           <button v-if="ctxTarget?.type !== 'sql'" class="ctx-item" @click="renameNode">
