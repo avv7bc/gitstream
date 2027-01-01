@@ -1037,6 +1037,7 @@ export const en: Translations = {
     connect: "Connect",
     disconnect: "Disconnect",
     objects: "Database objects",
+    loadMore: "Load more objects",
     searchObjects: "Filter objects…",
     noObjects: "No visible tables or views",
     refresh: "Refresh objects",

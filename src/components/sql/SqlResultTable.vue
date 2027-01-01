@@ -1,23 +1,17 @@
 <script setup lang="ts">
 import { computed, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
+import { visibleSqlRows } from "@/utils/sqlRows";
 import type { SqlRows } from "@/composables/useSqlSources";
 
 const props = defineProps<{ result: SqlRows; structure?: boolean }>();
-const emit = defineEmits<{ export: [] }>();
+const emit = defineEmits<{ export: [rows: SqlRows["rows"]] }>();
 const { i18n } = useI18n();
 const filter = ref("");
 const sort = ref<{ index: number; descending: boolean } | null>(null);
 const page = ref(0);
 const pageSize = 100;
-const visible = computed(() => {
-  const match = filter.value.trim().toLocaleLowerCase();
-  const rows = props.result.rows.filter(row => !match || row.some(cell => cell?.toLocaleLowerCase().includes(match)));
-  if (!sort.value) return rows;
-  const { index, descending } = sort.value;
-  return rows.sort((a, b) => (descending ? -1 : 1)
-    * (a[index] ?? "").localeCompare(b[index] ?? "", undefined, { numeric: true }));
-});
+const visible = computed(() => visibleSqlRows(props.result.rows, filter.value, sort.value));
 const pageCount = computed(() => Math.max(1, Math.ceil(visible.value.length / pageSize)));
 const pageRows = computed(() => visible.value.slice(page.value * pageSize, (page.value + 1) * pageSize));
 
@@ -34,7 +28,7 @@ watch(filter, () => { page.value = 0; });
   <div class="sql-grid">
     <div v-if="result.columns.length" class="sql-grid-actions">
       <input v-model="filter" :placeholder="i18n.sql.filter" :aria-label="i18n.sql.filter" />
-      <button v-if="!structure" class="btn btn-secondary" @click="emit('export')">{{ i18n.sql.csv }}</button>
+      <button v-if="!structure" class="btn btn-secondary" @click="emit('export', visible)">{{ i18n.sql.csv }}</button>
     </div>
     <div v-if="result.columns.length" class="sql-grid-scroll" tabindex="0" :aria-label="i18n.sql.results">
       <table>

@@ -78,6 +78,9 @@ async fn send(
             .append_pair("default_format", "JSONCompact")
             .append_pair("max_execution_time", "45")
             .append_pair("cancel_http_readonly_queries_on_client_close", "1")
+            // ClickHouse checks result limits between blocks. A default block
+            // can exceed our entire response budget before the limit applies.
+            .append_pair("max_block_size", &limit.saturating_add(1).to_string())
             .append_pair("max_result_rows", &limit.saturating_add(1).to_string())
             .append_pair("result_overflow_mode", "break")
             .append_pair("wait_end_of_query", "1");

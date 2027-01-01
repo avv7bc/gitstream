@@ -12,7 +12,7 @@ import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
 import { loadSources, reconcileMail, removeLinkedWorktreeSources, type RepoNode, type FolderNode, type SqlNode, type TreeNode } from "@/utils/sourceTree";
 import { removeSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
-import { forgetSqlWorkspace } from "@/composables/useSqlWorkspace";
+import { forgetSqlWorkspace, resetSqlConnection } from "@/composables/useSqlWorkspace";
 import { showToast } from "@/composables/useToast";
 import SqlSettingsDialog from "./sql/SqlSettingsDialog.vue";
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
@@ -309,6 +309,7 @@ function editSql(node: SqlNode) {
 function saveSql(node: SqlNode) {
   const prior = findNode(tree.value, node.id);
   if (prior?.type === "sql") {
+    resetSqlConnection(node.id);
     Object.assign(prior, node);
     if (activeSql.value?.id === node.id) activeSql.value = { ...prior };
   } else {

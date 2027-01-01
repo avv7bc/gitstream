@@ -1,5 +1,6 @@
 import json
 import pathlib
+import select
 import sqlite3
 import sys
 import time
@@ -21,13 +22,28 @@ def execute(request):
     read_only = request["read_only"]
     mode = "ro" if read_only else "rw"
     deadline = time.monotonic() + 45
+    writes = False
+    next_poll = 0
+
+    def authorize(action, *_):
+        nonlocal writes
+        if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH):
+            return sqlite3.SQLITE_DENY
+        if action in (sqlite3.SQLITE_INSERT, sqlite3.SQLITE_UPDATE, sqlite3.SQLITE_DELETE):
+            writes = True
+        return sqlite3.SQLITE_OK
+
+    def interrupted():
+        nonlocal next_poll
+        now = time.monotonic()
+        if now < next_poll:
+            return 0
+        next_poll = now + 0.05
+        return int(now > deadline or bool(select.select([sys.stdin], [], [], 0)[0]))
+
     with sqlite3.connect(path.as_uri() + "?mode=" + mode, uri=True, timeout=3, isolation_level=None) as connection:
-        connection.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
-        connection.set_authorizer(
-            lambda action, *_: sqlite3.SQLITE_DENY
-            if action in (sqlite3.SQLITE_ATTACH, sqlite3.SQLITE_DETACH)
-            else sqlite3.SQLITE_OK
-        )
+        connection.set_progress_handler(interrupted, 1000)
+        connection.set_authorizer(authorize)
         cursor = connection.execute(request["sql"])
         columns = [{"name": item[0], "dataType": None} for item in cursor.description or ()]
         rows = []
@@ -40,7 +56,7 @@ def execute(request):
                 rows.append(cells)
             else:
                 truncated = True
-                if read_only:
+                if not writes:
                     break
         return {
             "columns": columns, "rows": rows,
@@ -50,7 +66,7 @@ def execute(request):
 
 
 try:
-    print(json.dumps(execute(json.load(sys.stdin)), ensure_ascii=False))
+    print(json.dumps(execute(json.loads(sys.stdin.buffer.readline())), ensure_ascii=False))
 except (OSError, sqlite3.Error, ValueError) as error:
     print(str(error), file=sys.stderr)
     sys.exit(1)

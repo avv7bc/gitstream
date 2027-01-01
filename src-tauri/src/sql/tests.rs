@@ -118,7 +118,7 @@ async fn live_connections() {
             .await
             .unwrap_or_else(|error| panic!("{} probe: {error}", profile.id));
         assert_eq!(enabled.rows[0][0].as_deref(), Some("1"));
-        let objects = call(Operation::Objects)
+        let objects = call(Operation::Objects { offset: 0 })
             .await
             .unwrap_or_else(|error| panic!("{} objects: {error}", profile.id));
         assert!(objects
@@ -166,5 +166,109 @@ async fn live_connections() {
             "{} probe, objects, columns, query, read-only and cancellation passed",
             profile.id
         );
+    }
+}
+
+#[tokio::test]
+async fn sqlite_stops_large_reads_on_writable_sources_and_finishes_returning() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("writable.sqlite");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    connection
+        .execute_batch("CREATE TABLE sink (id INTEGER)")
+        .unwrap();
+    let mut profile = sqlite_profile(&path);
+    profile.read_only = false;
+    let insert = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<2000)
+        INSERT INTO sink SELECT i FROM n RETURNING id";
+    let result = execute(
+        &profile,
+        None,
+        None,
+        query(insert),
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert!(result.truncated);
+    assert_eq!(result.rows.len(), MAX_ROWS);
+    let count: usize = connection
+        .query_row("SELECT count(*) FROM sink", [], |row| row.get(0))
+        .unwrap();
+    assert_eq!(count, 2000);
+    let result = execute(
+        &profile,
+        None,
+        None,
+        query(LIMITED_SQLITE),
+        CancellationToken::new(),
+    )
+    .await
+    .unwrap();
+    assert!(result.truncated);
+    assert_eq!(result.rows.len(), MAX_ROWS);
+}
+
+const LIMITED_SQLITE: &str =
+    "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i<10000)
+    SELECT CASE WHEN i=9999 THEN abs(-9223372036854775808) ELSE i END FROM n";
+
+#[tokio::test]
+#[ignore = "requires six real database/SSH fixtures supplied through GITSTREAM_SQL_FIXTURE"]
+async fn live_result_limits() {
+    let path = std::env::var("GITSTREAM_SQL_FIXTURE").unwrap();
+    let fixtures: Vec<Fixture> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut errors = Vec::new();
+    for mut fixture in fixtures {
+        let sql = match fixture.profile.engine {
+            Engine::Postgres => "SELECT 1/(i-99999) FROM generate_series(1,100000) i",
+            Engine::Clickhouse => "SELECT number, repeat('x', 500) FROM numbers(250000)",
+            Engine::Sqlite => {
+                fixture.profile.read_only = false;
+                LIMITED_SQLITE
+            }
+        };
+        match execute(
+            &fixture.profile,
+            fixture.password.as_deref(),
+            None,
+            query(sql),
+            CancellationToken::new(),
+        )
+        .await
+        {
+            Ok(result) if result.truncated && result.rows.len() == MAX_ROWS => {}
+            Ok(result) => errors.push(format!(
+                "{}: {} rows",
+                fixture.profile.id,
+                result.rows.len()
+            )),
+            Err(error) => errors.push(format!("{}: {error}", fixture.profile.id)),
+        }
+    }
+    assert!(errors.is_empty(), "{errors:?}");
+}
+
+#[tokio::test]
+async fn sqlite_catalog_pages_cross_the_query_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("catalog.sqlite");
+    let connection = rusqlite::Connection::open(&path).unwrap();
+    let script = (0..=MAX_ROWS)
+        .map(|index| format!("CREATE TABLE t{index:04}(id int);"))
+        .collect::<String>();
+    connection
+        .execute_batch(&format!("BEGIN;{script}COMMIT;"))
+        .unwrap();
+    let profile = sqlite_profile(&path);
+    for (offset, expected, truncated) in [(0, MAX_ROWS, true), (MAX_ROWS, 1, false)] {
+        let op =
+            serde_json::from_value(serde_json::json!({"kind":"objects", "offset":offset})).unwrap();
+        let result = execute(&profile, None, None, op, CancellationToken::new())
+            .await
+            .unwrap();
+        assert_eq!(result.rows.len(), expected);
+        assert_eq!(result.rows[0][1], Some(format!("t{offset:04}")));
+        assert_eq!(result.truncated, truncated);
     }
 }

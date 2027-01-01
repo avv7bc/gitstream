@@ -10,7 +10,7 @@ mod tests;
 
 use serde::{Deserialize, Serialize};
 use std::io;
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
 
@@ -84,9 +84,17 @@ pub struct Askpass {
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum Operation {
     Probe,
-    Objects,
-    Columns { schema: String, table: String },
-    Query { sql: String },
+    Objects {
+        #[serde(default)]
+        offset: usize,
+    },
+    Columns {
+        schema: String,
+        table: String,
+    },
+    Query {
+        sql: String,
+    },
 }
 
 #[derive(Serialize, Deserialize)]
@@ -108,11 +116,12 @@ pub struct Rows {
 }
 
 impl Rows {
-    fn push(&mut self, row: Vec<Option<String>>, limit: usize) {
-        if self.truncated || self.rows.len() >= limit {
-            self.truncated = true;
-            return;
-        }
+    fn accepts_row(&mut self, limit: usize) -> bool {
+        self.truncated |= self.rows.len() >= limit;
+        !self.truncated
+    }
+
+    fn push(&mut self, row: Vec<Option<String>>) {
         let row: Vec<_> = row.into_iter().map(|value| value.map(short_cell)).collect();
         let size = row.iter().flatten().map(String::len).sum::<usize>();
         if self.bytes.saturating_add(size) > MAX_RESPONSE_BYTES {
@@ -132,6 +141,7 @@ fn short_cell(mut value: String) -> String {
         }
         value.truncate(end);
         value.push('…');
+        value.shrink_to_fit();
     }
     value
 }
@@ -213,14 +223,21 @@ fn text(error: impl std::fmt::Display) -> String {
 }
 
 fn tls_config() -> rustls::ClientConfig {
-    let mut store = rustls::RootCertStore::empty();
-    store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
-    store.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
-    rustls::ClientConfig::builder_with_provider(Arc::new(rustls::crypto::ring::default_provider()))
-        .with_safe_default_protocol_versions()
-        .expect("rustls defaults")
-        .with_root_certificates(store)
-        .with_no_client_auth()
+    static CONFIG: OnceLock<rustls::ClientConfig> = OnceLock::new();
+    CONFIG
+        .get_or_init(|| {
+            let mut store = rustls::RootCertStore::empty();
+            store.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+            store.add_parsable_certificates(rustls_native_certs::load_native_certs().certs);
+            rustls::ClientConfig::builder_with_provider(Arc::new(
+                rustls::crypto::ring::default_provider(),
+            ))
+            .with_safe_default_protocol_versions()
+            .expect("rustls defaults")
+            .with_root_certificates(store)
+            .with_no_client_auth()
+        })
+        .clone()
 }
 
 async fn read_bounded<R: tokio::io::AsyncRead + Unpin>(
@@ -259,16 +276,19 @@ fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
             }
             return Ok((sql, MAX_ROWS, false));
         }
-        Operation::Objects => match engine {
-            Engine::Postgres => "SELECT table_schema AS schema, table_name AS name, table_type AS kind \
-                FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') \
-                ORDER BY table_schema, table_name".into(),
-            Engine::Clickhouse => "SELECT database AS schema, name, engine AS kind FROM system.tables \
-                WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') \
-                AND is_temporary = 0 ORDER BY database, name".into(),
-            Engine::Sqlite => "SELECT 'main' AS schema, name, type AS kind FROM sqlite_schema \
-                WHERE type IN ('table', 'view') AND name NOT GLOB 'sqlite_*' ORDER BY name".into(),
-        },
+        Operation::Objects { offset } => {
+            let catalog = match engine {
+                Engine::Postgres => "SELECT table_schema AS schema, table_name AS name, table_type AS kind \
+                    FROM information_schema.tables WHERE table_schema NOT IN ('pg_catalog', 'information_schema') \
+                    ORDER BY table_schema, table_name",
+                Engine::Clickhouse => "SELECT database AS schema, name, engine AS kind FROM system.tables \
+                    WHERE database NOT IN ('system', 'information_schema', 'INFORMATION_SCHEMA') \
+                    AND is_temporary = 0 ORDER BY database, name",
+                Engine::Sqlite => "SELECT 'main' AS schema, name, type AS kind FROM sqlite_schema \
+                    WHERE type IN ('table', 'view') AND name NOT GLOB 'sqlite_*' ORDER BY name",
+            };
+            format!("{catalog} LIMIT {} OFFSET {offset}", MAX_ROWS + 1)
+        }
         Operation::Columns { schema, table } => match engine {
             Engine::Postgres => format!(
                 "SELECT column_name AS name, data_type AS type, is_nullable AS nullable, \
@@ -280,7 +300,8 @@ fn query_for(engine: Engine, op: Operation) -> Result<(String, usize, bool)> {
             Engine::Clickhouse => format!(
                 "SELECT name, type, default_kind, default_expression FROM system.columns \
                     WHERE database = '{}' AND table = '{}' ORDER BY position",
-                clickhouse::escape_string(&schema), clickhouse::escape_string(&table)
+                clickhouse::escape_string(&schema),
+                clickhouse::escape_string(&table)
             ),
             Engine::Sqlite => format!(
                 "SELECT name, type, NOT [notnull] AS nullable, dflt_value AS default_value, pk \

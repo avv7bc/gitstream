@@ -105,15 +105,19 @@ fn local(
             columns,
             ..Rows::default()
         };
+        let can_stop = statement.readonly();
         let mut cursor = statement.query([])?;
         while let Some(row) = cursor.next()? {
+            if !result.accepts_row(limit) {
+                if can_stop {
+                    break;
+                }
+                continue;
+            }
             let values = (0..count)
                 .map(|index| row.get_ref(index).map(cell))
                 .collect::<rusqlite::Result<_>>()?;
-            result.push(values, limit);
-            if read_only && result.truncated {
-                break;
-            }
+            result.push(values);
         }
         Ok(result)
     };
@@ -154,8 +158,12 @@ async fn remote(mut command: tokio::process::Command, payload: Vec<u8>) -> Resul
     let _output_guard = transport::AbortOnDrop(output.abort_handle());
     let _error_guard = transport::AbortOnDrop(error.abort_handle());
 
-    let written = stdin.write_all(&payload).await;
-    drop(stdin);
+    // Keep stdin open so the remote progress handler can observe cancellation.
+    let written = async {
+        stdin.write_all(&payload).await?;
+        stdin.write_all(b"\n").await
+    }
+    .await;
     let status = child.wait().await.map_err(text)?;
     let output = output.await.map_err(text)?.map_err(text)?;
     let error = error.await.map_err(text)?.map_err(text)?;

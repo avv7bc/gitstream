@@ -47,11 +47,17 @@ async fn collect(client: &Client, sql: &str, limit: usize, read_only: bool) -> R
                     .collect();
             }
             SimpleQueryMessage::Row(row) => {
+                if !result.accepts_row(limit) {
+                    // Closing this single-use connection rolls back an unfinished RETURNING.
+                    if read_only {
+                        break;
+                    }
+                    continue;
+                }
                 result.push(
                     (0..row.len())
                         .map(|index| row.get(index).map(str::to_owned))
                         .collect(),
-                    limit,
                 );
             }
             SimpleQueryMessage::CommandComplete(count) => {
@@ -89,26 +95,44 @@ pub async fn run(
     if let Some(password) = password {
         config.password(password);
     }
-    let mut tls = MakeRustlsConnect::new(tls_config());
-    let connector = <MakeRustlsConnect as MakeTlsConnect<transport::StreamBox>>::make_tls_connect(
-        &mut tls,
-        profile.host(),
-    )
-    .map_err(text)?;
-    let (client, connection) = tokio::select! {
-        _ = cancel.cancelled() => return Err(CANCELLED.into()),
-        connected = config.connect_raw(stream, connector) => connected
-            .map_err(|error| transport::with_diagnostics(postgres_error(error), &diagnostics))?
+    let connector = || {
+        let mut tls = MakeRustlsConnect::new(tls_config());
+        <MakeRustlsConnect as MakeTlsConnect<transport::StreamBox>>::make_tls_connect(
+            &mut tls,
+            profile.host(),
+        )
+        .map_err(text)
     };
-    let driver = tokio::spawn(connection);
+    let connect = async {
+        let connected = if profile.tls() {
+            config
+                .connect_raw(stream, connector()?)
+                .await
+                .map(|(client, connection)| (client, tokio::spawn(connection)))
+        } else {
+            config
+                .connect_raw(stream, tokio_postgres::NoTls)
+                .await
+                .map(|(client, connection)| (client, tokio::spawn(connection)))
+        };
+        connected.map_err(|error| transport::with_diagnostics(postgres_error(error), &diagnostics))
+    };
+    let (client, driver) = tokio::select! {
+        _ = cancel.cancelled() => return Err(CANCELLED.into()),
+        connected = connect => connected?
+    };
     let _driver_guard = transport::AbortOnDrop(driver.abort_handle());
     let collected = tokio::select! {
         result = collect(&client, sql, limit, read_only) => result,
         _ = cancel.cancelled() => {
             let _ = tokio::time::timeout(Duration::from_secs(3), async {
                 let (stream, _) = transport::open(profile, askpass).await?;
-                let connector = <MakeRustlsConnect as MakeTlsConnect<transport::StreamBox>>::make_tls_connect(&mut tls, profile.host()).map_err(text)?;
-                client.cancel_token().cancel_query_raw(stream, connector).await.map_err(postgres_error)
+                let token = client.cancel_token();
+                if profile.tls() {
+                    token.cancel_query_raw(stream, connector()?).await
+                } else {
+                    token.cancel_query_raw(stream, tokio_postgres::NoTls).await
+                }.map_err(postgres_error)
             }).await;
             Err(CANCELLED.into())
         }

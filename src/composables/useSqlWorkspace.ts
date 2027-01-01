@@ -19,6 +19,7 @@ export interface SqlWorkspaceState {
   tabs: SqlTab[];
   current: string;
   objects: SqlObject[];
+  moreObjects: boolean;
   selected: SqlObject | null;
   columns: SqlRows | null;
   connectRequest: string | null;
@@ -47,7 +48,7 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   } catch { /* an old or invalid local value can be replaced */ }
   const tab = makeSqlTab(title);
   const state = reactive<SqlWorkspaceState>({
-    tabs: [tab], current: tab.id, objects: [], selected: null, columns: null,
+    tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null,
     connectRequest: null, columnRequest: null, connected: false,
     statusError: "", structureError: "", saved, history: [],
   });
@@ -55,12 +56,24 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   return state;
 }
 
-export function cancelSqlWorkspace(state: SqlWorkspaceState) {
-  for (const id of [state.connectRequest, state.columnRequest, ...state.tabs.map(tab => tab.pending)]) {
-    if (id) void cancelSql(id).catch(() => undefined);
+export function resetSqlConnection(id: string) {
+  const state = workspaces.get(id);
+  if (!state) return;
+  for (const request of [state.connectRequest, state.columnRequest, ...state.tabs.map(tab => tab.pending)]) {
+    if (request) void cancelSql(request).catch(() => undefined);
   }
   state.connectRequest = state.columnRequest = null;
-  state.tabs.forEach(tab => { tab.pending = null; });
+  state.connected = false;
+  state.objects = [];
+  state.moreObjects = false;
+  state.selected = null;
+  state.columns = null;
+  state.statusError = state.structureError = "";
+  for (const tab of state.tabs) {
+    tab.pending = null;
+    tab.result = null;
+    tab.error = "";
+  }
 }
 
 export function writeSavedSql(id: string, entries: SavedSql[]) {
@@ -68,8 +81,7 @@ export function writeSavedSql(id: string, entries: SavedSql[]) {
 }
 
 export function forgetSqlWorkspace(id: string) {
-  const state = workspaces.get(id);
-  if (state) cancelSqlWorkspace(state);
+  resetSqlConnection(id);
   workspaces.delete(id);
   localStorage.removeItem(key(id));
 }

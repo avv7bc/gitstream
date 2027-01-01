@@ -123,7 +123,7 @@ Removing the mailbox clears local data. To revoke access at Google, visit [Googl
 
 ### SQL sources
 
-Use **+ → Add SQL source** in the Sources tree. PostgreSQL, ClickHouse and SQLite connections can share folders with Git repositories and mail accounts. Selecting a database opens SQL Manager with its schemas, tables, SQL editor and results. Run the full editor or the selected SQL with Ctrl+Enter (⌘+Enter on macOS). You can inspect table columns, save queries per source and export results to CSV.
+Use **+ → Add SQL source** in the Sources tree. PostgreSQL, ClickHouse and SQLite connections can share folders with Git repositories and mail accounts. Selecting a database opens SQL Manager with its schemas, tables, SQL editor and results. Run the full editor or the selected SQL with Ctrl+Enter (⌘+Enter on macOS). You can inspect table columns and save queries per source. For large schemas, use **Load more objects** to browse the next 1,000 tables and views. Refresh reloads the catalog and the selected table’s columns. CSV export includes all filtered rows across result pages in the displayed order.
 
 - **PostgreSQL** uses the database's native protocol. **ClickHouse** uses HTTP or HTTPS. Set the database host, port, name and user in Database settings. The system keychain can store the database password when requested.
 - The **SSH** tab works with OpenSSH Agent, a private key or password authentication. With PostgreSQL and ClickHouse, the database address must be reachable from the SSH host. GitStream uses the same SSH credential and host confirmation dialogs as Git.
