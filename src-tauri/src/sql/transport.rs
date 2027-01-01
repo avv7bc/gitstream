@@ -100,6 +100,55 @@ pub fn ssh_command(ssh: &Ssh, askpass: Option<&Askpass>, control_path: Option<&P
     command
 }
 
+pub async fn probe_ssh(
+    ssh: &Ssh,
+    askpass: Option<&Askpass>,
+    cancel: &CancellationToken,
+) -> Result<()> {
+    use tokio::io::AsyncReadExt;
+
+    ssh.validate()?;
+    // LocalCommand runs after authentication, even on hosts that forbid remote sessions.
+    let probe = async {
+        let mut child = ssh_command(ssh, askpass, None)
+            .args([
+                "-N",
+                "-o",
+                "PermitLocalCommand=yes",
+                "-o",
+                "LocalCommand=echo connected",
+                "--",
+            ])
+            .arg(&ssh.host)
+            .stdin(Stdio::null())
+            .spawn()
+            .map_err(|error| format!("Could not start OpenSSH: {error}"))?;
+        let mut stdout = child.stdout.take().ok_or("Missing SSH stdout")?;
+        let stderr = child.stderr.take().ok_or("Missing SSH stderr")?;
+        let errors = tokio::spawn(read_bounded(stderr, 32 * 1024));
+        let _guard = AbortOnDrop(errors.abort_handle());
+        let mut marker = [0; 9];
+        let authenticated = stdout.read_exact(&mut marker).await.is_ok() && &marker == b"connected";
+        let _ = child.kill().await;
+        if authenticated {
+            return Ok(());
+        }
+        let bytes = errors.await.map_err(text)?.map_err(text)?;
+        let error = String::from_utf8_lossy(&bytes);
+        Err(ssh_error(if error.trim().is_empty() {
+            "Connection closed before authentication"
+        } else {
+            error.trim()
+        }))
+    };
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(super::CANCELLED.into()),
+        _ = tokio::time::sleep(super::QUERY_TIMEOUT) => Err(ssh_error("Connection timed out")),
+        result = probe => result,
+    }
+}
+
 struct SshStream {
     io: Join<ChildStdout, ChildStdin>,
     _process: Child,

@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from "vue";
 import { open } from "@tauri-apps/plugin-dialog";
+import { showSqlToast } from "@/composables/useToast";
 import { useDraggable } from "@/composables/useDraggable";
 import { useI18n } from "@/composables/useI18n";
-import { cancelSql, canShareSsh, disconnectSql, executeSql, saveSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
+import { cancelSql, canShareSsh, disconnectSql, executeSql, probeSsh, saveSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
 import type { SqlEngine, SqlNode, SqlProfile } from "@/utils/sourceTree";
 
 const props = defineProps<{ node?: SqlNode }>();
@@ -33,9 +34,7 @@ const sshAuth = ref<NonNullable<SqlProfile["ssh"]>["auth"]>(existing?.ssh?.auth 
 const sshKey = ref(existing?.ssh?.keyPath ?? "");
 const forwardOnly = ref(existing?.ssh?.forwardOnly ?? false);
 const tab = ref<"database" | "ssh">("database");
-const feedback = ref("");
-const failed = ref(false);
-const testing = ref(false);
+const testing = ref<"ssh" | "database" | null>(null);
 const saving = ref(false);
 const input = ref<HTMLInputElement | null>(null);
 let pending: string | null = null;
@@ -44,10 +43,10 @@ let saved = false;
 
 const isFile = computed(() => engine.value === "sqlite");
 const validPort = (value: number | "") => value !== "" && Number.isInteger(value) && value >= 1 && value <= 65535;
-const databaseValid = computed(() => !!name.value.trim() && (isFile.value ? !!path.value
-  : !!host.value.trim() && validPort(port.value) && !!database.value.trim() && !!user.value.trim()));
-const sshValid = computed(() => !sshEnabled.value || (!!sshHost.value.trim() && validPort(sshPort.value)
-  && !!sshUser.value.trim() && (sshAuth.value !== "key" || !!sshKey.value)));
+const databaseValid = computed(() => isFile.value ? !!path.value.trim()
+  : !!host.value.trim() && validPort(port.value) && !!database.value.trim() && !!user.value.trim());
+const sshValid = computed(() => !!sshHost.value.trim() && validPort(sshPort.value)
+  && !!sshUser.value.trim() && (sshAuth.value !== "key" || !!sshKey.value.trim()));
 
 function setEngine() {
   port.value = engine.value === "clickhouse" ? 8123 : 5432;
@@ -62,13 +61,27 @@ function setSecurity() {
   if (!secure.value && port.value === 8443) port.value = 8123;
 }
 
-function profile(): SqlProfile | null {
-  if (!databaseValid.value || !sshValid.value) {
-    tab.value = databaseValid.value ? "ssh" : "database";
-    feedback.value = i18n.value.sql.required;
-    failed.value = true;
+function sshSettings(): NonNullable<SqlProfile["ssh"]> | null {
+  if (!sshValid.value) {
+    tab.value = "ssh";
+    showSqlToast({ kind: "warning", title: i18n.value.sql.sshRequired });
     return null;
   }
+  return {
+    host: sshHost.value.trim(), port: Number(sshPort.value), user: sshUser.value.trim(),
+    auth: sshAuth.value, keyPath: sshAuth.value === "key" ? sshKey.value : undefined,
+    forwardOnly: engine.value === "clickhouse" ? forwardOnly.value : undefined,
+  };
+}
+
+function profile(forSave: boolean): SqlProfile | null {
+  if (!databaseValid.value || (forSave && !name.value.trim())) {
+    tab.value = "database";
+    showSqlToast({ kind: "warning", title: i18n.value.sql.required });
+    return null;
+  }
+  const ssh = sshEnabled.value ? sshSettings() : undefined;
+  if (ssh === null) return null;
   return {
     id,
     engine: engine.value,
@@ -80,11 +93,7 @@ function profile(): SqlProfile | null {
     security: secure.value && !isFile.value ? "tls" : "off",
     readOnly: readOnly.value,
     savedPassword: !isFile.value && (existing?.savedPassword ?? false),
-    ssh: sshEnabled.value ? {
-      host: sshHost.value.trim(), port: Number(sshPort.value), user: sshUser.value.trim(),
-      auth: sshAuth.value, keyPath: sshAuth.value === "key" ? sshKey.value : undefined,
-      forwardOnly: engine.value === "clickhouse" ? forwardOnly.value : undefined,
-    } : undefined,
+    ssh,
   };
 }
 
@@ -94,10 +103,9 @@ async function browse(target: "file" | "key") {
     if (typeof value !== "string") return;
     if (target === "file") path.value = value;
     else sshKey.value = value;
-    clearFeedback();
+    cancelProbe();
   } catch (error) {
-    failed.value = true;
-    feedback.value = String(error);
+    showSqlToast({ kind: "error", title: i18n.value.sql.browse, text: String(error) });
   }
 }
 
@@ -105,42 +113,43 @@ function cancelProbe() {
   ++generation;
   if (pending) void cancelSql(pending).catch(() => undefined);
   pending = null;
-  testing.value = false;
+  testing.value = null;
 }
 
-function clearFeedback() {
-  cancelProbe();
-  feedback.value = "";
-  failed.value = false;
-}
-
-async function testConnection() {
-  const settings = profile();
-  if (!settings || testing.value) return;
+async function testConnection(target: "ssh" | "database") {
+  if (testing.value || saving.value) return;
   const current = ++generation;
   const requestId = crypto.randomUUID();
   pending = requestId;
-  testing.value = true;
-  feedback.value = "";
-  failed.value = false;
+  testing.value = target;
   try {
-    await executeSql(settings, { kind: "probe" }, requestId, { password: password.value || undefined });
-    if (current === generation) feedback.value = i18n.value.sql.connected;
+    if (target === "ssh") {
+      const ssh = sshSettings();
+      if (!ssh) return;
+      await probeSsh(ssh, requestId);
+      if (current === generation) showSqlToast({ kind: "success", title: i18n.value.sql.sshConnected });
+    } else {
+      const settings = profile(false);
+      if (!settings) return;
+      await executeSql(settings, { kind: "probe" }, requestId, { password: password.value || undefined });
+      if (current === generation) showSqlToast({ kind: "success", title: i18n.value.sql.databaseConnected });
+    }
   } catch (error) {
     if (current !== generation) return;
-    failed.value = true;
-    feedback.value = String(error);
+    showSqlToast({ kind: "error", title: target === "ssh" ? i18n.value.sql.sshFailed : i18n.value.sql.databaseFailed, text: String(error) });
   } finally {
     if (current === generation) {
       pending = null;
-      testing.value = false;
+      testing.value = null;
     }
   }
 }
 
 async function save() {
-  const settings = profile();
-  if (!settings || saving.value || testing.value) return;
+  if (saving.value) return;
+  cancelProbe();
+  const settings = profile(true);
+  if (!settings) return;
   saving.value = true;
   sqlModalBusy.value = true;
   try {
@@ -149,9 +158,9 @@ async function save() {
     }
     saved = true;
     emit("save", { id, name: name.value.trim(), type: "sql", profile: settings });
+    showSqlToast({ kind: "success", title: i18n.value.sql.profileSaved, text: name.value.trim() });
   } catch (error) {
-    failed.value = true;
-    feedback.value = String(error);
+    showSqlToast({ kind: "error", title: i18n.value.sql.settings, text: String(error) });
   } finally {
     saving.value = false;
     sqlModalBusy.value = false;
@@ -161,13 +170,13 @@ async function save() {
 onMounted(() => input.value?.focus());
 onUnmounted(() => {
   cancelProbe();
-  if (!props.node && !saved) void disconnectSql(id).catch(() => undefined);
+  if (!props.node || saved) void disconnectSql(id).catch(() => undefined);
 });
 </script>
 
 <template>
   <div class="modal-overlay" @click.self="!saving && $emit('close')">
-    <form class="modal-dialog sql-settings" :style="dragStyle" novalidate @submit.prevent="save" @input="clearFeedback">
+    <form class="modal-dialog sql-settings" :style="dragStyle" novalidate @submit.prevent="save" @input="cancelProbe">
       <div class="dialog-header" @mousedown="onDragStart">
         <h3>{{ node ? i18n.sql.settings : i18n.sql.add }}</h3>
         <button type="button" class="close-btn" :disabled="saving" :aria-label="i18n.toast.close" @click="$emit('close')">×</button>
@@ -245,14 +254,16 @@ onUnmounted(() => {
             <p v-if="isFile" class="sql-help">{{ i18n.sql.sqliteSsh }}</p>
           </template>
         </template>
-        <p v-if="feedback" class="sql-feedback" :class="{ failed }" role="status">{{ feedback }}</p>
       </div>
       <div class="dialog-footer sql-settings-footer">
-        <button type="button" class="btn btn-secondary sql-test" :disabled="testing || saving" @click="testConnection">
-          {{ testing ? i18n.sql.testing : i18n.sql.test }}
+        <button v-if="sshEnabled" type="button" class="btn btn-secondary sql-test-ssh" :disabled="!!testing || saving" @click="testConnection('ssh')">
+          {{ testing === 'ssh' ? i18n.sql.testing : i18n.sql.testSsh }}
         </button>
-        <button type="button" class="btn btn-secondary" :disabled="saving" @click="$emit('close')">{{ i18n.dialog.confirm.cancel }}</button>
-        <button type="submit" class="btn btn-primary" :disabled="testing || saving">{{ node ? i18n.mail.save : i18n.sql.add }}</button>
+        <button type="button" class="btn btn-secondary sql-test" :disabled="!!testing || saving" @click="testConnection('database')">
+          {{ testing === 'database' ? i18n.sql.testing : i18n.sql.test }}
+        </button>
+        <button type="button" class="btn btn-secondary" :disabled="saving" @click="$emit('close')">{{ i18n.mail.cancel }}</button>
+        <button type="submit" class="btn btn-primary" :disabled="saving">{{ i18n.mail.save }}</button>
       </div>
     </form>
   </div>
@@ -275,10 +286,7 @@ onUnmounted(() => {
 .sql-field-pair.wide { grid-template-columns: minmax(0, 1fr) 92px; }
 .sql-input-action { display: flex; gap: 5px; }
 .sql-input-action button { flex-shrink: 0; }
-.sql-help, .sql-feedback { margin: 0; font-size: var(--font-size-sm); overflow-wrap: anywhere; }
-.sql-help { color: var(--text-secondary); }
-.sql-feedback { color: var(--green); white-space: pre-wrap; }
-.sql-feedback.failed { color: var(--red); }
+.sql-help { margin: 0; font-size: var(--font-size-sm); overflow-wrap: anywhere; color: var(--text-secondary); }
 .sql-settings-footer { flex-wrap: wrap; }
 .sql-test { margin-right: auto; }
 </style>

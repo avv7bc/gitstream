@@ -58,6 +58,22 @@ impl Drop for SshMaster {
 }
 
 impl SqlState {
+    fn register(&self, request_id: String) -> Result<RequestGuard<'_>> {
+        let cancel = CancellationToken::new();
+        {
+            let mut running = self.running.lock().unwrap();
+            match running.entry(request_id.clone()) {
+                Entry::Occupied(_) => return Err("Duplicate SQL request".into()),
+                Entry::Vacant(slot) => slot.insert(cancel.clone()),
+            };
+        }
+        Ok(RequestGuard {
+            state: self,
+            id: request_id,
+            cancel,
+        })
+    }
+
     pub(super) fn ssh_master(&self, profile: &Profile) -> Result<Option<Arc<SshMaster>>> {
         let retired;
         let master = {
@@ -125,6 +141,28 @@ pub async fn sql_store_password(id: String, password: Option<String>) -> Result<
     .await
 }
 
+fn askpass(app: &AppHandle) -> Option<Askpass> {
+    app.try_state::<crate::askpass::AskpassState>()
+        .and_then(|state| {
+            Some(Askpass {
+                executable: std::env::current_exe().ok()?,
+                address: state.addr.clone(),
+                nonce: state.nonce.clone(),
+            })
+        })
+}
+
+#[tauri::command]
+pub async fn sql_probe_ssh(
+    app: AppHandle,
+    state: State<'_, SqlState>,
+    request_id: String,
+    ssh: super::Ssh,
+) -> Result<()> {
+    let guard = state.register(request_id)?;
+    super::transport::probe_ssh(&ssh, askpass(&app).as_ref(), &guard.cancel).await
+}
+
 #[tauri::command]
 pub async fn sql_execute(
     app: AppHandle,
@@ -140,19 +178,8 @@ pub async fn sql_execute(
         master: state.ssh_master(&profile)?,
         ..profile
     };
-    let cancel = CancellationToken::new();
-    {
-        let mut running = state.running.lock().unwrap();
-        match running.entry(request_id.clone()) {
-            Entry::Occupied(_) => return Err("Duplicate SQL request".into()),
-            Entry::Vacant(slot) => slot.insert(cancel.clone()),
-        };
-    }
-    let _guard = RequestGuard {
-        state: &state,
-        id: request_id,
-        cancel: cancel.clone(),
-    };
+    let guard = state.register(request_id)?;
+    let cancel = guard.cancel.clone();
     let password = match password {
         Some(password) => Some(password),
         None if profile.saved_password => Some(tokio::select! {
@@ -162,16 +189,7 @@ pub async fn sql_execute(
         }),
         None => None,
     };
-    let askpass = app
-        .try_state::<crate::askpass::AskpassState>()
-        .and_then(|state| {
-            Some(Askpass {
-                executable: std::env::current_exe().ok()?,
-                address: state.addr.clone(),
-                nonce: state.nonce.clone(),
-            })
-        });
-    let askpass = askpass.filter(|_| !background.unwrap_or(false));
+    let askpass = askpass(&app).filter(|_| !background.unwrap_or(false));
     let runtime = tokio::runtime::Handle::current();
     tokio::task::spawn_blocking(move || {
         // The driver futures may borrow request data for the lifetime of a query.

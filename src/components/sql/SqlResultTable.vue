@@ -52,9 +52,8 @@ watch(filter, () => { page.value = 0; });
       </table>
     </div>
     <footer class="sql-grid-footer">
-      <span>{{ result.columns.length ? i18n.sql.rows.replace("{n}", String(visible.length))
-        : result.affected === null ? i18n.sql.complete : i18n.sql.affected.replace("{n}", String(result.affected)) }}</span>
-      <span v-if="result.truncated">{{ i18n.sql.limited }}</span>
+      <span v-if="result.columns.length">{{ i18n.sql.rows.replace("{n}", String(visible.length)) }}{{ result.truncated ? "+" : "" }}</span>
+      <span v-else-if="result.affected !== null">{{ i18n.sql.affected.replace("{n}", String(result.affected)) }}</span>
       <div v-if="pageCount > 1" class="sql-page">
         <button class="btn btn-secondary" :disabled="page === 0" :aria-label="i18n.sql.previous" @click="page--">‹</button>
         {{ page + 1 }} / {{ pageCount }}

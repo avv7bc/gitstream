@@ -1,13 +1,13 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { effectScope, nextTick } from "vue";
-import { showToast } from "./useToast";
+import { showSqlToast } from "./useToast";
 import { cancelSql, executeSql, disconnectSql } from "./useSqlSources";
 import { forgetSqlWorkspace, resetSqlConnection, sqlWorkspace, monitorSqlConnection } from "./useSqlWorkspace";
 
 vi.mock("./useSqlSources", () => ({
   canShareSsh: true, cancelSql: vi.fn(async () => {}), disconnectSql: vi.fn(async () => {}), executeSql: vi.fn(),
 }));
-vi.mock("./useToast", () => ({ showToast: vi.fn() }));
+vi.mock("./useToast", () => ({ showSqlToast: vi.fn() }));
 let scope: ReturnType<typeof effectScope> | undefined;
 
 afterEach(() => {
@@ -73,7 +73,7 @@ it("announces one loss, reconnects with probes and never replays SQL", async () 
   expect(state.connected).toBe(true);
   expect(state.tabs[0].sql).toContain("INSERT");
   expect(state.objects).toEqual([{ schema: "demo", name: "sample", kind: "table" }]);
-  expect(showToast).toHaveBeenCalledTimes(2);
+  expect(showSqlToast).toHaveBeenCalledTimes(2);
 });
 
 it("limits retries and leaves manual reconnect available", async () => {
@@ -87,6 +87,7 @@ it("limits retries and leaves manual reconnect available", async () => {
   expect(state.connected).toBe(false);
   expect(link.retrying.value).toBe(false);
   expect(state.statusError).toContain("refused");
+  expect(showSqlToast).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "error", text: expect.stringContaining("refused") }));
 });
 
 it("cancels a stalled heartbeat and stops retrying after manual disconnect", async () => {
@@ -129,7 +130,7 @@ it("keeps background probes out of active queries and ignores a late reply after
   expect(cancelSql).toHaveBeenCalledOnce();
   expect(executeSql).toHaveBeenCalledOnce();
   expect(state.connected).toBe(false);
-  expect(showToast).not.toHaveBeenCalled();
+  expect(showSqlToast).not.toHaveBeenCalled();
 });
 
 it("requires manual sign-in when OpenSSH refuses unattended authentication", async () => {
@@ -141,8 +142,22 @@ it("requires manual sign-in when OpenSSH refuses unattended authentication", asy
   expect(executeSql).toHaveBeenCalledOnce();
   expect(link.retrying.value).toBe(false);
   expect(state.statusError).toContain("Permission denied");
+  expect(showSqlToast).toHaveBeenLastCalledWith(expect.objectContaining({ kind: "error", text: expect.stringContaining("Permission denied") }));
   link.restored();
   expect(state.statusError).toBe("");
   expect(state.reconnectAttempt).toBe(0);
-  expect(showToast).toHaveBeenCalledTimes(2);
+  expect(showSqlToast).toHaveBeenCalledTimes(3);
+});
+
+it("reports an initial SSH failure once without scheduling a reconnect", async () => {
+  const { link, state } = connectedSource();
+  state.connected = false;
+  expect(link.failed("SSH: connection timed out")).toBe(true);
+  await nextTick();
+  await vi.advanceTimersByTimeAsync(30000);
+  expect(executeSql).not.toHaveBeenCalled();
+  expect(showSqlToast).toHaveBeenCalledOnce();
+  expect(showSqlToast).toHaveBeenCalledWith(expect.objectContaining({
+    kind: "error", text: expect.stringContaining("SSH: connection timed out"),
+  }));
 });

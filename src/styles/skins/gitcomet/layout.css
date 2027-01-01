@@ -21,37 +21,6 @@
   background: color-mix(in srgb, var(--accent) 32%, transparent);
 }
 
-:root[data-skin="gitcomet"] .repository-tabs {
-  order: -1;
-  background: var(--gc-tabs);
-  border-color: var(--border);
-  padding: 3px 6px 0;
-}
-:root[data-skin="gitcomet"] .repository-tab-item {
-  min-height: 25px;
-  min-width: 100px;
-  border: 1px solid transparent;
-  border-bottom: 0;
-  border-radius: 5px 5px 0 0;
-}
-:root[data-skin="gitcomet"] .repository-tab { font-size: var(--font-size-xs); }
-:root[data-skin="gitcomet"] .repository-tab::before {
-  content: "";
-  display: inline-block;
-  margin-right: 7px;
-  width: 7px;
-  height: 7px;
-  border-radius: 2px;
-  background: var(--text-muted);
-}
-:root[data-skin="gitcomet"] .repository-tab-item.is-active {
-  background: var(--bg-secondary);
-  border-color: var(--border);
-  box-shadow: 0 1px var(--bg-secondary);
-}
-:root[data-skin="gitcomet"] .is-active .repository-tab::before { background: var(--accent); }
-:root[data-skin="gitcomet"] .repository-tab-close { height: 20px; width: 20px; }
-
 :root[data-skin="gitcomet"] .toolbar { gap: 5px; border-color: var(--gc-line); }
 :root[data-skin="gitcomet"] .toolbar-brand:not(.inactive),
 :root[data-skin="gitcomet"] .toolbar-brand-repo {

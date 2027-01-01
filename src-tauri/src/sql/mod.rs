@@ -157,6 +157,29 @@ fn valid_host(host: &str) -> bool {
                 .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_')))
 }
 
+impl Ssh {
+    fn validate(&self) -> Result<()> {
+        if !valid_host(&self.host)
+            || self.port == 0
+            || self.user.is_empty()
+            || !self.user.bytes().all(|c| {
+                c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_' | b'@' | b'\\')
+            })
+        {
+            return Err("An SSH host, port and user are required".into());
+        }
+        if matches!(self.auth, SshAuth::Key)
+            && self
+                .key_path
+                .as_deref()
+                .is_none_or(|path| path.trim().is_empty())
+        {
+            return Err("An SSH private key path is required".into());
+        }
+        Ok(())
+    }
+}
+
 impl Profile {
     fn control_path(&self) -> Option<std::path::PathBuf> {
         #[cfg(unix)]
@@ -185,19 +208,7 @@ impl Profile {
             return Err("A database host, port, database and user are required".into());
         }
         if let Some(ssh) = &self.ssh {
-            if !valid_host(&ssh.host)
-                || ssh.port == 0
-                || ssh.user.is_empty()
-                || !ssh.user.bytes().all(|c| {
-                    c.is_ascii_alphanumeric() || matches!(c, b'.' | b'-' | b'_' | b'@' | b'\\')
-                })
-            {
-                return Err("An SSH host, port and user are required".into());
-            }
-            if matches!(ssh.auth, SshAuth::Key) && ssh.key_path.as_deref().is_none_or(str::is_empty)
-            {
-                return Err("An SSH private key path is required".into());
-            }
+            ssh.validate()?;
         }
         Ok(())
     }

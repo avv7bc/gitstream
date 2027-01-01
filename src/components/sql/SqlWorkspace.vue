@@ -2,6 +2,7 @@
 import { computed, markRaw, nextTick, onMounted, ref, watch } from "vue";
 import { invoke } from "@tauri-apps/api/core";
 import { save } from "@tauri-apps/plugin-dialog";
+import { showSqlToast } from "@/composables/useToast";
 import { useI18n } from "@/composables/useI18n";
 import { cancelSql, disconnectSql, executeSql, sqlEngineNames, useSqlSources, type SqlObject, type SqlRows } from "@/composables/useSqlSources";
 import { monitorSqlConnection, resetSqlConnection, makeSqlTab, sqlWorkspace, writeSavedSql, type SavedSql, type SqlTab } from "@/composables/useSqlWorkspace";
@@ -15,7 +16,7 @@ const props = defineProps<{ node: SqlNode }>();
 const { i18n } = useI18n();
 const { sqlSettings } = useSqlSources();
 const view = sqlWorkspace(props.node.id, i18n.value.sql.query);
-const { failed, restored, retrying } = monitorSqlConnection(view, () => props.node);
+const { failed, restored, retrying, connectionError } = monitorSqlConnection(view, () => props.node);
 const activeTab = computed(() => view.tabs.find(tab => tab.id === view.current) ?? view.tabs[0]);
 const editor = ref<InstanceType<typeof SqlEditor>>();
 const objectFilter = ref("");
@@ -28,7 +29,9 @@ const resultPage = ref<"rows" | "structure">("rows");
 const library = ref<"saved" | "history" | null>(null);
 const queryName = ref("");
 const saveNameOpen = ref(false);
-const toolbarError = ref("");
+function reportError(error: unknown) {
+  showSqlToast({ kind: "error", title: i18n.value.sql.error, text: String(error) });
+}
 const disconnecting = ref(false);
 const available = computed(() => view.connected && !view.connectRequest);
 const objectGroups = computed(() => {
@@ -62,9 +65,6 @@ const location = computed(() => {
 });
 
 watch(layout, value => localStorage.setItem(layoutKey, value));
-watch(() => props.node.profile, () => {
-  if (!view.connected) void connect();
-});
 watch(() => view.selected, selected => {
   if (!selected) resultPage.value = "rows";
 });
@@ -101,6 +101,7 @@ async function connect(append = false) {
     if (view.connectRequest === request) {
       if (failed(error)) return;
       view.statusError = String(error);
+      connectionError(view.statusError);
       if (!append) {
         clearSelection();
         view.objects = [];
@@ -120,7 +121,7 @@ async function disconnect() {
   try {
     await disconnectSql(props.node.id);
   } catch (error) {
-    view.statusError = String(error);
+    reportError(error);
   } finally {
     disconnecting.value = false;
   }
@@ -131,7 +132,6 @@ function clearSelection() {
   view.columnRequest = null;
   view.selected = null;
   view.columns = null;
-  view.structureError = "";
 }
 
 function pickObject(object: SqlObject) {
@@ -148,12 +148,12 @@ async function loadColumns(object: SqlObject) {
   view.selected = object;
   try {
     const columns = await executeSql(props.node.profile, { kind: "columns", schema: object.schema, table: object.name }, request);
-    if (view.columnRequest === request) view.columns = markRaw(columns);
-  } catch (error) {
     if (view.columnRequest === request) {
-      failed(error);
-      view.structureError = String(error);
+      view.columns = markRaw(columns);
+      if (columns.truncated) showSqlToast({ kind: "warning", title: i18n.value.sql.limited });
     }
+  } catch (error) {
+    if (view.columnRequest === request && !failed(error)) reportError(error);
   } finally {
     if (view.columnRequest === request) view.columnRequest = null;
   }
@@ -191,14 +191,19 @@ async function run(sql: string, tab = activeTab.value) {
   if (!available.value || !sql.trim() || tab.pending) return;
   const request = crypto.randomUUID();
   tab.pending = request;
-  tab.error = "";
   if (tab.id === view.current) resultPage.value = "rows";
   try {
     const result = await executeSql(props.node.profile, { kind: "query", sql }, request);
-    if (tab.pending === request) tab.result = markRaw(result);
+    if (tab.pending === request) {
+      tab.result = markRaw(result);
+      if (result.truncated) showSqlToast({ kind: "warning", title: i18n.value.sql.limited });
+      if (!result.columns.length && result.affected === null) {
+        showSqlToast({ kind: "success", title: i18n.value.sql.complete });
+      }
+    }
   } catch (error) {
     if (tab.pending === request) {
-      tab.error = failed(error) ? i18n.value.sql.interrupted : String(error);
+      if (!failed(error, true)) reportError(error);
       tab.result = null;
     }
   } finally {
@@ -214,9 +219,11 @@ async function run(sql: string, tab = activeTab.value) {
 function cancel() {
   const tab = activeTab.value;
   if (!tab.pending) return;
-  void cancelSql(tab.pending).catch(error => { toolbarError.value = String(error); });
+  void cancelSql(tab.pending)
+    .then(() => showSqlToast({ title: i18n.value.sql.cancelled }))
+    .catch(reportError);
   tab.pending = null;
-  tab.error = i18n.value.sql.cancelled;
+  tab.result = null;
 }
 
 function beginSave() {
@@ -235,7 +242,7 @@ function storeQuery() {
     saveNameOpen.value = false;
     library.value = "saved";
   } catch (error) {
-    toolbarError.value = String(error);
+    reportError(error);
   }
 }
 
@@ -245,7 +252,7 @@ function deleteSaved(item: SavedSql) {
     writeSavedSql(props.node.id, queries);
     view.saved = queries;
   } catch (error) {
-    toolbarError.value = String(error);
+    reportError(error);
   }
 }
 
@@ -258,7 +265,7 @@ async function exportCsv(rows: SqlRows["rows"]) {
     const contents = sqlCsv(result.columns.map(column => column.name), rows);
     await invoke("sql_write_csv", { path, contents });
   } catch (error) {
-    toolbarError.value = String(error);
+    reportError(error);
   }
 }
 
@@ -292,7 +299,6 @@ async function createQuery(item?: SavedSql) {
       <button v-else class="btn btn-secondary" :disabled="disconnecting" @click="connect()">{{ i18n.sql.connect }}</button>
       <button class="btn btn-secondary" @click="sqlSettings = { node }"><MailIcon name="settings" />{{ i18n.sql.settings }}</button>
     </div>
-    <p v-if="view.statusError || toolbarError" class="sql-error" role="alert">{{ view.statusError || toolbarError }}</p>
 
     <div class="sql-body" :class="'sql-layout-' + layout">
       <aside class="sql-objects">
@@ -362,12 +368,10 @@ async function createQuery(item?: SavedSql) {
             </div>
             <template v-if="resultPage === 'structure'">
               <p v-if="view.columnRequest" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
-              <p v-else-if="view.structureError" class="sql-error" role="alert">{{ view.structureError }}</p>
               <SqlResultTable v-else-if="view.columns" :result="view.columns" structure />
             </template>
             <template v-else>
               <p v-if="activeTab.pending" class="sql-hint" role="status">{{ i18n.sql.running }}</p>
-              <p v-else-if="activeTab.error" class="sql-error" role="status">{{ activeTab.error }}</p>
               <SqlResultTable v-else-if="activeTab.result" :result="activeTab.result" @export="exportCsv" />
               <p v-else class="sql-hint">{{ i18n.sql.noResult }}</p>
             </template>
@@ -421,7 +425,6 @@ async function createQuery(item?: SavedSql) {
   min-width: 0; max-width: 100%; border: 1px solid var(--border); border-radius: 4px;
   background: var(--bg-primary); color: var(--text-primary); padding: 4px 6px;
 }
-.sql-object-name, .sql-hint, .sql-error { font-size: var(--font-size-sm); color: var(--text-secondary); margin: 0; }
-.sql-hint, .sql-error { padding: 7px 8px; }
-.sql-error { color: var(--red); white-space: pre-wrap; overflow-wrap: anywhere; max-height: 120px; overflow: auto; user-select: text; }
+.sql-object-name, .sql-hint { font-size: var(--font-size-sm); color: var(--text-secondary); margin: 0; }
+.sql-hint { padding: 7px 8px; }
 </style>

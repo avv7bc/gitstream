@@ -30,6 +30,9 @@ export function showMailToast(options: ToastOptions): number {
   return enqueueToast(options);
 }
 
+// Ошибки драйверов могут содержать фрагменты SQL и данные подключения.
+export { enqueueToast as showSqlToast };
+
 function enqueueToast(options: ToastOptions): number {
   const id = nextId++;
   toasts.value.push({

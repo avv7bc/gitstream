@@ -84,6 +84,29 @@ async fn sqlite_preserves_values_and_read_only_mode() {
     assert!(!dir.path().join("absent.sqlite").exists());
 }
 
+#[tokio::test]
+async fn ssh_probe_validates_only_ssh_and_supports_cancellation() {
+    let mut ssh: Ssh =
+        serde_json::from_str(r#"{"host":"localhost","port":22,"user":"dev","auth":"agent"}"#)
+            .unwrap();
+    let cancel = CancellationToken::new();
+    cancel.cancel();
+    assert_eq!(
+        transport::probe_ssh(&ssh, None, &cancel).await.unwrap_err(),
+        CANCELLED
+    );
+
+    ssh.auth = SshAuth::Key;
+    assert!(ssh.validate().is_err());
+    ssh.key_path = Some("id_ed25519".into());
+    assert!(ssh.validate().is_ok());
+    ssh.host = "-invalid".into();
+    assert!(ssh.validate().is_err());
+    ssh.host = "localhost".into();
+    ssh.port = 0;
+    assert!(ssh.validate().is_err());
+}
+
 #[derive(Deserialize)]
 struct Fixture {
     profile: Profile,
@@ -100,6 +123,11 @@ async fn live_connections() {
     let state = commands::SqlState::default();
     for fixture in fixtures {
         let mut profile = fixture.profile;
+        if let Some(ssh) = &profile.ssh {
+            transport::probe_ssh(ssh, None, &CancellationToken::new())
+                .await
+                .unwrap();
+        }
         profile.master = state.ssh_master(&profile).unwrap();
         let password = fixture.password.as_deref();
         let call = |operation| {

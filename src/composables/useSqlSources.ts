@@ -41,6 +41,10 @@ export function executeSql(
   return invoke<SqlRows>("sql_execute", { profile, operation, requestId, background, password: password ?? passwords.get(profile.id) });
 }
 
+export function probeSsh(ssh: NonNullable<SqlProfile["ssh"]>, requestId: string) {
+  return invoke<void>("sql_probe_ssh", { ssh, requestId });
+}
+
 export function cancelSql(requestId: string) {
   return invoke("sql_cancel", { requestId });
 }

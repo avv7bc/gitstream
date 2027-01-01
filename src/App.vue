@@ -2,7 +2,6 @@
 import { ref, computed, watch, nextTick, onMounted, onUnmounted, defineAsyncComponent } from "vue";
 import { useSqlSources } from "@/composables/useSqlSources";
 import AppToolbar from "./components/AppToolbar.vue";
-import RepositoryTabs from "./components/RepositoryTabs.vue";
 import RepositoriesPanel from "./components/RepositoriesPanel.vue";
 import BranchPanel from "./components/BranchPanel.vue";
 import StashPreview from "./components/StashPreview.vue";
@@ -68,22 +67,20 @@ import MailStatusBar from "./components/mail/MailStatusBar.vue";
 import MailWorkspace from "./components/mail/MailWorkspace.vue";
 import MailWizard from "./components/mail/MailWizard.vue";
 import MailAccountDialog from "./components/mail/MailAccountDialog.vue";
-import { useRepoTabs, type RepositoryTab } from "@/composables/useRepoTabs";
+import { useRepoTabs } from "@/composables/useRepoTabs";
 import { GRAPH_ROW_HEIGHT } from "@/utils/graphWindow";
 import { LAYOUTS, type LayoutAction } from "@/layouts";
 
 const {
   repoPath, worktreeParentPath, onRepoOpened, onRepoLeaving, restoreLastRepo, refreshInfo,
-  captureIdleSelection, cancelPendingOpen, closeRepo,
+  captureIdleSelection,
 } = useRepo();
-const { tabs, openTab, closeTab, saveView, readView } = useRepoTabs();
-const openingTab = ref<string | null>(null);
+const { tabs, openTab, saveView, readView } = useRepoTabs();
 const restoringRepo = ref(false);
 const fileList = ref<InstanceType<typeof FileList> | null>(null);
 const restoreFile = ref<{ commit: string; path: string }>();
 let activeViewPath: string | null = null;
 let restoreGeneration = 0;
-let activationGeneration = 0;
 let viewSaveTimer: ReturnType<typeof setTimeout> | undefined;
 let viewport = { scrollTop: 0, searchScrollTop: 0 };
 const { refresh: refreshFiles, selectedFile, selectedPaths, allPaths, files, stageFiles, unstageFiles } = useFiles();
@@ -363,43 +360,6 @@ const incomingCommits = computed(() => branches.value.find((b) => b.is_current)?
 
 async function handleRepoAdded(path: string) {
   await repositoriesPanelRef.value?.openRepoPath(path);
-}
-
-async function activateTab(tab: RepositoryTab) {
-  if (tab.path === repoPath.value && !mailActive.value) {
-    activeSql.value = null;
-    if (openingTab.value && openingTab.value !== tab.path) {
-      ++activationGeneration;
-      cancelPendingOpen();
-      openingTab.value = null;
-    }
-    return true;
-  }
-  const generation = ++activationGeneration;
-  openingTab.value = tab.path;
-  try {
-    return await repositoriesPanelRef.value?.openRepoPath(tab.path, undefined, tab.worktreeParent) ?? false;
-  } finally {
-    if (generation === activationGeneration) openingTab.value = null;
-  }
-}
-
-async function removeTab(path: string) {
-  const neighbor = closeTab(path);
-  fetchTargets.delete(path);
-  if (openingTab.value === path && repoPath.value !== path) {
-    ++activationGeneration;
-    cancelPendingOpen();
-    openingTab.value = null;
-  }
-  if (repoPath.value !== path) return;
-  if (sourceWorkspace.value) {
-    closeRepo();
-    return;
-  }
-  if (!neighbor || !await activateTab(neighbor)) {
-    if (repoPath.value === path && !tabs.value.some(tab => tab.path === path)) closeRepo();
-  }
 }
 
 watch(repoPath, (val) => {
@@ -805,7 +765,8 @@ onMounted(async () => {
   }).then(async () => {
     if (!repoPath.value && captureIdleSelection()()) {
       for (const tab of tabs.value) {
-        if (await activateTab(tab) || repoPath.value || openingTab.value || mailActive.value) break;
+        const opened = await repositoriesPanelRef.value?.openRepoPath(tab.path, undefined, tab.worktreeParent);
+        if (opened || repoPath.value || sourceWorkspace.value || !captureIdleSelection()()) break;
       }
     }
     void repositoriesPanelRef.value?.refreshRepoNodes();
@@ -933,10 +894,6 @@ function onLayoutAction(action: LayoutAction) {
     >
       <MailToolbar ref="mailToolbar" :can-show-context="!!mailWorkspace?.hasContextRoom" />
     </AppToolbar>
-
-    <RepositoryTabs v-if="tabs.length" :tabs="tabs" :active="sourceWorkspace ? null : repoPath"
-      :opening="openingTab" :disabled="mailDialogOpen || indexBusy || remoteBusy"
-      @open="activateTab" @close="removeTab" @add="repositoriesPanelRef?.triggerAddRepository()" />
 
     <!-- Main body: раскладка панелей задаётся скином (src/layouts) -->
     <component

@@ -1,7 +1,7 @@
 import { computed, reactive, watch } from "vue";
 import type { SqlNode } from "@/utils/sourceTree";
 import { useI18n } from "./useI18n";
-import { showToast } from "./useToast";
+import { showSqlToast } from "./useToast";
 import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject } from "./useSqlSources";
 
 export interface SqlTab {
@@ -9,7 +9,6 @@ export interface SqlTab {
   name: string;
   sql: string;
   result: SqlRows | null;
-  error: string;
   pending: string | null;
 }
 
@@ -30,7 +29,6 @@ export interface SqlWorkspaceState {
   connected: boolean;
   reconnectAttempt: number;
   statusError: string;
-  structureError: string;
   saved: SavedSql[];
   history: SavedSql[];
 }
@@ -39,7 +37,7 @@ const workspaces = new Map<string, SqlWorkspaceState>();
 const key = (id: string) => "gitstream:sql-queries:" + id;
 
 export function makeSqlTab(name: string, sql = "SELECT 1;"): SqlTab {
-  return { id: crypto.randomUUID(), name, sql, result: null, error: "", pending: null };
+  return { id: crypto.randomUUID(), name, sql, result: null, pending: null };
 }
 
 export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
@@ -54,7 +52,7 @@ export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   const state = reactive<SqlWorkspaceState>({
     tabs: [tab], current: tab.id, objects: [], moreObjects: false, selected: null, columns: null,
     connectRequest: null, columnRequest: null, connected: false, reconnectAttempt: 0,
-    statusError: "", structureError: "", saved, history: [],
+    statusError: "", saved, history: [],
   });
   workspaces.set(id, state);
   return state;
@@ -73,11 +71,10 @@ export function resetSqlConnection(id: string) {
   state.moreObjects = false;
   state.selected = null;
   state.columns = null;
-  state.statusError = state.structureError = "";
+  state.statusError = "";
   for (const tab of state.tabs) {
     tab.pending = null;
     tab.result = null;
-    tab.error = "";
   }
 }
 
@@ -88,12 +85,19 @@ export function monitorSqlConnection(state: SqlWorkspaceState, source: () => Sql
   const { i18n } = useI18n();
   const retrying = computed(() => state.reconnectAttempt > 0 && state.reconnectAttempt <= retryDelays.length);
 
-  function failed(error: unknown) {
+  function connectionError(message: string) {
+    showSqlToast({ kind: "error", title: i18n.value.sql.databaseFailed, text: source().name + "\n" + message });
+  }
+
+  function failed(error: unknown, interrupted = false) {
     const message = String(error);
     if (!source().profile.ssh || !message.startsWith("SSH: ")) return false;
     if (state.connected) {
-      showToast({ kind: "warning", title: i18n.value.sql.sshLost, text: source().name });
+      const details = interrupted ? i18n.value.sql.interrupted : message;
+      showSqlToast({ kind: "warning", title: i18n.value.sql.sshLost, text: source().name + "\n" + details });
       state.reconnectAttempt = 1;
+    } else if (!retrying.value) {
+      connectionError(message);
     }
     state.connected = false;
     state.statusError = message;
@@ -102,7 +106,7 @@ export function monitorSqlConnection(state: SqlWorkspaceState, source: () => Sql
 
   function restored() {
     if (state.reconnectAttempt) {
-      showToast({ kind: "success", title: i18n.value.sql.sshRestored, text: source().name });
+      showSqlToast({ kind: "success", title: i18n.value.sql.sshRestored, text: source().name });
     }
     state.reconnectAttempt = 0;
     state.connected = true;
@@ -134,13 +138,15 @@ export function monitorSqlConnection(state: SqlWorkspaceState, source: () => Sql
     onCleanup(stop);
 
     function unavailable(error: unknown) {
-      if (!failed(error) || /permission denied|host key verification failed/i.test(String(error))) {
+      const sshFailure = failed(error);
+      if (!sshFailure || /permission denied|host key verification failed/i.test(String(error))) {
         state.connected = false;
         state.statusError = String(error);
         state.reconnectAttempt = retryDelays.length + 1;
       } else if (attempt) {
         state.reconnectAttempt = attempt + 1;
       }
+      if (!sshFailure || (attempt && !retrying.value)) connectionError(String(error));
     }
 
     async function check() {
@@ -165,7 +171,7 @@ export function monitorSqlConnection(state: SqlWorkspaceState, source: () => Sql
     }
   }, { immediate: true });
 
-  return { failed, restored, retrying };
+  return { failed, restored, retrying, connectionError };
 }
 
 export function writeSavedSql(id: string, entries: SavedSql[]) {

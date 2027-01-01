@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 import { logNotice } from "./useProgress";
-import { dismissToast, showMailToast, showToast, useToasts } from "./useToast";
+import { dismissToast, showMailToast, showSqlToast, showToast, useToasts } from "./useToast";
 
 vi.mock("./useProgress", () => ({ logNotice: vi.fn() }));
 
@@ -14,4 +14,13 @@ it("shows mail notifications without copying private details to Git output", () 
   const gitId = showToast({ title: "Fetch", text: "origin" });
   expect(logNotice).toHaveBeenCalledWith("Fetch", ["origin"], false);
   dismissToast(gitId);
+});
+
+it("shows SQL errors in the toast stack without copying driver details to Git output", () => {
+  const { toasts } = useToasts();
+  vi.mocked(logNotice).mockClear();
+  const id = showSqlToast({ kind: "error", title: "SQL", text: "Connection failed" });
+  expect(toasts.value.find(t => t.id === id)).toMatchObject({ kind: "error", text: "Connection failed" });
+  expect(logNotice).not.toHaveBeenCalled();
+  dismissToast(id);
 });

@@ -162,6 +162,7 @@ fn main() {
             commands::do_push_tag,
             commands::get_tag_sync_status,
             commands::do_delete_remote_branch,
+            sql::commands::sql_probe_ssh,
             sql::commands::sql_execute,
             sql::commands::sql_cancel,
             sql::commands::sql_disconnect,
