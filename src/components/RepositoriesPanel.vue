@@ -6,6 +6,7 @@ import type { SqlNavigationAction } from "@/composables/useSqlSources";
 import SqlSourceNavigator from "./sql/SqlSourceNavigator.vue";
 import { matchesSqlObject } from "@/composables/sqlCatalog";
 import SqlEngineIcon from "./sql/SqlEngineIcon.vue";
+import LoadingSpinner from "./LoadingSpinner.vue";
 import MailIcon from "./mail/MailIcon.vue";
 import MailCount from "./mail/MailCount.vue";
 import { useMail, explain } from "@/composables/useMail";
@@ -16,7 +17,7 @@ import { useFiles } from "@/composables/useFiles";
 import { useI18n } from "@/composables/useI18n";
 import { loadSources, reconcileMail, removeLinkedWorktreeSources, type RepoNode, type FolderNode, type SqlNode, type TreeNode } from "@/utils/sourceTree";
 import { removeSqlPassword, sqlEngineNames, useSqlSources } from "@/composables/useSqlSources";
-import { forgetSqlWorkspace, findSqlWorkspace, resetSqlConnection } from "@/composables/useSqlWorkspace";
+import { forgetSqlWorkspace, findSqlWorkspace, resetSqlConnection, sqlConnectionRetrying } from "@/composables/useSqlWorkspace";
 import { useSqlLog } from "@/composables/useSqlLog";
 import SqlSettingsDialog from "./sql/SqlSettingsDialog.vue";
 import ConfirmDialog from "./dialogs/ConfirmDialog.vue";
@@ -173,6 +174,11 @@ const sqlNodes = computed(() => {
 
 function matchingCatalog(node: SqlNode, query: string) {
   return !!query && !!findSqlWorkspace(node.id)?.objects.some(object => matchesSqlObject(object, query));
+}
+
+function sqlSourceLoading(id: string) {
+  const state = findSqlWorkspace(id);
+  return state && (state.connectRequest || (activeSql.value?.id === id && sqlConnectionRetrying(state)));
 }
 
 const visibleRows = computed<TreeRow[]>(() => {
@@ -901,7 +907,9 @@ defineExpose({
               <SqlEngineIcon :engine="node.profile.engine" />
               <span class="node-name">{{ node.name }}</span>
               <span class="sql-source-kind">{{ sqlEngineNames[node.profile.engine] }}</span>
-              <span v-if="findSqlWorkspace(node.id)?.connected" class="sql-source-connected" :title="i18n.sql.connected" :aria-label="i18n.sql.connected" />
+              <LoadingSpinner v-if="sqlSourceLoading(node.id)" class="sql-source-loading"
+                :label="findSqlWorkspace(node.id)?.connected ? i18n.sql.running : i18n.sql.testing" />
+              <span v-else-if="findSqlWorkspace(node.id)?.connected" class="sql-source-connected" :title="i18n.sql.connected" :aria-label="i18n.sql.connected" />
             </button>
             <div :id="sqlActionsId(node.id)" class="sql-source-actions" @click.stop @contextmenu.stop />
           </div>
@@ -1330,6 +1338,7 @@ defineExpose({
 @container (width < 160px) {
   .repos-panel .repos-tree .tree-node.source-node.sql-source { padding-inline-start: 8px; }
   .sql-source :is(.tree-indent, .sql-source-kind, .sql-source-connected) { display: none; }
+  .sql-source-objects { padding-inline-start: 8px; }
 }
 
 @container (width < 135px) {

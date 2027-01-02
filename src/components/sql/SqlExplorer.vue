@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from "vue";
+import { computed, nextTick, onUnmounted, reactive, ref, watch } from "vue";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { useI18n } from "@/composables/useI18n";
-import { cancelSql, executeSql, type SqlObject } from "@/composables/useSqlSources";
+import { cancelSql, executeSql, type SqlObject, type SqlSection } from "@/composables/useSqlSources";
 import { matchesSqlObject } from "@/composables/sqlCatalog";
 import { useSqlLog } from "@/composables/useSqlLog";
 import type { SqlProfile } from "@/utils/sourceTree";
 import { isRelation, kinds, label, objectKey, type ObjectKind, type TableMenuAction } from "@/utils/sqlStudio";
 import MailIcon from "@/components/mail/MailIcon.vue";
+import LoadingSpinner from "@/components/LoadingSpinner.vue";
 
 const props = defineProps<{
   profile: SqlProfile; objects: SqlObject[]; selected: SqlObject | null; available: boolean;
   filter: string; searched: boolean; schema?: string; more: boolean;
+  inspecting: SqlObject | null; section: SqlSection; pendingPreviews: ReadonlySet<string>;
 }>();
 const emit = defineEmits<{
   pick: [object: SqlObject]; preview: [object: SqlObject]; refresh: [more: boolean];
@@ -26,7 +28,22 @@ const kindIcons = {
 } as const;
 const expandedColumns = ref(new Set<string>());
 const fields = ref(new Map<string, { name: string; type: string }[]>());
-const pendingColumns = new Map<string, string>();
+const pendingColumns = reactive(new Map<string, string>());
+const inspectingKey = computed(() => props.inspecting && objectKey(props.inspecting));
+const inspectingKind = computed(() => {
+  const object = props.inspecting;
+  if (!object) return;
+  if (props.section === "indexes") return "index";
+  if (props.section === "triggers") return "trigger";
+  if (!isRelation(object)) return object.kind;
+});
+
+function relationLoading(object: SqlObject) {
+  if (!isRelation(object)) return false;
+  const key = objectKey(object);
+  return props.pendingPreviews.has(key) || inspectingKey.value === key ||
+    (expandedColumns.value.has(key) && pendingColumns.has(key));
+}
 
 function resetColumns() {
   for (const id of pendingColumns.values()) void cancelSql(id).catch(() => undefined);
@@ -125,19 +142,26 @@ function menuKey(event: KeyboardEvent) {
           <MailIcon name="right" class="chevron" :size="12" />
           <MailIcon name="schema" class="schema-icon" :size="14" />
           <span class="sql-object-name" :title="schema">{{ schema }}</span>
+          <LoadingSpinner v-if="inspecting?.schema === schema && inspectingKind === 'schema'" :label="i18n.sql.running" />
           <span class="section-count">{{ group.count }}</span>
-          <button v-if="group.schema && profile.engine === 'postgres'" class="toolbar-btn" :disabled="!available"
-            v-tooltip="i18n.studio.section.properties" :aria-label="i18n.studio.section.properties" @click.prevent.stop="emit('pick',group.schema)">
-            <MailIcon name="settings" :size="13" />
-          </button>
-          <button v-if="!profile.readOnly" class="toolbar-btn" :disabled="!available" v-tooltip="i18n.studio.create"
-            :aria-label="i18n.studio.create + ' · ' + schema" @click.prevent.stop="emit('create',schema)"><MailIcon name="plus" :size="13" /></button>
+          <span v-if="(group.schema && profile.engine === 'postgres') || !profile.readOnly" class="schema-actions">
+            <button v-if="group.schema && profile.engine === 'postgres'" class="toolbar-btn" :disabled="!available"
+              v-tooltip="i18n.studio.section.properties" :aria-label="i18n.studio.section.properties" @click.prevent.stop="emit('pick',group.schema)">
+              <MailIcon name="settings" :size="13" />
+            </button>
+            <button v-if="!profile.readOnly" class="toolbar-btn" :disabled="!available" v-tooltip="i18n.studio.create"
+              :aria-label="i18n.studio.create + ' · ' + schema" @click.prevent.stop="emit('create',schema)"><MailIcon name="plus" :size="13" /></button>
+          </span>
         </summary>
         <div class="section-items">
           <template v-for="kind in kinds" :key="kind">
             <details v-if="group.items.has(kind)" :open="!!filter || kind === 'table' || kind === 'view' || group.items.size === 1" class="kind" :data-kind="kind">
-              <summary><MailIcon name="right" class="chevron" :size="11" /><MailIcon :name="kindIcons[kind]" :size="13" />{{ i18n.studio.kind[kind] }}
+              <summary>
+                <MailIcon name="right" class="chevron" :size="11" />
+                <MailIcon :name="kindIcons[kind]" :size="13" />
+                <span class="sql-object-name" :title="i18n.studio.kind[kind]">{{ i18n.studio.kind[kind] }}</span>
                 <span class="section-count">{{ group.items.get(kind)?.length }}</span>
+                <LoadingSpinner v-if="inspecting?.schema === schema && inspectingKind === kind" :label="i18n.sql.running" />
               </summary>
               <template v-for="o in group.items.get(kind)" :key="objectKey(o)">
                 <div class="object-row" :class="{ selected: selectedKey === objectKey(o) }" :data-kind="kind">
@@ -145,12 +169,13 @@ function menuKey(event: KeyboardEvent) {
                     :aria-expanded="expandedColumns.has(objectKey(o))" :disabled="!available" @click="toggleColumns(o)">
                     <MailIcon name="right" :size="11" />
                   </button>
-                  <button class="sidebar-item" :aria-haspopup="kind === 'table' ? 'menu' : undefined"
+                  <button class="sql-object-select" :aria-haspopup="kind === 'table' ? 'menu' : undefined"
                     :aria-pressed="selectedKey === objectKey(o)" :title="label(o) + ' · ' + i18n.studio.kind[kind]"
                     :disabled="!available" @click="$event.detail <= 1 && emit('pick',o)"
                     @dblclick="emit('preview',o)" @keydown.enter.prevent="isRelation(o) ? emit('preview', o) : emit('pick', o)"
                     @contextmenu.prevent.stop="contextMenu($event, o)">
                     <MailIcon :name="kindIcons[kind]" :size="13" /><span class="sql-object-name">{{ label(o) }}</span>
+                    <LoadingSpinner v-if="relationLoading(o)" :label="i18n.sql.running" />
                   </button>
                   <button v-if="kind === 'table'" class="object-menu-button" v-tooltip="i18n.studio.actions" :aria-label="i18n.studio.actions + ' · ' + label(o)"
                     :disabled="!available" @click="contextMenu($event, o)"><MailIcon name="more" /></button>
@@ -193,16 +218,27 @@ function menuKey(event: KeyboardEvent) {
 <style scoped>
 .table-menu .ctx-item { display: flex; align-items: center; gap: 8px; }
 .table-menu .ctx-separator { margin-block: 4px; }
-.sql-objects { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; container-type: inline-size; color: var(--text-primary); font-size: var(--font-size-sm); }
+.sql-objects {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+  container-type: inline-size;
+  color: var(--text-primary);
+  font-size: var(--font-size-sm);
+}
+.sql-object-list { --tree-indent: 14px; --tree-control: 16px; --tree-gap: 4px; min-height: 0; }
 .sql-object-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
-.section-header button { padding: 4px; }
-.sql-object-list { min-height: 0; }
+.schema-actions { display: flex; flex: none; margin-inline-start: auto; }
+.schema-actions button { padding: 4px; }
+.section-count { flex: none; }
 details[open] > summary .chevron { transform: rotate(90deg); }
 summary { display: flex; align-items: center; gap: 5px; list-style: none; cursor: pointer; }
 summary::-webkit-details-marker { display: none; }
-.kind > summary { padding: 4px 5px 4px 14px; font-size: var(--font-size-xs); color: var(--text-secondary); }
+.kind > summary { min-height: var(--gr-row-h, 24px); padding-inline: var(--tree-indent) 4px; font-size: var(--font-size-xs); }
 .kind > summary:hover { background: var(--bg-hover); }
-.section-header { min-height: 24px; padding: 0 4px; }
+.section-header { min-height: var(--gr-row-h, 24px); padding: 0 4px; }
 .schema-icon, .section-header .sql-object-name { color: var(--purple); }
 .kind { --object-tone: var(--accent); }
 .kind[data-kind="table"] { --object-tone: var(--blue); }
@@ -211,17 +247,41 @@ summary::-webkit-details-marker { display: none; }
 .kind:is([data-kind="index"], [data-kind="trigger"]) { --object-tone: var(--orange); }
 .kind[data-kind="sequence"] { --object-tone: var(--green); }
 .kind[data-kind="type"] { --object-tone: var(--purple); }
-.kind summary, .object-row .sidebar-item { color: var(--object-tone); }
-.object-row { display: flex; align-items: center; padding-inline: 26px 4px; gap: 3px; }
+.kind summary, .sql-object-select { color: var(--object-tone); }
+.object-row {
+  display: grid;
+  grid-template-columns: var(--tree-control) minmax(0, 1fr);
+  align-items: center;
+  padding-inline: calc(2 * var(--tree-indent)) 4px;
+  gap: var(--tree-gap);
+}
 .object-row.selected { background: var(--bg-active); }
 .object-row.selected .sql-object-name { color: var(--text-primary); }
 .object-row:hover { background: var(--bg-hover); }
-.kind .sidebar-item { display: flex; align-items: center; gap: 5px; flex: 1; min-width: 0; min-height: 23px; padding: 0; text-align: left; }
-.column-disclosure, .object-menu-button { display: grid; flex: none; place-items: center; width: 15px; color: var(--text-secondary); }
+.sql-object-select {
+  grid-column: 2;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  min-height: var(--gr-row-h, 23px);
+  padding: 0;
+  text-align: start;
+  cursor: pointer;
+}
+.column-disclosure, .object-menu-button { display: grid; place-items: center; width: var(--tree-control); color: var(--text-secondary); }
 .column-disclosure[aria-expanded="true"] .mi { transform: rotate(90deg); }
-.object-menu-button { opacity: 0; }
+.object-menu-button { grid-column: 3; opacity: 0; }
 .object-row:hover .object-menu-button, .object-row:focus-within .object-menu-button, .object-row.selected .object-menu-button { opacity: 1; }
-.column-row { display: flex; align-items: center; gap: 4px; padding: 3px 3px 3px 44px; font-size: var(--font-size-xs); color: var(--text-secondary); }
+.column-row {
+  display: flex;
+  align-items: center;
+  gap: var(--tree-gap);
+  padding: 3px 4px;
+  padding-inline-start: calc(3 * var(--tree-indent) + var(--tree-control) + var(--tree-gap));
+  font-size: var(--font-size-xs);
+  color: var(--text-secondary);
+}
 .column-row .mi { color: var(--blue); }
 .field-type { margin-inline-start: auto; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--font-mono); }
 .sql-load-more { justify-content: center; padding: 4px 6px; font-size: var(--font-size-xs); }
@@ -230,9 +290,15 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 @container (width < 128px) {
+  .sql-object-list { --tree-indent: 7px; }
   .sql-objects .section > summary.section-header { gap: 3px; }
-  .sql-objects .section > .section-header > :is(.schema-icon, .section-count) { display: none; }
-  .object-row { padding-inline-start: 14px; }
-  .sql-objects .object-row > button.sidebar-item { padding-inline: 0; }
+  .sql-objects .sql-object-list .section > summary :is(.schema-icon, .section-count),
+  .kind > summary .section-count { display: none; }
+}
+
+@container (width < 108px) {
+  .object-row { padding-inline-start: var(--tree-indent); }
+  .sql-object-select > .mi { display: none; }
+  .kind > summary { gap: 3px; }
 }
 </style>

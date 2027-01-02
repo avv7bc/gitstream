@@ -7,6 +7,7 @@ import type { SqlTab } from "@/composables/useSqlWorkspace";
 import type { SqlEngine } from "@/utils/sourceTree";
 import { useI18n } from "@/composables/useI18n";
 import MailIcon from "@/components/mail/MailIcon.vue";
+import LoadingSpinner from "@/components/LoadingSpinner.vue";
 import SqlEngineIcon from "./SqlEngineIcon.vue";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import type { SqlNode } from "@/utils/sourceTree";
@@ -24,6 +25,7 @@ const props = defineProps<{
   sources: SqlNode[];
   online: boolean;
   connecting: boolean;
+  searching: boolean;
   connectionStatus: string;
   location: string;
   schemas: string[];
@@ -197,7 +199,8 @@ function applyParameters() {
         :aria-expanded="menu?.kind === 'source'" @click="openMenu('source', $event)">
         <SqlEngineIcon :engine="engine" />
         <span class="source-label">{{ node.name }}</span>
-        <span class="connection-dot" :class="{ connected: online, checking: connecting }" role="status" :aria-label="connectionStatus" />
+        <LoadingSpinner v-if="connecting || searching" :label="searching ? i18n.sql.running : connectionStatus" />
+        <span v-else class="connection-dot" :class="{ connected: online }" role="status" :aria-label="connectionStatus" />
         <MailIcon name="down" :size="11" />
       </button>
       <span v-if="schemas.length" class="namespace-control">
@@ -329,8 +332,7 @@ function applyParameters() {
 .namespace-control .namespace-button { flex: 0 1 auto; min-width: 0; }
 .connection-dot { width: 6px; height: 6px; border-radius: 50%; flex: none; background: var(--text-muted); }
 .connection-dot.connected { background: var(--green); }
-.connection-dot.checking, .in-transaction { color: var(--yellow); }
-.connection-dot.checking { background: var(--yellow); }
+.in-transaction { color: var(--yellow); }
 .console-menu { min-width: min(220px, calc(100vw - 8px)); max-width: min(340px, calc(100vw - 8px)); max-height: min(410px, calc(100vh - 8px)); overflow: auto; }
 .console-menu :slotted(.ctx-item) { display: block; width: 100%; padding: 6px 12px; text-align: left; }
 .console-menu :slotted(.ctx-item:hover:not(:disabled)) { background: var(--bg-hover); }

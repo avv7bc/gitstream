@@ -2,6 +2,7 @@ import { computed, reactive, shallowReactive, watch } from "vue";
 import type { ResultColumns } from "@/utils/sqlRows";
 import type { SqlNode } from "@/utils/sourceTree";
 import { moveNavigatorToSources, restoreDock, type Dock } from "@/utils/sqlDock";
+import { objectKey } from "@/utils/sqlStudio";
 import { useI18n } from "./useI18n";
 import { forgetSqlLog, useSqlLog } from "./useSqlLog";
 import { cancelSql, canShareSsh, disconnectSql, executeSql, type SqlRows, type SqlObject, type SqlSection } from "./useSqlSources";
@@ -76,6 +77,10 @@ export function findSqlWorkspace(id: string) {
   return workspaces.get(id);
 }
 
+export function isSqlTabInspecting(tab: SqlTab, state: SqlWorkspaceState) {
+  return !!(state.columnRequest && state.selected && tab.preview && objectKey(state.selected) === objectKey(tab.preview));
+}
+
 export function sqlWorkspace(id: string, title: string): SqlWorkspaceState {
   const prior = workspaces.get(id);
   if (prior) return prior;
@@ -121,10 +126,14 @@ export function resetSqlConnection(id: string) {
 const idleInterval = 15000;
 const retryDelays = [1000, 2000, 4000];
 
+export function sqlConnectionRetrying(state: SqlWorkspaceState) {
+  return state.reconnectAttempt > 0 && state.reconnectAttempt <= retryDelays.length;
+}
+
 export function monitorSqlConnection(state: SqlWorkspaceState, source: () => SqlNode) {
   const { i18n } = useI18n();
   const log = useSqlLog(source().id);
-  const retrying = computed(() => state.reconnectAttempt > 0 && state.reconnectAttempt <= retryDelays.length);
+  const retrying = computed(() => sqlConnectionRetrying(state));
 
   function connectionError(message: string) {
     log.notify({ kind: "error", title: i18n.value.sql.databaseFailed, text: source().name + "\n" + message });

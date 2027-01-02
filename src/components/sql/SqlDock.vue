@@ -2,14 +2,15 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import { useI18n } from "@/composables/useI18n";
 import { useMenuPosition } from "@/composables/useMenuPosition";
-import { dockKey, type SqlWorkspaceState } from "@/composables/useSqlWorkspace";
+import { dockKey, isSqlTabInspecting, type SqlWorkspaceState } from "@/composables/useSqlWorkspace";
 import { allGroups, closePanel, dockPanel, groups, initialDock, isTool, locate, moveNavigatorToSources, saveDock, showPanel, tools, type Edge, type Group, type Split } from "@/utils/sqlDock";
 import MailIcon from "@/components/mail/MailIcon.vue";
+import LoadingSpinner from "@/components/LoadingSpinner.vue";
 import { position, project } from "./sqlDockGeometry";
 import { useSqlDockDrag } from "./useSqlDockDrag";
 
 const props = defineProps<{ view: SqlWorkspaceState; source: string; focusEditor?: boolean; canClose?: (id: string) => boolean }>();
-const emit = defineEmits<{ create: [group?: string]; close: [id: string] }>();
+const emit = defineEmits<{ create: [group?: string]; close: [id: string]; select: [id: string] }>();
 const { i18n } = useI18n();
 const t = computed(() => i18n.value.sql);
 const view = props.view;
@@ -32,6 +33,7 @@ function maximize(group: Group) {
   maximizedId.value = maximizedGroup.value ? undefined : group.id;
 }
 const labels = computed(() => new Map(view.tabs.map(tab => [tab.id, tab.name + (tab.transaction ? " ●" : "")])));
+const busyTabs = computed(() => new Set(view.tabs.filter(tab => tab.pending || isSqlTabInspecting(tab, view)).map(tab => tab.id)));
 const label = (id: string) => isTool(id) ? t.value[id === "rows" ? "results" : id] : labels.value.get(id) ?? "";
 const menu = ref<{ x: number; y: number; tab?: string } | null>(null);
 const menuElement = useMenuPosition(menu);
@@ -70,6 +72,7 @@ function select(id: string) {
   if (maximizedGroup.value && !maximizedGroup.value.tabs.includes(id)) maximizedId.value = undefined;
   showPanel(view.dock, id);
   selectEditor(id);
+  emit("select", id);
   menu.value = null;
   focusTab(id);
 }
@@ -189,7 +192,8 @@ defineExpose({ openMenu });
             <button :id="'sql-tab-' + id" role="tab" :title="label(id)" :aria-selected="group.active === id"
               :aria-controls="'sql-panel-' + id" :tabindex="group.active === id ? 0 : -1"
               @keydown="tabKey($event, group, id)">
-              <MailIcon v-if="!isTool(id)" name="terminal" class="query-tab-icon" :size="13" />{{ label(id) }}
+              <LoadingSpinner v-if="busyTabs.has(id)" :label="t.running" />
+              <MailIcon v-else-if="!isTool(id)" name="terminal" class="query-tab-icon" :size="13" />{{ label(id) }}
             </button>
             <button class="sql-close" tabindex="-1" :title="i18n.toast.close + ' ' + label(id)"
               :aria-label="i18n.toast.close + ' ' + label(id)" @pointerdown.stop @click.stop="close(id)"><MailIcon name="x" :size="13" /></button>

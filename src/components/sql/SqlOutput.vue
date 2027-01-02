@@ -4,10 +4,11 @@ import type { SqlTab } from "@/composables/useSqlWorkspace";
 import type { SqlRows } from "@/composables/useSqlSources";
 import type { DataAction, Row, TableData } from "@/utils/sqlData";
 import type { Page } from "@/utils/sqlPage";
+import LoadingSpinner from "@/components/LoadingSpinner.vue";
 import SqlGridEditor from "./SqlGridEditor.vue";
 import SqlResultTable from "./SqlResultTable.vue";
 
-defineProps<{ tab: SqlTab; available: boolean; data?: TableData; related: boolean }>();
+defineProps<{ tab: SqlTab; available: boolean; data?: TableData; related: boolean; loading?: boolean }>();
 defineEmits<{
   apply: [sql: string, execute: boolean]; grid: []; export: [rows: SqlRows["rows"], marker: string, columns: string[]];
   related: [row: Row]; all: [marker: string]; page: [page: Page]; change: [action: DataAction, original?: Row];
@@ -18,13 +19,13 @@ const { i18n } = useI18n();
 
 <template>
   <div class="sql-output">
-    <div v-if="(tab.results?.length ?? 0) > 1 && !tab.pending" class="result-sets">
+    <div v-if="(tab.results?.length ?? 0) > 1 && !tab.pending && !loading" class="result-sets">
       <button v-for="(set, i) in tab.results" :key="i" class="toolbar-btn" :disabled="!set.result"
         :aria-pressed="set.result === tab.result" :title="set.sql.slice(0,200)"
         @click="tab.result = set.result; tab.executed = set.sql; tab.elapsed = set.elapsed">{{ i + 1 }} · {{ set.sql.slice(0,24) }}</button>
     </div>
-    <div v-if="tab.pending" class="progress-row" :aria-label="i18n.sql.running" aria-busy="true">
-      <progress :aria-label="i18n.sql.running" />
+    <div v-if="tab.pending || loading" class="progress-row">
+      <LoadingSpinner :label="i18n.sql.running" />
     </div>
     <SqlGridEditor v-else-if="tab.draft" :draft="tab.draft" :disabled="!available"
       @reset="tab.draft = undefined" @apply="(sql, execute) => $emit('apply', sql, execute)" />
