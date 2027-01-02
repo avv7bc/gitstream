@@ -1307,5 +1307,9 @@ defineExpose({
 .sql-source[data-engine="postgres"] .sql-source-select { color: var(--blue); }
 .sql-source[data-engine="clickhouse"] .sql-source-select { color: var(--orange); }
 .sql-source[data-engine="sqlite"] .sql-source-select { color: var(--teal, var(--accent)); }
-.sql-source-objects { min-width: 0; padding-inline-start: var(--schema-indent); }
+.sql-source-objects {
+  min-width: 0;
+  /* Keep room for the action buttons and the overlay scrollbar in narrow panels. */
+  padding-inline: clamp(0px, 100% - 96px, var(--schema-indent)) 16px;
+}
 </style>

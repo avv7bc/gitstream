@@ -121,9 +121,9 @@ function menuKey(event: KeyboardEvent) {
   <aside class="sql-objects sidebar-tree" :aria-label="i18n.sql.objects">
     <div class="schema-tools">
       <button v-if="!profile.readOnly" class="toolbar-btn studio-create" :disabled="!available"
-        :title="i18n.studio.create" :aria-label="i18n.studio.create" @click="emit('create', schema)"><MailIcon name="plus" /></button>
+        v-tooltip="i18n.studio.create" :aria-label="i18n.studio.create" @click="emit('create', schema)"><MailIcon name="plus" /></button>
       <button v-if="available || loading" class="toolbar-btn sql-refresh" :disabled="loading"
-        :title="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="emit('refresh', false)"><MailIcon name="fetch" /></button>
+        v-tooltip="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="emit('refresh', false)"><MailIcon name="fetch" /></button>
       <button v-else class="toolbar-btn sql-connect-tree" @click="emit('connect')">{{ i18n.sql.connect }}</button>
     </div>
     <div class="sections sql-object-list">
@@ -134,10 +134,10 @@ function menuKey(event: KeyboardEvent) {
           <span class="sql-object-name" :title="schema">{{ schema }}</span>
           <span class="section-count">{{ group.count }}</span>
           <button v-if="group.schema && profile.engine === 'postgres'" class="toolbar-btn" :disabled="!available"
-            :title="i18n.studio.section.properties" :aria-label="i18n.studio.section.properties" @click.prevent.stop="emit('pick',group.schema)">
+            v-tooltip="i18n.studio.section.properties" :aria-label="i18n.studio.section.properties" @click.prevent.stop="emit('pick',group.schema)">
             <MailIcon name="settings" :size="13" />
           </button>
-          <button v-if="!profile.readOnly" class="toolbar-btn" :disabled="!available" :title="i18n.studio.create"
+          <button v-if="!profile.readOnly" class="toolbar-btn" :disabled="!available" v-tooltip="i18n.studio.create"
             :aria-label="i18n.studio.create + ' · ' + schema" @click.prevent.stop="emit('create',schema)"><MailIcon name="plus" :size="13" /></button>
         </summary>
         <div class="section-items">
@@ -159,7 +159,7 @@ function menuKey(event: KeyboardEvent) {
                     @contextmenu.prevent.stop="contextMenu($event, o)">
                     <MailIcon :name="kindIcons[kind]" :size="13" /><span class="sql-object-name">{{ label(o) }}</span>
                   </button>
-                  <button v-if="kind === 'table'" class="object-menu-button" :title="i18n.studio.actions" :aria-label="i18n.studio.actions + ' · ' + label(o)"
+                  <button v-if="kind === 'table'" class="object-menu-button" v-tooltip="i18n.studio.actions" :aria-label="i18n.studio.actions + ' · ' + label(o)"
                     :disabled="!available" @click="contextMenu($event, o)"><MailIcon name="more" /></button>
                 </div>
                 <div v-if="expandedColumns.has(objectKey(o))" class="column-list">
@@ -202,7 +202,7 @@ function menuKey(event: KeyboardEvent) {
 .table-menu .ctx-separator { margin-block: 4px; }
 .schema-tools { display: flex; justify-content: flex-end; gap: 2px; padding-inline: 5px; }
 .schema-tools button { min-height: 23px; padding: 3px 4px; }
-.sql-objects { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; color: var(--text-primary); font-size: var(--font-size-sm); }
+.sql-objects { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; container-type: inline-size; color: var(--text-primary); font-size: var(--font-size-sm); }
 .sql-object-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
 .section-header button { padding: 4px; }
 .sql-object-list { min-height: 0; }
@@ -237,4 +237,11 @@ summary::-webkit-details-marker { display: none; }
 .sql-load-more { flex-grow: 0; }
 button:disabled { opacity: .45; cursor: not-allowed; }
 :is(button, summary):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@container (width < 128px) {
+  .sql-objects .section > summary.section-header { gap: 3px; }
+  .sql-objects .section > .section-header > :is(.schema-icon, .section-count) { display: none; }
+  .object-row { padding-inline-start: 14px; }
+  .sql-objects .object-row > button.sidebar-item { padding-inline: 0; }
+}
 </style>
