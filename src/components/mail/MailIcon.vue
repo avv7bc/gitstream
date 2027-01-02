@@ -39,6 +39,7 @@ const PATHS = {
   more: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="2.6"/>',
   history: '<path d="M3 5v5h5M3 10a9 9 0 1 1 1.6 7M12 7v5l3 2"/>',
   fetch: '<path d="M12 3v12M7 10l5 5 5-5M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/>',
+  refresh: '<path d="M20 6v5h-5m5 0a8 8 0 1 0-1.6 6.5"/>',
   pen: '<path d="M4 20h4L19 9l-4-4L4 16Z"/><path d="m13.5 6.5 4 4"/>',
   x: '<path d="M6 6l12 12M18 6 6 18"/>',
   check: '<path d="m5 12 5 5 9-10"/>',

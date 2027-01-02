@@ -6,16 +6,21 @@ import { fetchSqlCatalog } from "@/composables/sqlCatalog";
 import { cancelSql, useSqlSources, type SqlNavigationAction, type SqlObject } from "@/composables/useSqlSources";
 import { sqlWorkspace } from "@/composables/useSqlWorkspace";
 import type { SqlNode } from "@/utils/sourceTree";
+import MailIcon from "@/components/mail/MailIcon.vue";
 import SqlExplorer from "./SqlExplorer.vue";
 
-const props = defineProps<{ node: SqlNode; active: boolean; opened: boolean }>();
+const props = defineProps<{ node: SqlNode; active: boolean; opened: boolean; actionsId: string }>();
 const emit = defineEmits<{ navigate: [action: SqlNavigationAction] }>();
 const { i18n } = useI18n();
 const { sqlTreeFilter, sqlTreeSearch } = useSqlSources();
 const view = sqlWorkspace(props.node.id, i18n.value.sql.query);
 const log = useSqlLog(props.node.id);
+const actionsTarget = computed(() => `#${CSS.escape(props.actionsId)}`);
+const available = computed(() => view.connected && !view.connectRequest);
+const loading = computed(() => !!view.connectRequest || !!view.reconnectAttempt);
 const search = ref<{ term: string; rows: SqlObject[]; more: boolean }>();
 const term = computed(() => sqlTreeFilter.value.trim());
+const schema = computed(() => term.value ? undefined : view.navigatorSchema);
 const searched = computed(() => !!search.value && search.value.term === term.value);
 const filter = computed(() =>
   props.node.name.toLocaleLowerCase().includes(term.value.toLocaleLowerCase()) ? "" : term.value);
@@ -87,14 +92,45 @@ function refresh(append: boolean) {
 </script>
 
 <template>
+  <Teleport defer :to="actionsTarget">
+    <button v-if="!node.profile.readOnly" type="button" class="toolbar-btn sql-source-action studio-create" :disabled="!available"
+      v-tooltip="i18n.studio.create" :aria-label="i18n.studio.create" @click="emit('navigate', { kind: 'create', schema })">
+      <MailIcon name="plus" />
+    </button>
+    <button v-if="available || loading" type="button" class="toolbar-btn sql-source-action sql-refresh" :disabled="loading"
+      v-tooltip="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="refresh(false)">
+      <MailIcon name="refresh" />
+    </button>
+    <button v-else type="button" class="toolbar-btn sql-connect-tree" v-tooltip="i18n.sql.connect" @click="connect()">
+      {{ i18n.sql.connect }}
+    </button>
+  </Teleport>
   <SqlExplorer :profile="node.profile" :objects="searched ? search!.rows : view.objects" :selected="active ? view.selected : null"
-    :filter="filter" :searched="searched" :schema="term ? undefined : view.navigatorSchema"
-    :available="view.connected && !view.connectRequest" :loading="!!view.connectRequest || !!view.reconnectAttempt"
+    :filter="filter" :searched="searched" :schema="schema" :available="available"
     :more="searched ? search!.more : view.moreObjects"
     @create="schema => emit('navigate', { kind: 'create', schema })"
     @edit="object => emit('navigate', { kind: 'edit', object })"
     @table-action="(action, object) => emit('navigate', { kind: 'table', action, object })"
     @preview="object => emit('navigate', { kind: 'preview', object })"
     @pick="object => emit('navigate', { kind: 'pick', object })"
-    @refresh="refresh" @connect="connect()" />
+    @refresh="refresh" />
 </template>
+
+<style scoped>
+.sql-source-action {
+  flex: 0 0 22px;
+  height: 20px;
+  justify-content: center;
+  padding: 0;
+}
+.sql-connect-tree {
+  display: block;
+  min-width: 0;
+  height: 20px;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+</style>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onMounted, nextTick } from "vue";
+import { ref, computed, watch, onMounted, nextTick, useId } from "vue";
 import { useMenuPosition } from "@/composables/useMenuPosition";
 import { invoke, repoNetworkOps } from "@/composables/useProgress";
 import type { SqlNavigationAction } from "@/composables/useSqlSources";
@@ -31,6 +31,8 @@ import RenameNodeDialog from "@/components/dialogs/RenameNodeDialog.vue";
 const { i18n } = useI18n();
 const { networkTimeoutSecs } = useSettings();
 const { activeSql, sqlSettings, sqlRemoving, sqlModalBusy, sqlNavigation, sqlTreeExpanded, sqlTreeFilter, sqlTreeSearch } = useSqlSources();
+const sqlActionsPrefix = useId();
+const sqlActionsId = (id: string) => `${sqlActionsPrefix}-sql-actions-${id}`;
 
 defineProps<{
   backgroundFetchErrors: Set<string>;
@@ -901,10 +903,11 @@ defineExpose({
               <span class="sql-source-kind">{{ sqlEngineNames[node.profile.engine] }}</span>
               <span v-if="findSqlWorkspace(node.id)?.connected" class="sql-source-connected" :title="i18n.sql.connected" :aria-label="i18n.sql.connected" />
             </button>
+            <div :id="sqlActionsId(node.id)" class="sql-source-actions" @click.stop @contextmenu.stop />
           </div>
           <div v-if="sqlTreeExpanded.has(node.id) || matchingCatalog(node, sqlTreeFilter.trim().toLocaleLowerCase())"
             :data-source="node.id" class="sql-source-objects" :style="{ '--schema-indent': (depth + 1) * INDENT_STEP + 'px' }" @contextmenu.stop>
-            <SqlSourceNavigator :key="node.id" :node="node" :active="activeSql?.id === node.id"
+            <SqlSourceNavigator :key="node.id" :node="node" :actions-id="sqlActionsId(node.id)" :active="activeSql?.id === node.id"
               :opened="sqlTreeExpanded.has(node.id)"
               @navigate="navigateSqlObject(node, $event)" />
           </div>
@@ -1028,6 +1031,7 @@ defineExpose({
   overflow-y: auto;
   scroll-padding-block: 30px;
   min-height: 40px;
+  container-type: inline-size;
 }
 
 /* --- Tree nodes --- */
@@ -1298,7 +1302,17 @@ defineExpose({
 .source-search input { flex: 1; min-width: 0; height: 22px; background: transparent; border: none; font-size: var(--font-size-xs); color: var(--text-primary); }
 .source-search:focus-within { border-color: var(--accent); }
 .source-search input::-webkit-search-cancel-button { display: none; }
-.sql-source-select { display: flex; align-items: center; min-width: 0; gap: 6px; text-align: left; flex: 1; color: inherit; }
+.sql-source-select { display: flex; align-items: center; min-width: 0; overflow: hidden; gap: 6px; text-align: left; flex: 1; color: inherit; }
+.sql-source .tree-indent { max-width: max(0px, calc(100% - 110px)); }
+.sql-source-actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  gap: 2px;
+  max-width: 55%;
+  margin-inline-end: 8px;
+}
+.sql-source-actions:empty { display: none; }
 .sql-disclosure { display: grid; place-items: center; flex: 0 0 14px; color: var(--text-secondary); }
 .sql-disclosure[aria-expanded="true"] .mi { transform: rotate(90deg); }
 .sql-source:not(.active) .sql-source-select .node-name { color: inherit; }
@@ -1311,5 +1325,14 @@ defineExpose({
   min-width: 0;
   /* Keep room for the action buttons and the overlay scrollbar in narrow panels. */
   padding-inline: clamp(0px, 100% - 96px, var(--schema-indent)) 16px;
+}
+
+@container (width < 160px) {
+  .repos-panel .repos-tree .tree-node.source-node.sql-source { padding-inline-start: 8px; }
+  .sql-source :is(.tree-indent, .sql-source-kind, .sql-source-connected) { display: none; }
+}
+
+@container (width < 135px) {
+  .sql-source-select .sql-engine-icon { display: none; }
 }
 </style>

@@ -11,11 +11,11 @@ import MailIcon from "@/components/mail/MailIcon.vue";
 
 const props = defineProps<{
   profile: SqlProfile; objects: SqlObject[]; selected: SqlObject | null; available: boolean;
-  filter: string; searched: boolean; schema?: string; loading: boolean; more: boolean;
+  filter: string; searched: boolean; schema?: string; more: boolean;
 }>();
 const emit = defineEmits<{
   pick: [object: SqlObject]; preview: [object: SqlObject]; refresh: [more: boolean];
-  create: [schema?: string]; connect: []; edit: [object: SqlObject];
+  create: [schema?: string]; edit: [object: SqlObject];
   tableAction: [action: TableMenuAction, table: SqlObject];
 }>();
 const { i18n } = useI18n();
@@ -119,13 +119,6 @@ function menuKey(event: KeyboardEvent) {
 
 <template>
   <aside class="sql-objects sidebar-tree" :aria-label="i18n.sql.objects">
-    <div class="schema-tools">
-      <button v-if="!profile.readOnly" class="toolbar-btn studio-create" :disabled="!available"
-        v-tooltip="i18n.studio.create" :aria-label="i18n.studio.create" @click="emit('create', schema)"><MailIcon name="plus" /></button>
-      <button v-if="available || loading" class="toolbar-btn sql-refresh" :disabled="loading"
-        v-tooltip="i18n.sql.refresh" :aria-label="i18n.sql.refresh" @click="emit('refresh', false)"><MailIcon name="fetch" /></button>
-      <button v-else class="toolbar-btn sql-connect-tree" @click="emit('connect')">{{ i18n.sql.connect }}</button>
-    </div>
     <div class="sections sql-object-list">
       <details v-for="([schema, group], i) in groups" :key="schema" class="section" :open="!!filter || !!props.schema || i === 0">
         <summary class="section-header" @contextmenu.prevent="group.schema && profile.engine === 'postgres' && !profile.readOnly && available && emit('edit',group.schema)">
@@ -200,8 +193,6 @@ function menuKey(event: KeyboardEvent) {
 <style scoped>
 .table-menu .ctx-item { display: flex; align-items: center; gap: 8px; }
 .table-menu .ctx-separator { margin-block: 4px; }
-.schema-tools { display: flex; justify-content: flex-end; gap: 2px; padding-inline: 5px; }
-.schema-tools button { min-height: 23px; padding: 3px 4px; }
 .sql-objects { display: flex; flex-direction: column; min-height: 0; min-width: 0; overflow: hidden; container-type: inline-size; color: var(--text-primary); font-size: var(--font-size-sm); }
 .sql-object-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; }
 .section-header button { padding: 4px; }
