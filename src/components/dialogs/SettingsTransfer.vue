@@ -84,7 +84,7 @@ async function submit() {
   busy.value = true;
   try {
     if (!importing.value) {
-      if (Array.from(password.value.trim()).length < 8) return error(t.value.weak);
+      if (!password.value) return error(t.value.passwordRequired);
       if (password.value !== repeat.value) return error(t.value.mismatch);
       await settingsReady;
       const backup = createBackup(snapshotSettings(), await accounts(), localStorage);
@@ -133,7 +133,7 @@ async function submit() {
       </div>
       <label>{{ t.password }}
         <input v-model="password" class="form-input" type="password" :disabled="busy"
-          :autocomplete="importing ? 'off' : 'new-password'" :placeholder="importing ? '' : t.min" />
+          :autocomplete="importing ? 'off' : 'new-password'" />
       </label>
       <label v-if="!importing">{{ t.repeat }}
         <input v-model="repeat" class="form-input" type="password" autocomplete="new-password" :disabled="busy" />
