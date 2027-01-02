@@ -450,6 +450,25 @@ async fn fallback_retries_the_same_uid_range_after_rejection() {
 }
 
 #[test]
+fn settings_transfer_keeps_local_mail_connection_on_conflict() {
+    let dir = tempfile::tempdir().unwrap();
+    let open = || Engine::open(dir.path(), dir.path()).unwrap();
+    let engine = open();
+    let local = engine.add(account()).unwrap();
+    let mut imported = local.clone();
+    imported.smtp.host = "other.example".into();
+
+    let mut committed = false;
+    engine.import_accounts(vec![imported], || {
+        committed = true;
+        Ok(())
+    }).unwrap();
+
+    assert!(committed);
+    assert_eq!(open().account(&local.id).unwrap(), local);
+}
+
+#[test]
 fn settings_transfer_preserves_local_accounts_and_rolls_back() {
     let dir = tempfile::tempdir().unwrap();
     let open = || Engine::open(dir.path(), dir.path()).unwrap();

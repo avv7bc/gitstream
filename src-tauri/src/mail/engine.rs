@@ -97,12 +97,14 @@ impl Engine {
                 return Err("Invalid mail account".into());
             }
             if let Some(old) = next.iter_mut().find(|x| x.id == a.id) {
-                // A local keychain entry must never follow an imported server change.
-                if old.imap != a.imap || old.smtp != a.smtp || old.auth != a.auth
-                    || old.login_name() != a.login_name() || !old.email.eq_ignore_ascii_case(&a.email) {
+                if !old.email.eq_ignore_ascii_case(&a.email) || old.imap.host != a.imap.host {
                     return Err("Mail account conflict".into());
                 }
-                *old = a;
+                // Keep the local profile when its keychain entry would follow a different connection.
+                if old.imap == a.imap && old.smtp == a.smtp && old.auth == a.auth
+                    && old.login_name() == a.login_name() {
+                    *old = a;
+                }
             } else if next.iter().any(|x| x.email.eq_ignore_ascii_case(&a.email) && x.imap.host == a.imap.host) {
                 return Err("Duplicate mail account".into());
             } else {
